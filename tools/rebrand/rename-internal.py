@@ -51,6 +51,7 @@ RULES = [
     ('frontdesk_local', 'scheduling_local'),
     ('TZFDFrontDesk', 'TZSEMScheduling'),
     ('tzfdFrontDesk', 'tzsemScheduling'),
+    ('TZFD_FrontDeskPlugin', 'TZSEM_SchedulingPlugin'),
     ('TZFD_FrontDesk', 'TZSEM_API'),  # TZFD_Scheduling (the slot rules class) becomes TZSEM_Scheduling
     ('TZFD_UI_Front_Desk', 'TZSEM_UI_Scheduling'),
     ('TZ_UI_Front_Desk', 'TZ_UI_Scheduling'),

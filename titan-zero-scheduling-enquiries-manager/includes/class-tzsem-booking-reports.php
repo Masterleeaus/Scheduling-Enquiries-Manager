@@ -205,6 +205,104 @@ final class TZSEM_Booking_Reports {
 		);
 	}
 
+	/**
+	 * Enquiry-to-booking conversion and first-response speed for a date range (owner decision D2, issue #533,
+	 * 2026-12-13). An enquiry is converted only when it carries an explicit link to a booking that still exists for
+	 * the same company. First response is the first logged reply. Each row holds no names or contact fields.
+	 *
+	 * @param string $from Y-m-d inclusive.
+	 * @param string $to   Y-m-d inclusive.
+	 * @param array  $rows Each: source, received_utc (Y-m-d H:i:s, UTC), first_response_utc (Y-m-d H:i:s, UTC, or
+	 *                     null or '' when no reply is logged), booked (bool, or 0/1 as int or string).
+	 * @return array range, total, booked, conversion, by_lead_source (source => enquiries, booked, conversion),
+	 *               response (median_seconds, responded, awaiting, unusable), reconciled.
+	 * @throws InvalidArgumentException On an invalid range, a malformed row, too many rows, or a failed reconciliation.
+	 */
+	public static function enquiry_outcomes( $from, $to, $rows ) {
+		$f = self::date( $from );
+		$t = self::date( $to );
+		if ( null === $f || null === $t || strcmp( $f, $t ) > 0 ) { throw new InvalidArgumentException( 'invalid_date_range' ); }
+		if ( ! is_array( $rows ) || count( $rows ) > self::MAX_ENQUIRY_ROWS ) { throw new InvalidArgumentException( 'too_many_records' ); }
+
+		$by_source = array();
+		foreach ( self::LEAD_SOURCES as $source ) { $by_source[ $source ] = array( 'enquiries' => 0, 'booked' => 0 ); }
+		$total     = 0;
+		$booked    = 0;
+		$responses = array();
+		$awaiting  = 0;
+		$unusable  = 0;
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) { throw new InvalidArgumentException( 'invalid_row' ); }
+			$received = self::utc_seconds( $row['received_utc'] ?? null );
+			if ( null === $received ) { throw new InvalidArgumentException( 'invalid_received_utc' ); }
+			$day = substr( (string) $row['received_utc'], 0, 10 );
+			if ( $day < $f || $day > $t ) { continue; }
+			$is_booked = self::flag( $row['booked'] ?? false );
+			if ( null === $is_booked ) { throw new InvalidArgumentException( 'invalid_booked_flag' ); }
+			$source = self::normalise_lead_source( $row['source'] ?? null );
+			$by_source[ $source ]['enquiries']++;
+			$total++;
+			if ( $is_booked ) {
+				$by_source[ $source ]['booked']++;
+				$booked++;
+			}
+			$reply = $row['first_response_utc'] ?? null;
+			if ( null === $reply || '' === $reply || '0000-00-00 00:00:00' === $reply ) {
+				$awaiting++;
+				continue;
+			}
+			$replied = self::utc_seconds( $reply );
+			if ( null === $replied ) { throw new InvalidArgumentException( 'invalid_first_response_utc' ); }
+			// A reply logged before the enquiry was received cannot be a response time. It is counted, never guessed.
+			if ( $replied < $received ) {
+				$unusable++;
+				continue;
+			}
+			$responses[] = $replied - $received;
+		}
+
+		$sum_enquiries = 0;
+		$sum_booked    = 0;
+		foreach ( $by_source as $source => $bucket ) {
+			$sum_enquiries += $bucket['enquiries'];
+			$sum_booked    += $bucket['booked'];
+			$by_source[ $source ]['conversion'] = self::ratio( $bucket['booked'], $bucket['enquiries'] );
+		}
+		if ( $sum_enquiries !== $total || $sum_booked !== $booked || count( $responses ) + $awaiting + $unusable !== $total ) {
+			throw new InvalidArgumentException( 'reconciliation_failed' );
+		}
+
+		return array(
+			'range'          => array( 'from' => $f, 'to' => $t ),
+			'total'          => $total,
+			'booked'         => $booked,
+			'conversion'     => self::ratio( $booked, $total ),
+			'by_lead_source' => $by_source,
+			'response'       => array(
+				'median_seconds' => self::median( $responses ),
+				'responded'      => count( $responses ),
+				'awaiting'       => $awaiting,
+				'unusable'       => $unusable,
+			),
+			'reconciled'     => true,
+		);
+	}
+
+	/** Seconds since the epoch for a "Y-m-d H:i:s" UTC value, or null when it is not a real date and time. */
+	private static function utc_seconds( $value ) {
+		if ( ! is_string( $value ) || ! preg_match( '/^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$/D', $value, $p ) ) { return null; }
+		if ( ! checkdate( (int) $p[2], (int) $p[3], (int) $p[1] ) || (int) $p[4] > 23 || (int) $p[5] > 59 || (int) $p[6] > 59 ) { return null; }
+		return gmmktime( (int) $p[4], (int) $p[5], (int) $p[6], (int) $p[2], (int) $p[3], (int) $p[1] );
+	}
+
+	/** true or false for a boolean, 0/1 or '0'/'1'; null for anything else. */
+	private static function flag( $value ) {
+		if ( is_bool( $value ) ) { return $value; }
+		if ( 0 === $value || '0' === $value ) { return false; }
+		if ( 1 === $value || '1' === $value ) { return true; }
+		return null;
+	}
+
 	/** Builds CSV from an allowlisted set of columns. Cells that a spreadsheet would run as formulas are neutralised. */
 	public static function csv( $columns, $rows ) {
 		if ( ! is_array( $columns ) || empty( $columns ) || ! is_array( $rows ) ) { throw new InvalidArgumentException( 'invalid_csv_inputs' ); }

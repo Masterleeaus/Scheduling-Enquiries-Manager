@@ -225,6 +225,19 @@ foreach ( array( "'tzsem_locations_'", "'tzsem_location_log_'", "'tzsem_location
 	t_ok( false !== strpos( $loc_src, $loc_prefix ), "location store still uses the prefix $loc_prefix checked above" );
 }
 
+/* ---- saved report views and the enquiry outcome schema marker are erased on opt-in (issue #365) ---- */
+foreach ( array( 'tzsem_report_views_1', 'tzsem_enquiry_outcomes_schema' ) as $report_opt ) {
+	$covered = false;
+	foreach ( TZSEM_Uninstaller::OPTION_PREFIXES as $p ) { if ( 0 === strpos( $report_opt, $p ) ) { $covered = true; } }
+	t_ok( $covered, "opt-in uninstall erases report option $report_opt" );
+}
+$report_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-booking-report-admin.php' )
+	. (string) file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-outcomes.php' );
+foreach ( array( "'tzsem_report_views_'", "'tzsem_enquiry_outcomes_schema'" ) as $report_name ) {
+	t_ok( false !== strpos( $report_src, $report_name ), "report code still uses the option name $report_name checked above" );
+}
+t_ok( in_array( 'tz_enquiries', TZSEM_Uninstaller::tables_to_drop(), true ), 'opt-in uninstall drops tz_enquiries, which holds the booking link and first-reply columns' );
+
 /* ---- report ---- */
 $fail = $GLOBALS['t_fail'];
 foreach ( $fail as $f ) { echo 'FAIL ' . $f . "\n"; }

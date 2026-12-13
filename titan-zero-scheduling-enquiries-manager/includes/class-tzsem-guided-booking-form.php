@@ -343,6 +343,8 @@ final class TZSEM_Guided_Booking_Form {
         $out .= '<input type="search" id="tzsem-gq" name="' . esc_attr( self::P_QUERY ) . '" value="' . esc_attr( $query ) . '" autocomplete="off" />';
         $out .= '<input type="submit" value="' . esc_attr__( 'Find a time', 'titan-zero-scheduling-enquiries-manager' ) . '" />';
         $out .= '</form>';
+        // Owner-approved notice (issue #533 decision 7, approved 2026-12-13).
+        $out .= '<p class="tzsem-guided-privacy">' . esc_html__( 'To help you book, we use the words you type to find a matching service and to show the free times. Before anything is saved you see a summary and press Confirm. Your name, contact details and notes are then stored with your booking, as they are for the standard booking form.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
 
         if ( '' !== $query ) {
             $step = TZSEM_Guided_Booking_Runtime::guided_step( $query, $services );

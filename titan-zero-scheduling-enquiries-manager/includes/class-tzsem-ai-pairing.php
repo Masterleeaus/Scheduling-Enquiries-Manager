@@ -2,7 +2,8 @@
 /**
  * Pairing with the hosted AI service (issue #347).
  *
- * Owner decisions recorded on #347: the pairing endpoint is https://central.titanzero.io/api/tzfd/pair (#456),
+ * Owner decisions recorded on #347: the pairing endpoint is https://titanzero.pro/api/tzfd/pair (Central's
+ * sign-in address, owner decision of 2026-12-13 on #533, replacing central.titanzero.io from #456),
  * the site owner enters a pairing code shown by Supercharged, and the per-site secret is delivered out of
  * band through the secret store, provisioned by the Central operator. It is never in the pairing response.
  *
@@ -49,7 +50,7 @@ final class TZSEM_AI_Pairing {
     const FEATURE_HOST_DEFAULT = 'superchargedat.work';
 
     /** Owner decision (issue #456, recorded 2026-12-09): the pairing endpoint on Central. */
-    const DEFAULT_ENDPOINT = 'https://central.titanzero.io/api/tzfd/pair';
+    const DEFAULT_ENDPOINT = 'https://titanzero.pro/api/tzfd/pair';
 
     /**
      * The https pairing endpoint, or '' when pairing is off. Constant first, then filter, then the

@@ -166,6 +166,23 @@ else
   c=$(code -b "$JAR_ADMIN" "$ADMIN_PAGE")
   [[ "$c" =~ ^2 ]] && report PASS "FAQ gap screen, admin (positive control)" "HTTP $c" || report FAIL "FAQ gap screen, admin (positive control)" "HTTP $c"
   expect "FAQ gap screen, subscriber (capability refusal)" 403 "$(code -b "$JAR_SUB" "$ADMIN_PAGE")"
+  # Setup wizard roles and step recovery over HTTP (#402 setup tests, #171, #254; deferred to #533).
+  # The wizard is a hidden page that needs tz_sem_access. An unknown step offers the way back to step 1 and writes nothing.
+  # Admin pages carry their own script tags, so the markup check looks for the step value itself.
+  WIZARD="$B/wp-admin/admin.php?page=tzsem-setup"
+  c=$(code -b "$JAR_ADMIN" "$WIZARD&step=1")
+  [[ "$c" =~ ^2 ]] && report PASS "setup wizard, admin (positive control)" "HTTP $c" || report FAIL "setup wizard, admin (positive control)" "HTTP $c"
+  expect "setup wizard, subscriber (capability refusal)" 403 "$(code -b "$JAR_SUB" "$WIZARD&step=1")"
+  c=$(code "$WIZARD&step=1")
+  [[ "$c" =~ ^2 ]] && report FAIL "setup wizard, anonymous is not shown" "HTTP $c" || report PASS "setup wizard, anonymous is not shown" "HTTP $c"
+  WIZ_BODY=$(curl -s --max-time 30 -b "$JAR_ADMIN" "$WIZARD&step=no-such-step%3Cscript%3E" || true)
+  if grep -Eq 'page=tzsem-setup(&|&amp;|&#038;|&#38;)step=1' <<<"$WIZ_BODY" && ! grep -q 'no-such-step<script>' <<<"$WIZ_BODY"; then
+    report PASS "setup wizard, unknown step offers the way back to step 1" ""
+  else
+    report FAIL "setup wizard, unknown step offers the way back to step 1" "no step 1 link, or the step value echoed as markup"
+  fi
+  c=$(code -b "$JAR_ADMIN" "$WIZARD&step=9")
+  [[ "$c" =~ ^2 ]] && report PASS "setup wizard, review step opens directly (resume)" "HTTP $c" || report FAIL "setup wizard, review step opens directly (resume)" "HTTP $c"
   # FAQ gap filters over HTTP (#354): an unknown coverage value is ignored, a bad min_count is clamped, and the
   # search text is echoed escaped, never as markup.
   FILTER_URL="$ADMIN_PAGE&coverage=bogus&min_count=-5&search=%3Cscript%3Ex%3C%2Fscript%3E"

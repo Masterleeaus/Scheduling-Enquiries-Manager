@@ -84,7 +84,7 @@ function pair_site( $company = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f', $site = S
         'contract' => 'central-pairing/1', 'site' => $site, 'company_uuid' => $company,
         'operations' => array( 'hosted.request' ), 'nonce' => $nonce,
         'issued_at' => $now, 'expires_at' => $now + 600,
-        'feature_endpoint' => 'https://central.titanzero.io/api/tzfd/ai',
+        'feature_endpoint' => 'https://titanzero.pro/api/tzfd/ai',
     ) );
     $headers = array(
         'X-TZFD-Timestamp' => (string) $now,
@@ -317,11 +317,14 @@ $GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array( function ()
 check( 'unknown profile name falls back to contract', $profiles['contract'] === $C::budget_limits() );
 $GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array();
 
-// 16. Disclosure: provider, data classes, quota; retention is an owner decision (null), never a promise.
+// 16. Disclosure: provider, data classes, quota, and the event-log retention the owner approved (30 days, #348, #533).
 reset_state();
 $d = $C::disclosure();
 check( 'disclosure names provider, data classes and quota', isset( $d['provider'] ) && in_array( 'customer.read', $d['data_classes'], true ) && 200 === $d['quota']['model_fallback'] );
-check( 'disclosure leaves retention to the owner (null)', array_key_exists( 'retention', $d ) && null === $d['retention'] && in_array( 'retention', $d['owner_decisions'], true ) );
+check( 'disclosure states the approved 30-day event-log retention', array( 'event_log_days' => 30, 'default_days' => 30 ) === $d['retention'] && ! in_array( 'retention', $d['owner_decisions'], true ) );
+$C::set_retention_days( 7 );
+check( 'disclosure follows the retention the administrator set', 7 === $C::disclosure()['retention']['event_log_days'] );
+reset_state();
 check( 'disclosure never includes the secret', false === strpos( json_encode( $d ), SECRET ) );
 
 // 16b. AI is on by default; a setup notice names the data and the terms link (placeholder, owner review).

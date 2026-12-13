@@ -247,7 +247,8 @@ final class TZSEM_AI_Connector {
 
     /**
      * What the administrator is told before consenting: provider, data classes (scopes), hosted quota and
-     * the consent version. Retention is null until the owner decides it, so no retention promise is made here.
+     * the consent version, and how long the connector event log is kept: 30 days by default (owner decision on
+     * issue #348, 2026-11-18, confirmed on issue #533, 2026-12-13), or the 1 to 365 days the administrator set.
      */
     public static function disclosure() {
         $scopes = array();
@@ -258,8 +259,8 @@ final class TZSEM_AI_Connector {
             'provider'         => 'Titan hosted AI service (endpoint set by the site administrator)',
             'data_classes'     => array_values( array_unique( $scopes ) ),
             'quota'            => self::budget_limits(),
-            'retention'        => null,
-            'owner_decisions'  => array( 'retention', 'consent_wording', 'provider_legal_name' ),
+            'retention'        => array( 'event_log_days' => self::retention_days(), 'default_days' => self::RETENTION_DEFAULT ),
+            'owner_decisions'  => array( 'provider_legal_name' ),
         );
     }
 

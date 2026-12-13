@@ -31,7 +31,8 @@ final class TZSEM_Agent_Gateway {
 	const HOUR           = 3600;
 	const EXECUTE_FILTER = 'tzsem_agent_execute_tool';
 	const ENVELOPE_KEYS  = array( 'company_id', 'agent_id', 'tool', 'args', 'issued_at', 'nonce', 'signature' );
-	/** Receipts that passed policy count toward the hourly ceiling. Denied calls do not, so they cannot lock out a tool. */
+	/** Receipts that passed policy count toward the hourly ceiling. Denied calls do not, so they cannot lock out a tool.
+	 *  An approved call counts once, through its needs_approval receipt (see usage()). */
 	const COUNTED        = array( 'executed', 'failed', 'dry_run', 'needs_approval' );
 	/** A call waiting for a person is refused after this many seconds. It never runs late. */
 	const APPROVAL_TTL       = 7200;
@@ -178,7 +179,7 @@ final class TZSEM_Agent_Gateway {
 
 		$decision = TZSEM_Agent_Tool_Permissions::decide( $grant, array(
 			'company_id' => $company, 'agent_id' => (string) $entry['agent_id'], 'tool' => (string) $entry['tool'], 'args' => $entry['args'],
-			'now' => $now, 'receipts_last_hour' => self::usage( $store, $company, $now ), 'approved_by_human' => true,
+			'now' => $now, 'receipts_last_hour' => self::usage( $store, $company, $now, (string) $entry['approval_id'] ), 'approved_by_human' => true,
 		) );
 		$verdict_now = (string) $decision['decision'];
 		if ( TZSEM_Agent_Tool_Permissions::DECISION_ALLOW !== $verdict_now ) {
@@ -208,16 +209,40 @@ final class TZSEM_Agent_Gateway {
 		return array_values( array_filter( $queue, static function ( $entry ) { return 'pending' === $entry['status']; } ) );
 	}
 
-	/** Usage per tool in the last hour, from this company's receipts only. */
-	private static function usage( $store, $company, $now ) {
+	/**
+	 * Usage per tool in the last hour, from this company's receipts only.
+	 *
+	 * A call that waited for approval counts once (owner decision, issue #533, 2026-12-13): its needs_approval
+	 * receipt counts, and the receipt written when the approved call runs does not. While the call itself is being
+	 * approved, its own needs_approval receipt is left out, so the call is not counted against itself.
+	 *
+	 * @param string|null $own_approval_id Approval being decided now, or null.
+	 */
+	private static function usage( $store, $company, $now, $own_approval_id = null ) {
+		$skip = array();
+		foreach ( (array) $store->approvals_for_company( $company ) as $entry ) {
+			if ( ! is_array( $entry ) || ! isset( $entry['approval_id'] ) ) { continue; }
+			foreach ( array( 'executed', 'failed', 'dry_run' ) as $outcome ) {
+				$skip[ self::approval_receipt_id( $company, (string) $entry['approval_id'], $outcome ) ] = true;
+			}
+		}
+		if ( null !== $own_approval_id ) {
+			$skip[ (string) $own_approval_id ] = true;
+		}
 		$usage = array();
 		foreach ( (array) $store->receipts_for_company( $company ) as $receipt ) {
 			if ( ! is_array( $receipt ) || ( $receipt['company_id'] ?? null ) !== $company ) { continue; }
+			if ( isset( $skip[ (string) ( $receipt['receipt_id'] ?? '' ) ] ) ) { continue; }
 			if ( ( $receipt['occurred_at'] ?? 0 ) <= $now - self::HOUR || ! in_array( $receipt['outcome'] ?? '', self::COUNTED, true ) ) { continue; }
 			$name = (string) ( $receipt['tool'] ?? '' );
 			$usage[ $name ] = ( $usage[ $name ] ?? 0 ) + 1;
 		}
 		return $usage;
+	}
+
+	/** Receipt id of the outcome written when an approved request ends with $outcome (same seed as finish_approval). */
+	private static function approval_receipt_id( $company, $approval_id, $outcome ) {
+		return substr( hash( 'sha256', 'rcpt|' . $company . '|approval|' . $approval_id . '|' . $outcome ), 0, 32 );
 	}
 
 	/** Records the final state of an approved request and writes its receipt. */

@@ -40,7 +40,7 @@ require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-pairing.php';
 
-const ENDPOINT   = 'https://central.titanzero.io/api/tzfd/pair';
+const ENDPOINT   = 'https://titanzero.pro/api/tzfd/pair';
 const OTHER_END  = 'https://central-staging.titanzero.io/api/tzfd/pair';
 const CODE       = 'ABCD-1234-EFGH';
 const COMPANY    = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f';
@@ -126,7 +126,7 @@ function lock_held() { return array_key_exists( TZSEM_AI_Pairing::LOCK_OPTION, $
 
 // ---- A. Endpoint: off by default, https only ----
 reset_state();
-check( 'A1 endpoint defaults to the owner-recorded Central pairing URL (issue #456)', 'https://central.titanzero.io/api/tzfd/pair' === TZSEM_AI_Pairing::endpoint() );
+check( 'A1 endpoint defaults to the owner-recorded Central pairing URL (titanzero.pro, owner decision 2026-12-13)', 'https://titanzero.pro/api/tzfd/pair' === TZSEM_AI_Pairing::endpoint() );
 reset_state();
 add_filter( 'tzsem_ai_pairing_endpoint', function () { return ''; } );
 check( 'A1b an empty filter turns pairing off', '' === TZSEM_AI_Pairing::endpoint() );
@@ -139,11 +139,11 @@ use_endpoint( ENDPOINT );
 check( 'A4 an https endpoint from the filter is accepted', ENDPOINT === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
-use_endpoint( 'http://central.titanzero.io/api/tzfd/pair' );
+use_endpoint( 'http://titanzero.pro/api/tzfd/pair' );
 check( 'A5 http endpoint is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
-use_endpoint( 'https://user:pass@central.titanzero.io/api/tzfd/pair' );
+use_endpoint( 'https://user:pass@titanzero.pro/api/tzfd/pair' );
 check( 'A6 endpoint with userinfo is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
@@ -151,7 +151,7 @@ use_endpoint( 'https:///api/tzfd/pair' );
 check( 'A7 endpoint with no host is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
-use_endpoint( 'ftp://central.titanzero.io/api/tzfd/pair' );
+use_endpoint( 'ftp://titanzero.pro/api/tzfd/pair' );
 check( 'A8 non-https scheme is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
@@ -159,7 +159,7 @@ add_filter( 'tzsem_ai_pairing_endpoint', function () { return array( ENDPOINT );
 check( 'A9 a non-string endpoint is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 reset_state();
-use_endpoint( 'https://central.titanzero.io/' . str_repeat( 'a', 2100 ) );
+use_endpoint( 'https://titanzero.pro/' . str_repeat( 'a', 2100 ) );
 check( 'A10 an endpoint over 2048 characters is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
 // ---- B. Pairing code validation ----
@@ -377,18 +377,18 @@ check( 'K4 http is refused on the allowlisted host', refused_feature( 'http://su
 check( 'K5 an explicit port is refused', refused_feature( 'https://superchargedat.work:8443/api/tzfd/ai' ) );
 check( 'K6 userinfo is refused', refused_feature( 'https://user@superchargedat.work/api/tzfd/ai' ) );
 check( 'K7 a trailing dot on the host is refused (not an exact match)', refused_feature( 'https://superchargedat.work./api/tzfd/ai' ) );
-check( 'K8 the pairing endpoint host is no longer enough (central.titanzero.io is not on the default list)', refused_feature( 'https://central.titanzero.io/api/tzfd/ai' ) );
+check( 'K8 the pairing endpoint host is no longer enough (titanzero.pro is not on the default list)', refused_feature( 'https://titanzero.pro/api/tzfd/ai' ) );
 
 reset_state();
 use_endpoint( ENDPOINT );
-add_filter( 'tzsem_ai_feature_hosts', function () { return array( 'central.titanzero.io' ); } );
-check( 'K9 the filter tzsem_ai_feature_hosts replaces the default list', array( 'central.titanzero.io' ) === TZSEM_AI_Pairing::feature_hosts() );
+add_filter( 'tzsem_ai_feature_hosts', function () { return array( 'titanzero.pro' ); } );
+check( 'K9 the filter tzsem_ai_feature_hosts replaces the default list', array( 'titanzero.pro' ) === TZSEM_AI_Pairing::feature_hosts() );
 check( 'K9b with the override, the default host is refused', refused_feature( 'https://superchargedat.work/api/tzfd/ai', false ) );
 reset_state();
 use_endpoint( ENDPOINT );
-add_filter( 'tzsem_ai_feature_hosts', function () { return array( 'central.titanzero.io' ); } );
-$r = pair_with( feature_reply( 'https://central.titanzero.io/api/tzfd/ai' ) );
-check( 'K9c with the override, an allowlisted host is accepted and set', 'paired' === $r['status'] && 'https://central.titanzero.io/api/tzfd/ai' === stored_endpoint() );
+add_filter( 'tzsem_ai_feature_hosts', function () { return array( 'titanzero.pro' ); } );
+$r = pair_with( feature_reply( 'https://titanzero.pro/api/tzfd/ai' ) );
+check( 'K9c with the override, an allowlisted host is accepted and set', 'paired' === $r['status'] && 'https://titanzero.pro/api/tzfd/ai' === stored_endpoint() );
 reset_state();
 use_endpoint( ENDPOINT );
 add_filter( 'tzsem_ai_feature_hosts', function () { return 'superchargedat.work'; } );

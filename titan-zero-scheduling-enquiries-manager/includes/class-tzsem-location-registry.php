@@ -20,12 +20,15 @@ final class TZSEM_Location_Registry {
 	const MAX_NAME_BYTES  = 120;
 
 	/** Fields an update may change. The id is fixed once the location exists. */
-	const MUTABLE_FIELDS = array( 'name', 'timezone', 'status' );
+	const MUTABLE_FIELDS = array( 'name', 'timezone', 'status', 'weekly_hours' );
+
+	/** Most bookable hours a location can have in a week (24 x 7). */
+	const MAX_WEEKLY_HOURS = 168;
 
 	/** @return array Normalised location. @throws InvalidArgumentException */
 	public static function validate( $location ) {
 		if ( ! is_array( $location ) ) { throw new InvalidArgumentException( 'location_not_array' ); }
-		$allowed = array( 'id', 'name', 'timezone', 'status' );
+		$allowed = array( 'id', 'name', 'timezone', 'status', 'weekly_hours' );
 		foreach ( array_keys( $location ) as $key ) {
 			if ( ! in_array( $key, $allowed, true ) ) { throw new InvalidArgumentException( 'unknown_location_key' ); }
 		}
@@ -51,12 +54,37 @@ final class TZSEM_Location_Registry {
 		$status = $location['status'] ?? self::STATUS_ACTIVE;
 		if ( ! in_array( $status, array( self::STATUS_ACTIVE, self::STATUS_ARCHIVED ), true ) ) { throw new InvalidArgumentException( 'unknown_location_status' ); }
 
-		return array(
+		$out = array(
 			'id'       => $id,
 			'name'     => $name,
 			'timezone' => $tz,
 			'status'   => $status,
 		);
+
+		// Optional bookable hours per week, used only for the utilisation rate (owner decision, issue #533,
+		// 2026-12-13). Absent, null or 0 means not set, and the location then has no utilisation rate.
+		$hours = $location['weekly_hours'] ?? null;
+		if ( null !== $hours && '' !== $hours && 0 !== $hours ) {
+			if ( ! is_int( $hours ) || $hours < 1 || $hours > self::MAX_WEEKLY_HOURS ) { throw new InvalidArgumentException( 'invalid_location_weekly_hours' ); }
+			$out['weekly_hours'] = $hours;
+		}
+		return $out;
+	}
+
+	/**
+	 * Bookable minutes for each active location with weekly hours set, over $days days. Archived locations and
+	 * locations without weekly hours are left out, so they show no rate.
+	 *
+	 * @return array<string,int> location id => capacity minutes.
+	 */
+	public static function capacity_minutes( $list, $days ) {
+		$out = array();
+		if ( ! is_int( $days ) || $days < 1 ) { return $out; }
+		foreach ( is_array( $list ) ? $list : array() as $item ) {
+			if ( ! is_array( $item ) || self::STATUS_ACTIVE !== ( $item['status'] ?? '' ) || empty( $item['weekly_hours'] ) ) { continue; }
+			$out[ (string) $item['id'] ] = (int) round( $item['weekly_hours'] * 60 * $days / 7 );
+		}
+		return $out;
 	}
 
 	/**

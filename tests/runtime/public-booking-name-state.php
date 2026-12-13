@@ -39,6 +39,14 @@ $slot     = '13:00/14:00';
 // Only a test address under example.test may be read or deleted by this helper.
 $tzsem_pn_test_email = (bool) preg_match( '/^[a-z0-9._+-]+@example\.test$/', $email );
 
+if ( 'answer' === $mode ) {
+	// The code the server stored for one challenge. Only the test harness calls this; the check itself is unchanged.
+	$challenge = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) getenv( 'TZSEM_PN_CHALLENGE' ) ) );
+	$answer    = '' !== $challenge ? get_transient( 'tzsem-captcha-' . $challenge ) : false;
+	echo 'TZSEM_PN_CODE=' . ( is_string( $answer ) ? $answer : '' ) . "\n";
+	exit( 0 );
+}
+
 if ( 'setup' === $mode ) {
 	$row = $wpdb->get_row( $wpdb->prepare( 'SELECT form_structure, cv_enable_captcha FROM %i WHERE id=%d', $forms, $form_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test setup read
 	if ( ! is_array( $row ) ) {
@@ -48,10 +56,8 @@ if ( 'setup' === $mode ) {
 
 	// Same rule the public handler applies: the CAPTCHA is required unless the form turns it off, and only when GD exists.
 	$captcha_on = 'false' !== (string) $row['cv_enable_captcha'] && function_exists( 'imagecreatetruecolor' );
+	// When it is on, the HTTP script answers it the way a visitor does: it loads the image and reads the code the server stored.
 	echo 'TZSEM_PN_CAPTCHA=' . ( $captcha_on ? 'on' : 'off' ) . "\n";
-	if ( $captcha_on ) {
-		exit( 0 );
-	}
 
 	$decoded = json_decode( (string) $row['form_structure'] );
 	$fields  = array();

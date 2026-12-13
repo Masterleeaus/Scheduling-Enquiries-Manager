@@ -76,7 +76,7 @@ Disconnecting removes the pairing and credential only. Bookings, customers, sett
 ## 6. Open items
 
 - Central #186 text: not read from this session. The contract id and field names are accepted as `central-pairing/1` by the owner decision on #451. Confirming them against Central #186 needs owner or Central sign-off.
-- Pairing endpoint URL: decided by the owner (issue #456) as `https://central.titanzero.io/api/tzfd/pair`. Not yet in code on main; proposed in PR #427, which is open and not merged.
+- Pairing endpoint URL: `https://titanzero.pro/api/tzfd/pair`, Central's sign-in address (owner decision of 2026-12-13 on #533, replacing `central.titanzero.io` from issue #456). It is the default in `TZSEM_AI_Pairing::DEFAULT_ENDPOINT`.
 - Admin connect and disconnect screen (enter the pairing code): built on the AI Services page (#452). Connect stays disabled until a pairing endpoint is configured. The endpoint default is not wired on main (PR #427), so it is off.
 - Live end-to-end pairing against the hosted service: not run. It needs the endpoint URL and the hosted side.
 
@@ -84,7 +84,7 @@ Disconnecting removes the pairing and credential only. Bookings, customers, sett
 
 | Task | Status on main |
 | --- | --- |
-| Baseline: no endpoint constant, filter or default on main (`grep -rn TZSEM_AI_PAIRING_ENDPOINT` and `grep -rn central.titanzero.io` return nothing) | Recorded here |
+| Baseline: no endpoint constant, filter or default on main (`grep -rn TZSEM_AI_PAIRING_ENDPOINT` and `grep -rn titanzero.pro` return nothing) | Recorded here |
 | Endpoint URL decision recorded | Done (section 6) |
 | Pairing endpoint constant or filter with https-only validation, off by default | Open in PR #427 (not merged) |
 | Pairing handshake and entitlement fetch, admin connect and disconnect | Open in PR #427 and issue #458 |

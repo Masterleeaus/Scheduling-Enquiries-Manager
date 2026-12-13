@@ -113,7 +113,8 @@ final class TZSEM_Setup_Checklist {
 	 * first_booking_at:         unix time the test_booking step was first seen done, or null.
 	 * seconds_to_first_booking: from the earliest recorded step to the first booking, never negative; null if unknown.
 	 * converted:                the first booking was seen on or after configuration (configured_at), or false.
-	 *                           Candidate definition: its wording is an owner decision (issue #367, T7).
+	 *                           Approved definition (owner, issue #533, 2026-12-13), with the consent wording and
+	 *                           "kept until cleared" retention as they stand (issue #367, T5 to T7).
 	 *
 	 * @param array $record  step => unix time of first completion (see record()).
 	 * @param bool  $consent Administrator turned progress recording on.

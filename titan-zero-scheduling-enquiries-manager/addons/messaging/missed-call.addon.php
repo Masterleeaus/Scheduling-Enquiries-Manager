@@ -227,7 +227,13 @@ if ( ! class_exists( 'TZSEM_MissedCall' ) )
             if ( ! TZSEM_Signed_Request::claim_signature( (string) $req->get_header( 'x-tzfd-signature' ) ) ) {
                 return new WP_REST_Response( array( 'ok' => true, 'replayed' => true ), 200 );
             }
-            return new WP_REST_Response( self::handle( $params ), 200 );
+            $result = self::handle( $params );
+            if ( 'error' === ( $result['status'] ?? '' ) ) {
+                // Nothing was acknowledged, so release the claim and let the phone system retry (issue #188).
+                TZSEM_Signed_Request::release_signature( (string) $req->get_header( 'x-tzfd-signature' ) );
+                return new WP_REST_Response( $result, 503 );
+            }
+            return new WP_REST_Response( $result, 200 );
         }
 
         /************************ HANDLING *****************************/
@@ -248,10 +254,17 @@ if ( ! class_exists( 'TZSEM_MissedCall' ) )
                 $word = strtoupper( trim( (string) ( $tzsem_local_params['body'] ?? '' ) ) );
                 if ( in_array( $word, array( 'STOP', 'UNSUBSCRIBE', 'END', 'CANCEL', 'QUIT' ), true ) ) {
                     self::set_optout( $number, true );
+                    // The shared outbox sends booking texts and replies. A STOP sent here must stop those too (#358).
+                    if ( ! self::shared_optout( $tzsem_local_params['from'] ?? '', true ) ) {
+                        return array( 'status' => 'error', 'reason' => 'optout_unsaved' );
+                    }
                     return array( 'status' => 'ok', 'result' => 'opted_out' );
                 }
                 if ( 'START' === $word ) {
                     self::set_optout( $number, false );
+                    if ( ! self::shared_optout( $tzsem_local_params['from'] ?? '', false ) ) {
+                        return array( 'status' => 'error', 'reason' => 'optin_unsaved' );
+                    }
                     return array( 'status' => 'ok', 'result' => 'opted_in' );
                 }
                 return array( 'status' => 'ok', 'result' => 'no_action' );
@@ -323,7 +336,44 @@ if ( ! class_exists( 'TZSEM_MissedCall' ) )
         private static function is_optout( $number )
         {
             $list = get_option( self::OPTOUT_OPTION, array() );
-            return is_array( $list ) && in_array( $number, $list, true );
+            if ( is_array( $list ) && in_array( $number, $list, true ) ) return true;
+            // A STOP received through the messaging replies route is stored in the shared outbox only. Honour it here too.
+            $e164 = self::shared_number( $number );
+            return '' !== $e164 && self::load_shared() && TZSEM_Outbox::is_opted_out( $e164 );
+        }
+
+        /** Loads the shared outbox and contact classes. False when they are not available in this build. */
+        private static function load_shared()
+        {
+            $dir = dirname( __DIR__, 2 ) . '/includes/';
+            foreach ( array( 'class-tzsem-contact-rules.php', 'class-tzsem-contact-actions.php', 'class-tzsem-outbox.php' ) as $file ) {
+                if ( is_readable( $dir . $file ) ) require_once $dir . $file;
+            }
+            if ( ! class_exists( 'TZSEM_Outbox', false ) || ! class_exists( 'TZSEM_Contact_Rules', false ) || ! class_exists( 'TZSEM_Contact_Actions', false ) ) return false;
+            TZSEM_Addon_Records::ensure_schema(); // Idempotent. The outbox table may not exist yet on a site that never queued a text.
+            return true;
+        }
+
+        /** The E.164 form the messaging replies route stores opt-outs under. '' when the number cannot be trusted. */
+        private static function shared_number( $raw )
+        {
+            if ( ! self::load_shared() ) return '';
+            return TZSEM_Contact_Rules::normalise_e164( is_string( $raw ) ? $raw : '' );
+        }
+
+        /**
+         * Writes a STOP or START to the shared outbox and the reply-route conversation, the same two stores the messaging
+         * replies route writes. Returns false only when a write failed. A number that has no E.164 form has nothing to write.
+         */
+        private static function shared_optout( $raw, $on )
+        {
+            $e164 = self::shared_number( $raw );
+            if ( '' === $e164 ) return true;
+            $company = class_exists( 'TZSEM_Scoped_Store', false ) ? (int) TZSEM_Scoped_Store::company_id() : 0;
+            if ( $company < 1 ) return false;
+            $conv = TZSEM_Contact_Rules::conversation_key( $company, $e164 );
+            if ( TZSEM_Contact_Actions::installed() && ! TZSEM_Contact_Actions::set_opt_out( $company, $conv, (bool) $on ) ) return false;
+            return $on ? TZSEM_Outbox::opt_out( $e164 ) : TZSEM_Outbox::opt_in( $e164 );
         }
 
         private static function set_optout( $number, $on )

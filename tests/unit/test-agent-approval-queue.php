@@ -267,6 +267,21 @@ function tzsem_test_agent_approval_queue() {
 	tzsem_assert( 'executed' === $r['outcome'] && true === $r['executed'], 'approved call the executor completes is recorded as executed' );
 	tzsem_assert( TZSEM_Action_Receipt::verify_chain( $secret, $store->receipts_for_company( '12' ) )['valid'], 'executed approval keeps the chain valid' );
 
+	// 12b. An approved call counts once toward the hourly ceiling (owner decision, issue #533, 2026-12-13).
+	// With a ceiling of 2: the first call is queued and approved without being refused for its own queued receipt,
+	// a second call still fits, and only the third is refused. Counted twice, the second call would be refused.
+	$store = $fresh( array_merge( $grant, array( 'max_per_hour' => array( 'book' => 2 ) ) ) );
+	list( $store, $r ) = $queue_book( $store );
+	$r = $G::resolve_approval( $store, $secret, '12', $r['approval_id'], 'approve', $now + 1, 7, $ok_exec );
+	tzsem_assert_same( 'executed', $r['outcome'], 'approved call is not refused for its own queued receipt' );
+	list( $store, $r ) = $queue_book( $store );
+	tzsem_assert_same( 'needs_approval', $r['outcome'], 'one approved call uses one of two hourly calls' );
+	$r = $G::resolve_approval( $store, $secret, '12', $r['approval_id'], 'approve', $now + 2, 7, $ok_exec );
+	tzsem_assert_same( 'executed', $r['outcome'], 'second approved call runs within a ceiling of two' );
+	list( $store, $r ) = $queue_book( $store );
+	tzsem_assert( 'denied' === $r['outcome'] && 'rate_limited' === $r['reason'], 'third call in the hour is refused at the ceiling of two' );
+	tzsem_assert( TZSEM_Action_Receipt::verify_chain( $secret, $store->receipts_for_company( '12' ) )['valid'], 'ceiling checks keep the chain valid' );
+
 	// 13. The executor on its own: an unknown tool and a missing payload are refused with fixed words.
 	tzsem_assert_same( 'invalid_payload', $E::run( null, 'not-an-array' )['reason'], 'executor refuses a non-array payload' );
 	$set_entitlement();

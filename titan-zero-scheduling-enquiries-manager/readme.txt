@@ -1,25 +1,14 @@
-=== Scheduling & Enquiries Manager ===
-
+=== Titan Zero Scheduling & Enquiries Manager ===
 Contributors: titan0
-
 Tags: booking, appointments, calendar, scheduling, booking form
-
 Requires at least: 6.6
-
-Requires PHP: 7.4
-
 Tested up to: 7.2
-
+Requires PHP: 7.4
 Stable tag: 3.1.0
 License: GPL-2.0-only
-
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-
-
-Bookings, calendar, booking pages and phone answering that operates standalone with optional Titan Zero integrations.
-
-
+Bookings, calendars, booking pages and missed-call text-back for service businesses. Works on its own, with optional Titan Zero services.
 
 == Description ==
 
@@ -89,7 +78,7 @@ Optional external industry presets are examples; native service setup does not r
 
    This is a new plugin, not an upgrade. Do not install it over Appointment Hour Booking or an earlier Titan Zero booking plugin; see the FAQ below.
 
-2. Activate Scheduling & Enquiries Manager on a supported WordPress installation. No other Titan Zero plugin is needed. Optional external SMS services are needed only for configured SMS features. Local bookings, customer data and deterministic rules must work without AI or a hosted subscription; hosted AI integrations are optional and require separate consent, configuration and release verification.
+2. Activate Titan Zero Scheduling & Enquiries Manager. No other Titan Zero plugin, account or licence key is needed. Bookings, customers, calendars, rules and reports all work on your own site. The SMS and hosted AI features are optional, stay off until you set them up, and are described under External services.
 
 3. Open Scheduling & Enquiries Manager in the WordPress admin menu and enter your business details and services. You can configure its local customers, calendars, service durations and capacity without Workspace.
 
@@ -144,7 +133,9 @@ No. They are examples. You can edit each price, and each answer, before the pres
 
 = Does this version use AI? =
 
-The core booking and enquiry functions work without AI or an external AI account. The project includes optional AI/knowledge functionality and developing hosted Assistant/Agent Team integrations, but the presence of their settings or source does not certify a usable hosted subscription. Any remote AI transfer must require the site owner's informed opt-in and working service configuration.
+Yes. The basic AI features are free and run on your own site: enquiry triage, urgency and spam signals, answers from your own approved FAQ and business details, and suggested replies for staff to review. They do not send anything to an outside service.
+
+The optional hosted AI service is off by default. Nothing is sent to it until you connect your site with a pairing code and grant consent for each type of data on the AI Services screen. You can withdraw consent or disconnect at any time. See External services for what is sent.
 
 = Will my bookings be removed if I delete the plugin? =
 
@@ -180,37 +171,27 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 == Hosted AI ==
 
-Hosted AI is **optional**, not required to install, book appointments or use bundled local WordPress features. Before any external AI service receives site or visitor data, the site owner must explicitly enable the connection, review its disclosed data categories/terms and configure a verified service entitlement. Hosted conversational Assistant and Agent Team subscriptions remain subject to end-to-end implementation and release testing; this readme is not a declaration that hosted processing is active or production-ready. External service details and choices must be shown to the administrator before the corresponding transfer.
+Hosted AI is optional. You do not need it to install the plugin, take bookings or use any feature that runs on your site.
 
-Booking, customers, calendars, rules, FAQ and reports work without it.
+To use it, an administrator opens the plugin's AI Services screen, enters the pairing code from their Titan Zero account, and then ticks the types of data the service may receive. Nothing is sent before both steps, and consent can be withdrawn or the site disconnected on the same screen. If the service cannot be reached, the plugin falls back to its local rules, and bookings keep working.
 
-Scheduling & Enquiries Manager is one plugin. It does not install, load or require a separate package or licence key.
-
+This is one plugin. Hosted AI does not install, load or require a separate package or licence key, and no feature that runs on your site is locked.
 
 == Titan Zero products ==
 
-Scheduling & Enquiries Manager is free and works without an account. Optional hosted AI upgrades and related Titan Zero products:
+Titan Zero Scheduling & Enquiries Manager is free and works without an account. Two optional paid hosted services are available from Titan Zero:
 
 * AI Assistant: hosted conversational AI, from A$29/month. https://titanzero.io/frontdeskai/
-* AI Agent Team: hosted autonomous agent service, from A$99/month. https://titanzero.io/frontdeskagent/
-* Scheduling & Enquiries overview: https://titanzero.io/frontdesk/
-* All plugins: https://titanzero.io/plugins/
-* SuperchargedAt.Work: https://titanzero.io/apps/desk/
-* SkilledAt.Work: https://titanzero.io/apps/skilled/
-* SortedAt.Work: https://titanzero.io/apps/field/
-* ScheduledAt.Work: https://titanzero.io/apps/build/
+* AI Agent Team: hosted agent service, from A$99/month. https://titanzero.io/frontdeskagent/
 
 Terms: https://titanzero.io/scheduling-enquiries-terms/
 Privacy: https://titanzero.io/privacy/
-FAQ: https://titanzero.io/faq/
-Pricing: https://titanzero.io/pricing/
-Support: https://titanzero.io/support/
 
 == External services ==
 
 
 
-Scheduling & Enquiries Manager connects to the external services below only when the site administrator configures a connector or turns on the relevant integration. Nothing is sent to the plugin author by default. Hosted AI is covered in the Hosted AI section above. The plugin does not load scripts, fonts or images from outside services on public pages.
+Scheduling & Enquiries Manager connects to the external services below only when the site administrator configures a connector or turns on the relevant integration. Nothing is sent to the plugin author by default. The Titan Zero pairing and hosted AI services are items 6 and 7 below. The plugin does not load scripts, fonts or images from outside services on public pages.
 
 
 
@@ -265,6 +246,26 @@ Scheduling & Enquiries Manager connects to the external services below only when
    Terms: https://www.twilio.com/legal/tos Privacy: https://www.twilio.com/legal/privacy
 
    Purpose: sending approved missed-call and escalation texts through Twilio.
+
+6. Titan Zero Central account pairing (optional, off until you enter a pairing code)
+
+   What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author. It is used only when an administrator enters a pairing code on the AI Services screen and presses Connect.
+
+   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service. A site owner can set a different address with the TZSEM_AI_PAIRING_ENDPOINT constant.
+
+   Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
+
+   Purpose: connecting this site to a Titan Zero account for the optional hosted AI service.
+
+7. Titan Zero hosted AI service (optional, off until paired and consented)
+
+   What it is: the Titan Zero hosted AI service (superchargedat.work), run by the plugin author. It is used only after the site is paired (item 6) and an administrator has granted consent for at least one type of data on the AI Services screen.
+
+   Sent: for each request, this site's ID, the name of the feature, the consent given and the request itself, signed with a key unique to this site. In this version the only hosted request is an FAQ answer, when a visitor's question is not covered by your own approved answers: it sends the question and its language. The paid AI Assistant and AI Agent Team services send only the data types the administrator ticked, for example booking or customer details. Each text value is limited to 2,000 characters. The plugin keeps a log of each request's feature, result and time, never its content.
+
+   Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
+
+   Purpose: answering questions that the local rules cannot, and the paid AI Assistant and AI Agent Team services.
 
 
 

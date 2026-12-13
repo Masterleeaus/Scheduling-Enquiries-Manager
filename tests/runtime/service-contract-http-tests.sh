@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # HTTP checks for the hosted-service contract route (issue #285). Posts signed contract v1 envelopes to the
 # disposable test site. Env: B (base URL), KEY (contract key stored by the runner), TENANT (site company id),
-# plus the scopes the runner granted: read_settings, read_services, read_locations, read_bookings and read_reports. Nothing here calls a live hosted service.
+# plus the scopes the runner granted: read_settings, read_services, read_locations, read_bookings, read_reports, read_forms and read_transactions. Nothing here calls a live hosted service.
 # REST is called as ?rest_route= because pretty permalinks are not routed on the test server.
 set -u
 B="${B:-${TZSEM_RT_URL:-}}"
@@ -41,7 +41,21 @@ check "other tenant refused" 403 'tenant_mismatch' "$(sign "$KEY" capability.che
 check "unscoped read refused" 403 'scope_missing' "$(sign "$KEY" staff.list "$TENANT" "$(nonce)")"
 check "write refused without its scope" 403 'scope_missing' "$(sign "$KEY" booking.create "$TENANT" "$(nonce)")"
 check "unknown operation refused" 400 'unknown_operation' "$(sign "$KEY" booking.delete_all "$TENANT" "$(nonce)")"
-check "allowed but unimplemented operation answers 501" 501 'operation_not_implemented' "$(sign "$KEY" settings.get "$TENANT" "$(nonce)")"
+check "allowed but unimplemented operation answers 501" 501 'operation_not_implemented' "$(sign "$KEY" transaction.list "$TENANT" "$(nonce)")"
+# Owner decision (issue #533): settings.get answers an allowlist, form_fields.list answers name, label, type, required.
+check "settings read answers with the allowlist" 200 '"business_name":' "$(sign "$KEY" settings.get "$TENANT" "$(nonce)")"
+if [[ "$RESP" == *"$KEY"* || "$RESP" == *"contract_key"* || "$RESP" == *"admin_email"* || "$RESP" == *"siteurl"* ]]; then
+  echo "FAIL settings read returns nothing outside the allowlist -- $RESP"; fail=$((fail+1))
+else
+  echo "PASS settings read returns nothing outside the allowlist"; pass=$((pass+1))
+fi
+check "form fields read answers with forms" 200 '"forms":' "$(sign "$KEY" form_fields.list "$TENANT" "$(nonce)")"
+if [[ "$RESP" == *'"services"'* || "$RESP" == *'"openhours"'* || "$RESP" == *'"price"'* ]]; then
+  echo "FAIL form fields read leaves out services, prices and hours -- $RESP"; fail=$((fail+1))
+else
+  echo "PASS form fields read leaves out services, prices and hours"; pass=$((pass+1))
+fi
+check "form fields of an unknown calendar answers 404" 404 'calendar_not_found' "$(PAYLOAD_JSON='{"calendar_id":999999}' sign "$KEY" form_fields.list "$TENANT" "$(nonce)")"
 # booking.list, booking.get and report.summary (issue #458). Payloads are passed through PAYLOAD_JSON to the signer.
 WEEK='{"from":"2026-12-01","to":"2026-12-07"}'
 check "booking list answers with appointments" 200 '"bookings":' "$(PAYLOAD_JSON="$WEEK" sign "$KEY" booking.list "$TENANT" "$(nonce)")"

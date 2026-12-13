@@ -151,6 +151,8 @@ try {
 	$r = $tzsem_hal_ask();
 	tzsem_hal_ok( 'quota: the hosted service saying the allowance is used up is passed on', 'allowance_exhausted' === $r['status'] && $r['use_local'] );
 	$GLOBALS['tzsem_hal_hosted']['mode'] = 'ok';
+	// Issue #542: that reply also holds further hosted calls until the hold ends; clear it for the checks below.
+	delete_option( TZSEM_AI_Connector::SERVER_HOLD_OPTION );
 	$two = function () { return 2; };
 	add_filter( 'tzsem_ai_connector_rate_limit', $two );
 	delete_option( TZSEM_AI_Connector::RATE_OPTION );

@@ -146,6 +146,9 @@ $r = ask();
 lg_check( 'quota 2: a signed allowance_exhausted reply is passed on, and the caller uses local rules', 'allowance_exhausted' === $r['status'] && $r['use_local'] );
 $used = faq_used();
 $GLOBALS['lg_hosted'] = null;
+// Issue #542: a signed allowance_exhausted also holds further calls until the hold ends. Clear it, so the outage
+// checks below reach the transport.
+delete_option( TZSEM_AI_Connector::SERVER_HOLD_OPTION );
 $r = ask();
 lg_check( 'outage 1: an unreachable service reads as offline and the caller uses local rules', 'offline' === $r['status'] && $r['use_local'] && array() === $r['data'] );
 lg_check( 'outage 2: the offline attempt used no allowance', $used === faq_used() );

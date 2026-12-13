@@ -174,7 +174,7 @@ jobs:
           php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/runtime-tests.php" | tee "$LOG"
           if grep -q '^FAIL ' "$LOG"; then echo "Runtime checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           # The missed-call section (issue #30 call events and the refusal checks) must have run and passed.
-          for check in 'signed missed call is accepted' 'anonymous caller task is marked no_callback_number' 'identical signed request is answered as replayed' 'ambiguous caller match still creates a task'; do
+          for check in 'signed missed call is accepted' 'anonymous caller task is marked no_callback_number' 'identical signed request is answered as replayed' 'ambiguous caller match still creates a task' 'missed-call STOP reaches the shared outbox' 'missed call is not texted after a STOP on the replies route'; do
             grep -q "^PASS .*$check" "$LOG" || { echo "Missed-call check did not pass or did not run: $check"; exit 1; }
           done
       - name: Logged-in test users for the HTTP auth checks (as provision-wp-site.sh does)
@@ -227,6 +227,23 @@ jobs:
           for check in 'A18 the first booking for a free slot is stored' 'A18 a second booking for a full slot is refused' 'A18 a different free slot is still bookable' 'B13 the customer event is dispatched from the outbox' 'B13 replayed confirmation is refused' 'R7 both reschedule events are dispatched' 'R6 completed view shows the change is saved'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
+      - name: Name-only booking, FAQ review and monthly insights over HTTP (issues #420, #437, #402)
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          LOG="$RUNNER_TEMP/http-extra.log"
+          : > "$LOG"
+          # These scripts were run only by run-wp-runtime.sh. Each prints PASS and FAIL lines and exits non-zero on a failure;
+          # the step gates on both, and on the checks that must have run.
+          rc=0
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          [ "$rc" -eq 0 ] || { echo "A script exited with a failure status"; exit 1; }
+          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
+            grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
       - name: Extra WordPress test files (if any)
         run: |
           cd "$WP_DIR"
@@ -272,6 +289,19 @@ jobs:
           chmod 600 "$HOME/.my.cnf"
           cd "$GITHUB_WORKSPACE"
           TZFD_RT_DB_HOST=127.0.0.1 TZFD_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh
+      - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-network.log"
+          set -o pipefail
+          UPGRADE_MULTISITE=1 TZFD_RT_DB_HOST=127.0.0.1 TZFD_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          # The second site must have been seeded, upgraded and read back, not skipped.
+          for check in 'PASS \[site 2\] second site created' 'PASS \[site 2\] seed'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+          # Its bookings must read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS \[site 2\] bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Second-site bookings were checked $n time(s), expected 2"; exit 1; }
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true

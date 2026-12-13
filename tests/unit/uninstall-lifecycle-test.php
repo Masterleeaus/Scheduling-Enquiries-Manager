@@ -209,6 +209,20 @@ foreach ( array(
 	t_ok( in_array( $hook, $hooks, true ), "cron hook $hook is cleared on deactivation and uninstall" );
 }
 
+/* ---- location data is erased on opt-in (A10 D2 gap, #533) ---- */
+// The location store and location policy store keep one option per company under these names. They are erased on an
+// opt-in uninstall because they start with a prefix the uninstaller deletes. Checked by name, so a renamed prefix fails here.
+foreach ( array( 'tzfd_locations_1', 'tzfd_location_log_1', 'tzfd_location_policy_1', 'tzfd_location_policy_log_1' ) as $loc_opt ) {
+	$covered = false;
+	foreach ( TZFD_Uninstaller::OPTION_PREFIXES as $p ) { if ( 0 === strpos( $loc_opt, $p ) ) { $covered = true; } }
+	t_ok( $covered, "opt-in uninstall erases location option $loc_opt" );
+}
+$loc_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-location-store.php' )
+	. (string) file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-location-policy-store.php' );
+foreach ( array( "'tzfd_locations_'", "'tzfd_location_log_'", "'tzfd_location_policy_'", "'tzfd_location_policy_log_'" ) as $loc_prefix ) {
+	t_ok( false !== strpos( $loc_src, $loc_prefix ), "location store still uses the prefix $loc_prefix checked above" );
+}
+
 /* ---- report ---- */
 $fail = $GLOBALS['t_fail'];
 foreach ( $fail as $f ) { echo 'FAIL ' . $f . "\n"; }

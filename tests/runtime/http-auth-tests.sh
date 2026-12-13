@@ -168,6 +168,7 @@ else
   expect "FAQ gap screen, subscriber (capability refusal)" 403 "$(code -b "$JAR_SUB" "$ADMIN_PAGE")"
   # Setup wizard roles and step recovery over HTTP (#402 setup tests, #171, #254; deferred to #533).
   # The wizard is a hidden page that needs tz_fd_access. An unknown step offers the way back to step 1 and writes nothing.
+  # Admin pages carry their own script tags, so the markup check looks for the step value itself.
   WIZARD="$B/wp-admin/admin.php?page=tzfd-setup"
   c=$(code -b "$JAR_ADMIN" "$WIZARD&step=1")
   [[ "$c" =~ ^2 ]] && report PASS "setup wizard, admin (positive control)" "HTTP $c" || report FAIL "setup wizard, admin (positive control)" "HTTP $c"
@@ -175,10 +176,10 @@ else
   c=$(code "$WIZARD&step=1")
   [[ "$c" =~ ^2 ]] && report FAIL "setup wizard, anonymous is not shown" "HTTP $c" || report PASS "setup wizard, anonymous is not shown" "HTTP $c"
   WIZ_BODY=$(curl -s --max-time 30 -b "$JAR_ADMIN" "$WIZARD&step=no-such-step%3Cscript%3E" || true)
-  if grep -Eq 'page=tzfd-setup(&|&amp;|&#038;|&#38;)step=1' <<<"$WIZ_BODY" && ! grep -q '<script>' <<<"$WIZ_BODY"; then
+  if grep -Eq 'page=tzfd-setup(&|&amp;|&#038;|&#38;)step=1' <<<"$WIZ_BODY" && ! grep -q 'no-such-step<script>' <<<"$WIZ_BODY"; then
     report PASS "setup wizard, unknown step offers the way back to step 1" ""
   else
-    report FAIL "setup wizard, unknown step offers the way back to step 1" "no step 1 link, or raw script in the page"
+    report FAIL "setup wizard, unknown step offers the way back to step 1" "no step 1 link, or the step value echoed as markup"
   fi
   c=$(code -b "$JAR_ADMIN" "$WIZARD&step=9")
   [[ "$c" =~ ^2 ]] && report PASS "setup wizard, review step opens directly (resume)" "HTTP $c" || report FAIL "setup wizard, review step opens directly (resume)" "HTTP $c"

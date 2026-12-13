@@ -173,7 +173,7 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 Hosted AI is optional. You do not need it to install the plugin, take bookings or use any feature that runs on your site.
 
-To use it, an administrator opens Front Desk, then AI Services, enters the pairing code from their Titan Zero account, and then ticks the types of data the service may receive. Nothing is sent before both steps, and consent can be withdrawn or the site disconnected on the same screen. If the service cannot be reached, the plugin falls back to its local rules, and bookings keep working.
+To use it, an administrator opens the plugin's AI Services screen, enters the pairing code from their Titan Zero account, and then ticks the types of data the service may receive. Nothing is sent before both steps, and consent can be withdrawn or the site disconnected on the same screen. If the service cannot be reached, the plugin falls back to its local rules, and bookings keep working.
 
 This is one plugin. Hosted AI does not install, load or require a separate package or licence key, and no feature that runs on your site is locked.
 

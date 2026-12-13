@@ -72,6 +72,71 @@ final class TZSEM_Customer_Segments {
 		return array( 'company_id' => $company_id, 'as_of' => $today, 'segments' => $results, 'read_only' => true );
 	}
 
+	/**
+	 * Customer segments by service and by location for one site (owner decision D4, issue #533, 2026-12-13).
+	 * Only active (not cancelled) appointments count. A customer is counted once in each service or location, by
+	 * the booking email compared without case. An appointment with no email is counted as an appointment but not as a
+	 * customer. The result holds counts only, never names or email addresses.
+	 *
+	 * @param array $items Items from TZSEM_Booking_View::fetch(): service, location_id, email, status_class.
+	 * @return array appointments, customers, without_email, by_service and by_location (lists of key, appointments,
+	 *               customers; key '' is no service or no location), reconciled.
+	 * @throws InvalidArgumentException On a malformed item, too many items, or a failed reconciliation.
+	 */
+	public static function by_service_and_location( $items ) {
+		if ( ! is_array( $items ) || count( $items ) > self::MAX_CUSTOMERS ) { throw new InvalidArgumentException( 'invalid_items' ); }
+		$service  = array();
+		$location = array();
+		$all      = array();
+		$active   = 0;
+		$no_email = 0;
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) ) { throw new InvalidArgumentException( 'invalid_item' ); }
+			if ( 'cancelled' === ( $item['status_class'] ?? '' ) ) { continue; }
+			$name  = is_string( $item['service'] ?? null ) ? trim( $item['service'] ) : '';
+			$loc   = $item['location_id'] ?? '';
+			$loc   = is_string( $loc ) && preg_match( TZSEM_Delegated_Roles::ID_PATTERN, $loc ) ? $loc : '';
+			$email = is_string( $item['email'] ?? null ) ? strtolower( trim( $item['email'] ) ) : '';
+			$active++;
+			if ( '' === $email ) { $no_email++; }
+			self::count_into( $service, $name, $email );
+			self::count_into( $location, $loc, $email );
+			if ( '' !== $email ) { $all[ $email ] = true; }
+		}
+		$by_service  = self::segment_rows( $service );
+		$by_location = self::segment_rows( $location );
+		if ( array_sum( array_column( $by_service, 'appointments' ) ) !== $active || array_sum( array_column( $by_location, 'appointments' ) ) !== $active ) {
+			throw new InvalidArgumentException( 'reconciliation_failed' );
+		}
+		return array(
+			'appointments'  => $active,
+			'customers'     => count( $all ),
+			'without_email' => $no_email,
+			'by_service'    => $by_service,
+			'by_location'   => $by_location,
+			'reconciled'    => true,
+		);
+	}
+
+	private static function count_into( &$groups, $key, $email ) {
+		if ( ! isset( $groups[ $key ] ) ) { $groups[ $key ] = array( 'appointments' => 0, 'emails' => array() ); }
+		$groups[ $key ]['appointments']++;
+		if ( '' !== $email ) { $groups[ $key ]['emails'][ $email ] = true; }
+	}
+
+	/** Rows sorted by appointments, most first, then by key. Email addresses are dropped here. */
+	private static function segment_rows( $groups ) {
+		$rows = array();
+		foreach ( $groups as $key => $group ) {
+			$rows[] = array( 'key' => (string) $key, 'appointments' => $group['appointments'], 'customers' => count( $group['emails'] ) );
+		}
+		usort( $rows, function ( $a, $b ) {
+			$order = $b['appointments'] <=> $a['appointments'];
+			return 0 !== $order ? $order : strcmp( $a['key'], $b['key'] );
+		} );
+		return $rows;
+	}
+
 	private static function matches( $segment, $customer ) {
 		if ( $customer['booked_count'] < $segment['min_bookings'] ) { return false; }
 		if ( null !== $segment['lead_source'] && $customer['lead_source'] !== $segment['lead_source'] ) { return false; }

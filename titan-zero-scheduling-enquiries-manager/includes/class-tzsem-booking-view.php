@@ -165,6 +165,8 @@ final class TZSEM_Booking_View {
         $items    = array();
         $customer = self::customer_name( $data );
         if ( '' === $customer ) { $customer = (string) $email; }
+        // A booking names a location only through a registered location id; anything else reads as no location.
+        $location = isset( $data['location_id'] ) && is_string( $data['location_id'] ) && preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $data['location_id'] ) ? $data['location_id'] : '';
         foreach ( (array) ( $data['apps'] ?? array() ) as $app ) {
             if ( ! is_array( $app ) ) { continue; }
             $date = (string) ( $app['date'] ?? '' );
@@ -184,6 +186,7 @@ final class TZSEM_Booking_View {
                 'email'      => (string) $email,
                 'status'     => $status['label'],
                 'status_class' => $status['class'],
+                'location_id' => $location,
             );
         }
         return $items;

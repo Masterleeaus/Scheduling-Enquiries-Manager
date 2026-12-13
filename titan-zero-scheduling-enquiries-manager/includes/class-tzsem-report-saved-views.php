@@ -7,6 +7,9 @@
  * view cannot leak figures. Running a view applies the viewer's location scope: a view that names a location
  * the viewer may not see is refused, not silently narrowed. Pure PHP, no WordPress calls.
  *
+ * The booking report stores and opens these views for administrators only (owner decision D3, issue #533,
+ * 2026-12-13), one option per company: see TZSEM_Booking_Report_Admin::saved_views().
+ *
  * @package titan-zero-scheduling-enquiries-manager
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -113,6 +116,44 @@ final class TZSEM_Report_Saved_Views {
 		$request = array( 'from' => $view['from'], 'to' => $view['to'], 'location_ids' => $locations );
 		if ( null !== $view['lead_sources'] ) { $request['lead_sources'] = $view['lead_sources']; }
 		return TZSEM_Booking_Reports::summarise( $view['company_id'], $request, $records, $capacity );
+	}
+
+	/**
+	 * Add a view to a validated set, or replace the filters of the view with the same name (compared without case),
+	 * which keeps its id. The result is validated again, so the set limit and unique names still hold.
+	 *
+	 * @return array The new set.
+	 * @throws InvalidArgumentException On an invalid view or set, or when the set is full.
+	 */
+	public static function upsert( $company_id, $views, $raw ) {
+		$set  = self::validate_set( $company_id, $views );
+		$view = self::validate_view( $company_id, $raw );
+		foreach ( $set as $i => $existing ) {
+			if ( strtolower( $existing['name'] ) === strtolower( $view['name'] ) ) {
+				$view['id'] = $existing['id'];
+				$set[ $i ]  = $view;
+				return self::validate_set( $company_id, $set );
+			}
+		}
+		$set[] = $view;
+		return self::validate_set( $company_id, $set );
+	}
+
+	/** The set without the view that has this id. An unknown id changes nothing. @throws InvalidArgumentException */
+	public static function remove( $company_id, $views, $id ) {
+		$out = array();
+		foreach ( self::validate_set( $company_id, $views ) as $view ) {
+			if ( $view['id'] !== $id ) { $out[] = $view; }
+		}
+		return $out;
+	}
+
+	/** The view with this id from a validated set, or null. */
+	public static function find( $views, $id ) {
+		foreach ( is_array( $views ) ? $views : array() as $view ) {
+			if ( is_array( $view ) && ( $view['id'] ?? null ) === $id ) { return $view; }
+		}
+		return null;
 	}
 
 	private static function list_or_null( $value ) {

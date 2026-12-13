@@ -30,6 +30,9 @@ $wpdb->insert( $tzsem_probe, array( // phpcs:ignore WordPress.DB.DirectDatabaseQ
 ) );
 update_option( 'tz_sem_wipe_probe', 'set' );
 update_option( 'tzsem_ai_connector_secret', 'probe-secret', false );
+// Issue #365: saved report views and the enquiry outcome schema marker are plugin options too.
+update_option( 'tzsem_report_views_1', array(), false );
+update_option( 'tzsem_enquiry_outcomes_schema', '1', false );
 
 $tzsem_before_owned = 0;
 foreach ( $tzsem_owned as $tzsem_bare ) {
@@ -52,6 +55,7 @@ $tzsem_results[] = array( 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT CO
 $tzsem_results[] = array( ! $tzsem_exists( $wpdb->prefix . 'tzsem_local_customers' ), 'PASS', 'opt-in uninstall drops tzsem_local_customers (outside TZSEM_Tables::owned(), listed in TZSEM_Uninstaller)' );
 $tzsem_results[] = array( ! $tzsem_exists( $wpdb->prefix . 'tzsem_local_services' ), 'PASS', 'opt-in uninstall drops tzsem_local_services' );
 $tzsem_results[] = array( 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name=%s", 'tzsem_ai_connector_secret' ) ), 'PASS', 'opt-in uninstall deletes the AI connector secret option' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- raw options row count, bypasses the object cache
+$tzsem_results[] = array( 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name IN (%s, %s)", 'tzsem_report_views_1', 'tzsem_enquiry_outcomes_schema' ) ), 'PASS', 'opt-in uninstall deletes saved report views and the enquiry outcome schema marker' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- raw options row count, bypasses the object cache
 
 $tzsem_local_failed = 0;
 foreach ( $tzsem_results as $tzsem_local_r ) {

@@ -56,6 +56,7 @@ function tzsem_standalone_run( $file ) {
 		'class-tzsem-recurring-series.php',
 		'class-tzsem-booking-reports.php',
 		'class-tzsem-customer-segments.php',
+		'class-tzsem-report-saved-views.php',
 		'class-tzsem-workspace-customer-owner.php',
 		'class-tzsem-agent-tool-permissions.php',
 		'class-tzsem-action-receipt.php',

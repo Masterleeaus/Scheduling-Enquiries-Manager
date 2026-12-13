@@ -38,7 +38,7 @@ Before any hosted request, `TZSEM_AI_Connector` calls `TZSEM_Central_Tenant::res
 - a pairing record exists and has record version 1;
 - the site id matches the pairing;
 - the company value is a canonical UUID;
-- the pairing has not expired;
+- the pairing has not expired. A stored pairing is valid for 365 days from the time it was made, not for the assertion's own lifetime. The filter `tzsem_central_pairing_valid_seconds` can change this, between one hour and 400 days;
 - the operation (`hosted.request`) is in the pairing;
 - the credential is present.
 

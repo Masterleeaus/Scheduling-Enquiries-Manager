@@ -171,7 +171,9 @@ check( 'old credential is refused after rotation', 'bad_signature' === try_conne
 reset_site();
 check( 'unpaired site resolves as not_paired', 'not_paired' === $T::resolve( SITE_A, 'hosted.request', $now )['reason'] );
 try_connect( make_assertion( array( 'now' => $now, 'expires_at' => $now + 600 ) ) );
-check( 'pairing is refused after its expiry', 'pairing_expired' === $T::resolve( SITE_A, 'hosted.request', $now + 601 )['reason'] );
+check( 'pairing outlives the assertion: still valid after the assertion expired', true === $T::resolve( SITE_A, 'hosted.request', $now + 601 )['ok'] );
+check( 'pairing is valid for 365 days from pairing', true === $T::resolve( SITE_A, 'hosted.request', $now + 365 * 86400 - 1 )['ok'] );
+check( 'pairing is refused after its expiry', 'pairing_expired' === $T::resolve( SITE_A, 'hosted.request', $now + 365 * 86400 )['reason'] );
 check( 'operation not in the pairing is refused', 'operation_not_paired' === $T::resolve( SITE_A, 'booking.write', $now )['reason'] );
 $rec = get_option( $T::OPTION );
 $rec['v'] = 2;
@@ -181,6 +183,20 @@ $rec['v'] = 1;
 update_option( $T::OPTION, $rec );
 delete_option( $T::SECRET_OPTION );
 check( 'missing credential refuses resolve', 'credential_missing' === $T::resolve( SITE_A, 'hosted.request', $now )['reason'] );
+
+/* ---------- 6b. Stored validity filter ---------- */
+check( 'stored validity defaults to 365 days', 365 * 86400 === $T::valid_seconds() );
+add_filter( 'tzsem_central_pairing_valid_seconds', function () { return 60; } );
+check( 'stored validity is never shorter than one hour', 3600 === $T::valid_seconds() );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return 10 * 365 * 86400; } );
+check( 'stored validity is never longer than 400 days', 400 * 86400 === $T::valid_seconds() );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return '999'; } );
+check( 'a non-integer validity falls back to the default', 365 * 86400 === $T::valid_seconds() );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return 7 * 86400; } );
+reset_site();
+try_connect( make_assertion( array( 'now' => $now ) ) );
+check( 'a filtered validity sets the stored expiry', $now + 7 * 86400 === (int) get_option( $T::OPTION )['expires_at'] );
+unset( $GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] );
 
 /* ---------- 7. Disconnect keeps local data ---------- */
 reset_site();

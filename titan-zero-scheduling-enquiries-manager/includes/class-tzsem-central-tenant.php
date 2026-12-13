@@ -34,6 +34,9 @@ final class TZSEM_Central_Tenant {
     const NONCE_TTL       = 3600;                    // consumed nonces are remembered this long
     const AUDIT_LIMIT     = 20;
     const OPERATION_HOSTED = 'hosted.request';       // the only operation the AI connector uses
+    const VALID_DEFAULT   = 31536000;                // a stored pairing stays valid 365 days from pairing
+    const VALID_MIN       = 3600;                    // shortest stored validity the filter may set
+    const VALID_MAX       = 34560000;                // longest stored validity the filter may set (400 days)
 
     /** Assertion fields the hosted service must send, all covered by the signature. feature_endpoint is the AI endpoint (eighth field, owner decision on #347). */
     public static function assertion_fields() {
@@ -139,13 +142,26 @@ final class TZSEM_Central_Tenant {
             'company_uuid' => $claims['company_uuid'],
             'operations'   => array_values( array_unique( $claims['operations'] ) ),
             'paired_at'    => (int) $now,
-            'expires_at'   => (int) $claims['expires_at'],
+            // The assertion proves the pairing at this moment (at most one hour old). The stored pairing
+            // lasts self::valid_seconds() from now, so hosted calls keep working after the assertion's own
+            // expiry. Re-pairing, rotation or disconnect replace or remove it.
+            'expires_at'   => (int) $now + self::valid_seconds(),
         );
         update_option( self::OPTION, $record, false );
         update_option( self::SECRET_OPTION, $secret, false );
         self::remember_nonce( $headers, $now );
         self::audit( $action, $claims['company_uuid'], $now );
         return array( 'ok' => true, 'reason' => $action, 'company_uuid' => $claims['company_uuid'] );
+    }
+
+    /**
+     * How long a stored pairing stays valid, in seconds. Default 365 days. The filter
+     * tzsem_central_pairing_valid_seconds may change it, bounded to one hour .. 400 days.
+     */
+    public static function valid_seconds() {
+        $v = function_exists( 'apply_filters' ) ? apply_filters( 'tzsem_central_pairing_valid_seconds', self::VALID_DEFAULT ) : self::VALID_DEFAULT;
+        if ( ! is_int( $v ) ) { $v = self::VALID_DEFAULT; }
+        return max( self::VALID_MIN, min( self::VALID_MAX, $v ) );
     }
 
     /**

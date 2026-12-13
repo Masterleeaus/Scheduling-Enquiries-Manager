@@ -132,6 +132,29 @@ if ( class_exists( 'TZFD_Signed_Request' ) ) {
         for ( $i = 0; $i < 500 && 0 === $purged; $i++ ) { $purged = TZFD_Signed_Request::purge_expired( $now ); }
         $still_there = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", TZFD_Signed_Request::claim_key( $purge_sig ) ) );
         rt_check( 'expired claim is purged from the store', 0 === $still_there && $purged >= 1, 'purged=' . $purged );
+
+        // 10. A STOP or START sent to the missed-call route reaches the shared outbox, which sends booking texts and
+        // replies (#358, deferred to #533). A STOP stored by the replies route also stops the missed-call text.
+        if ( class_exists( 'TZFD_Outbox' ) && class_exists( 'TZFD_Contact_Rules' ) ) {
+            $mc_number = '+6149' . wp_rand( 1000000, 9999999 );
+            $mc_local  = TZFD_MissedCall::normalise_number( $mc_number );
+            $mc_stop   = TZFD_MissedCall::handle( array( 'event' => 'inbound_sms', 'from' => $mc_number, 'body' => 'STOP' ) );
+            rt_check( 'missed-call STOP is acknowledged', 'opted_out' === ( $mc_stop['result'] ?? '' ), wp_json_encode( $mc_stop ) );
+            rt_check( 'missed-call STOP reaches the shared outbox', TZFD_Outbox::is_opted_out( $mc_number ) );
+            rt_check( 'shared outbox refuses a booking text after a missed-call STOP', '' === TZFD_Outbox::queue( 'sms', $mc_number, 'Your booking is confirmed.', 0, 'rt' ) );
+            $mc_start = TZFD_MissedCall::handle( array( 'event' => 'inbound_sms', 'from' => $mc_number, 'body' => 'START' ) );
+            rt_check( 'missed-call START is acknowledged', 'opted_in' === ( $mc_start['result'] ?? '' ), wp_json_encode( $mc_start ) );
+            rt_check( 'missed-call START clears the shared outbox opt-out', ! TZFD_Outbox::is_opted_out( $mc_number ) );
+            // A STOP stored only in the shared outbox (as the replies route stores it) blocks the missed-call text.
+            TZFD_Outbox::opt_out( $mc_number );
+            $mc_call = TZFD_MissedCall::handle( array( 'event' => 'missed_call', 'from' => $mc_number, 'status' => 'missed' ) );
+            rt_check( 'missed call is not texted after a STOP on the replies route', 'opted_out' === ( $mc_call['result'] ?? '' ), wp_json_encode( $mc_call ) );
+            TZFD_Outbox::opt_in( $mc_number );
+            $mc_list = get_option( TZFD_MissedCall::OPTOUT_OPTION, array() );
+            update_option( TZFD_MissedCall::OPTOUT_OPTION, array_values( array_diff( is_array( $mc_list ) ? $mc_list : array(), array( $mc_local ) ) ), false );
+        } else {
+            rt_check( 'shared outbox classes are loaded for the missed-call opt-out checks', false, 'TZFD_Outbox or TZFD_Contact_Rules not found' );
+        }
     } else {
         rt_check( 'missed-call addon class is loaded for the refusal checks', false, 'TZFD_MissedCall not found' );
     }

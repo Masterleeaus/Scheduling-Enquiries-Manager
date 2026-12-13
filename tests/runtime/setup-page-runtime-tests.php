@@ -74,6 +74,13 @@ $sp_html = $sp_render();
 tzfd_sp_ok( 'setup-page: measures show with consent and a record', false !== strpos( $sp_html, 'Setup measures for this site' ) && false !== strpos( $sp_html, 'Setup completion:' ) );
 update_option( TZFD_Setup_Checklist::CONSENT_OPTION, false, false );
 
+// 3c. The AI-guided setup is reachable from this screen (#450 T3, deferred to #533). The wizard is a hidden admin page,
+// so this link is the only way in from the menu. Opening it changes nothing by itself.
+$sp_html = $sp_render();
+$sp_wizard = esc_url( admin_url( 'admin.php?page=tzfd-setup&step=1' ) );
+tzfd_sp_ok( 'setup-page: Get started links to the setup wizard', false !== strpos( $sp_html, 'href="' . $sp_wizard . '"' ) && false !== strpos( $sp_html, 'Open the setup wizard' ), 'expected href ' . $sp_wizard );
+tzfd_sp_ok( 'setup-page: the wizard link says nothing is saved until confirmed', false !== strpos( $sp_html, 'You confirm each one before anything is saved.' ) );
+
 // 4. No admin notice is added by this screen's own source (static check of the plugin file).
 tzfd_sp_ok( 'setup-page: class adds no admin notice', false === strpos( (string) file_get_contents( $tzfd_inc . 'class-tzfd-setup-page.php' ), 'admin_notices' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads the plugin's own source.
 

@@ -11,7 +11,8 @@ require_once __DIR__ . '/class-tzsem-quote-request-classifier.php';
  *
  * Scheduling & Enquiries Manager owns tz_enquiries. Every read and write is company-scoped (TZSEM_Scoped_Store::company_id()). A status change is one
  * UPDATE with company_id in the WHERE, and its Scheduling & Enquiries Manager audit record (TZSEM_Local_Audit::insert) commits in the same transaction.
- * Statuses: new (set on intake), reviewed, closed. Turning an enquiry into a booking is not done here.
+ * Statuses: new (set on intake), reviewed, closed. Turning an enquiry into a booking is not done here; staff make the
+ * booking in Bookings and then link it to the enquiry here (TZSEM_Enquiry_Outcomes).
  */
 final class TZSEM_Enquiry_Review {
 
@@ -177,6 +178,7 @@ final class TZSEM_Enquiry_Review {
         if ( $error ) { echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The enquiry status could not be saved. Reload the page and try again.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; }
         if ( $triage_saved ) { echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Triage change saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; }
         if ( $triage_error ) { echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The triage change could not be saved. Reload the page and try again.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; }
+        if ( class_exists( 'TZSEM_Enquiry_Outcomes' ) ) { echo TZSEM_Enquiry_Outcomes::notice_html(); } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- notice_html() escapes every value it returns.
         if ( ! $company ) {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'No company is selected, so no enquiries can be shown.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div></div>';
             return;
@@ -204,6 +206,8 @@ final class TZSEM_Enquiry_Review {
             echo '<select name="status" aria-label="' . esc_attr__( 'New status', 'titan-zero-scheduling-enquiries-manager' ) . '">';
             foreach ( self::STATUSES as $s ) { echo '<option value="' . esc_attr( $s ) . '"' . selected( (string) $r->status, $s, false ) . '>' . esc_html( ucfirst( $s ) ) . '</option>'; }
             echo '</select> <button class="button" type="submit">' . esc_html__( 'Save', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+            // Explicit link to the booking made from this enquiry, and the first logged reply (issue #365, owner decision D2).
+            if ( class_exists( 'TZSEM_Enquiry_Outcomes' ) ) { echo TZSEM_Enquiry_Outcomes::row_html( $r ); } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- row_html() escapes every value it returns.
             if ( class_exists( 'TZSEM_AI_Smart_Reply_Screen' ) ) {
                 echo '<p><a class="button" href="' . esc_url( TZSEM_AI_Smart_Reply_Screen::preview_url( (int) $r->id ) ) . '">' . esc_html__( 'Draft reply', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
             }

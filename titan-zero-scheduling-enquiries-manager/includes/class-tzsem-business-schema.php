@@ -7,7 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  *
  * Step 600 is Scheduling & Enquiries Manager's version block (Workspace reserves 1 to 99 for the
  * shell and 100 to 599 for other plugins; see shell/data/NOTES.md). It is
- * idempotent. It creates tz_enquiries and adds company_id to each Scheduling & Enquiries Manager table
+ * idempotent. It creates tz_enquiries (with the booking link and first-reply columns from issue #365, see
+ * TZSEM_Enquiry_Outcomes) and adds company_id to each Scheduling & Enquiries Manager table
  * that predates it. Fresh installs already get company_id from the CREATE statements.
  * Quote and invoice tables moved to Titan Zero Quotes and Titan Zero Invoicing (19 Oct split);
  * this step no longer creates or alters them.
@@ -86,6 +87,9 @@ final class TZSEM_Business_Schema {
             received_utc datetime NOT NULL,
             privacy_consent_utc datetime NULL DEFAULT NULL,
             status varchar(20) NOT NULL DEFAULT 'new',
+            booking_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            booking_linked_utc datetime NULL DEFAULT NULL,
+            first_response_utc datetime NULL DEFAULT NULL,
             created datetime NOT NULL,
             PRIMARY KEY  (id),
             KEY company_id (company_id),

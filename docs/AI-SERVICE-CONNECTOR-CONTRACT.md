@@ -87,7 +87,8 @@ Response headers `X-TZFD-Timestamp`, `X-TZFD-Nonce` (must echo the request nonce
 ## Budget and concurrency
 
 - Reservation happens before any transport call. Each reservation is a read-modify-write under an atomic `add_option` lock (`tzsem_ai_budget_lock`, stale after 10 seconds). A request that cannot take the lock returns `busy` without a call.
-- A reservation is released only on `offline` or `invalid_response`, when nothing reached the model. Other outcomes keep it, which is conservative.
+- A reservation is released on `offline`, `invalid_response` or a signed `allowance_exhausted`, when nothing reached the model. Other outcomes keep it, which is conservative.
+- The hosted service also keeps a monthly Free AI spending cap per site, per company and for the whole service (issue #542). At a cap it answers a signed `allowance_exhausted` with `data.reason` set to `site_cap`, `company_cap`, `service_cap`, `site_requests`, `paused` or `rate_limited`. The plugin passes the reason on in `data` and stores a hold (`tzsem_ai_server_hold`): budgeted features then answer `allowance_exhausted` locally, with no request, until the hold ends. `site_cap`, `company_cap` and `site_requests` hold until the service's next month (midnight on the 1st, Australia/Melbourne); `service_cap` one hour; `paused` and a missing reason 15 minutes; `rate_limited` one minute. Plan-level features are not held. `status()` shows the hold as `server_hold`; `clear_server_hold()`, `configure()` and `disconnect()` clear it.
 - Usage counters are kept per month in `tzsem_ai_usage_YYYY-MM` (autoload off). Counters are best effort and skipped when the lock is busy. The month 13 back is removed on write.
 
 ## Fail-safe rules

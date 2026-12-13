@@ -33,7 +33,7 @@ val() { printf '%s\n' "$SETUP" | sed -n "s/^TZSEM_RS_$1=//p" | head -1; }
 ID="$(val ID)"; FORM="$(val FORM)"; EMAIL="$(val EMAIL)"; TOKEN="$(val TOKEN)"; ISSUED="$(val ISSUED)"; EXPIRES="$(val EXPIRES)"
 VERSION="$(val VERSION)"; OLDDATE="$(val OLDDATE)"; OLDSTART="$(val OLDSTART)"; NEWDATE="$(val NEWDATE)"; NEWSTART="$(val NEWSTART)"; REMINDER="$(val REMINDER)"
 if [ -z "$ID" ] || [ -z "$TOKEN" ] || [ -z "$VERSION" ] || [ -z "$NEWDATE" ]; then
-  bad "R0 setup" "could not store a scheduler-shaped booking and issue a link: $(printf '%s' "$SETUP" | tr '\n' ' ' | tail -c 600)"
+  bad "R0 setup" "could not store a scheduler-shaped booking and issue a link: $(printf '%s' "$SETUP" | tr '\n' ' ' | head -c 1500)"
   echo "Summary (customer-reschedule-http): $pass passed, $fail failed"; exit 1
 fi
 ok "R0 setup: booking $ID stored in scheduler form, version-bound reschedule link issued" "old=$OLDDATE $OLDSTART new=$NEWDATE $NEWSTART reminder=$REMINDER"

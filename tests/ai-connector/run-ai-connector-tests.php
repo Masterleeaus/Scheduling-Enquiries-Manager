@@ -603,5 +603,63 @@ $rows =TZSEM_AI_Services_Page::audit_rows( array( array( 'at' => 5, 'action' => 
 check( 'audit page rows map known actions only, with scope detail', 2 === count( $rows ) && '' === $rows[0]['detail'] && 'faq.read, booking.write' === $rows[1]['detail'] );
 check( 'audit page rows carry no secret text', false === strpos( json_encode( $rows ), SECRET ) );
 
+// 16. Issue #542: the hosted service's monthly Free AI cap. A signed allowance_exhausted with a reason gives the
+// local unit back and holds further budgeted calls without a round trip until the hold ends.
+reset_state();
+connect_all();
+with_limits( array( 'model_fallback' => 5 ) );
+$GLOBALS['tz_reply'] = function ( $req ) {
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted', 'data' => array( 'reason' => 'site_cap' ) ) ) );
+};
+$r = $C::request( 'faq.answer' );
+$used = $C::usage();
+check( 'server cap: reason passed to the caller', 'allowance_exhausted' === $r['status'] && true === $r['use_local'] && array( 'reason' => 'site_cap' ) === $r['data'] );
+check( 'server cap: local budget unit given back', 0 === (int) ( $used['budget']['model_fallback'] ?? 0 ) );
+$hold = $C::server_hold();
+check( 'server cap: hold set until the next month', is_array( $hold ) && 'site_cap' === $hold['reason'] && $hold['until'] > time() && $hold['until'] <= time() + 32 * 86400 );
+$before = calls();
+$r = $C::request( 'faq.answer' );
+$e = $C::request( 'faq.embed_query' );
+check( 'server cap: later budgeted calls answer locally without a request', $before === calls() && 'allowance_exhausted' === $r['status'] && 'allowance_exhausted' === $e['status'] && 'site_cap' === $r['data']['reason'] );
+check( 'server cap: status shows the hold', 'site_cap' === $C::status()['server_hold']['reason'] );
+$GLOBALS['tz_opts'][ $C::SERVER_HOLD_OPTION ]['until'] = time() - 1;
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+$r = $C::request( 'faq.answer' );
+check( 'server cap: an ended hold lets calls through again', 'ok' === $r['status'] && null === $C::server_hold() );
+
+// Hold lengths: month-end in Melbourne for site and company caps, shorter for the rest.
+$t = gmmktime( 13, 30, 0, 11, 30, 2026 ); // 1 Dec 2026 00:30 in Melbourne
+check( 'hold: site cap lasts to 1 Jan 2027 00:00 Melbourne', gmmktime( 13, 0, 0, 12, 31, 2026 ) === $C::server_hold_until( 'site_cap', $t ) );
+$t2 = gmmktime( 12, 0, 0, 11, 30, 2026 ); // 30 Nov 2026 23:00 in Melbourne
+check( 'hold: company cap at 11 pm on 30 Nov ends at midnight', gmmktime( 13, 0, 0, 11, 30, 2026 ) === $C::server_hold_until( 'company_cap', $t2 ) );
+check( 'hold: service cap one hour, paused 15 minutes, rate limit one minute, unknown 15 minutes',
+    $t + 3600 === $C::server_hold_until( 'service_cap', $t ) && $t + 900 === $C::server_hold_until( 'paused', $t )
+    && $t + 60 === $C::server_hold_until( 'rate_limited', $t ) && $t + 900 === $C::server_hold_until( '', $t ) );
+
+// An unknown reason is dropped, and an old service that sends none still holds briefly.
+reset_state();
+connect_all();
+$GLOBALS['tz_reply'] = function ( $req ) {
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted', 'data' => array( 'reason' => '<script>' ) ) ) );
+};
+$r = $C::request( 'faq.answer' );
+$hold = $C::server_hold();
+check( 'server cap: unknown reason dropped, short hold', array() === $r['data'] && '' === $hold['reason'] && $hold['until'] <= time() + 900 );
+$C::disconnect();
+check( 'server cap: disconnect clears the hold', null === $C::server_hold() );
+connect_all();
+$GLOBALS['tz_opts'][ $C::SERVER_HOLD_OPTION ] = array( 'reason' => 'paused', 'until' => time() + 900 );
+$C::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
+check( 'server cap: reconnecting clears the hold', null === $C::server_hold() );
+
+// Plan-level features (not on the Free meter) are not held.
+$GLOBALS['tz_opts'][ $C::SERVER_HOLD_OPTION ] = array( 'reason' => 'site_cap', 'until' => time() + 900 );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+update_option( TZSEM_AI_Services::OPTION, array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active',
+    'entitlements' => array( 'assistant' ), 'expires_at' => time() + 3600, 'source' => 'central' ) );
+$before = calls();
+$r = $C::request( 'assistant.turn', array( 'message' => 'hi' ) );
+check( 'server cap: hosted assistant on a paid plan still sends', $before + 1 === calls() );
+
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

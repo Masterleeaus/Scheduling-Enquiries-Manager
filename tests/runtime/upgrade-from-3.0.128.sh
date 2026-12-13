@@ -105,9 +105,11 @@ run_loc locbase 0
 # 3. Upgrade: replace the plugin folder, deactivate, reactivate.
 swap_to() { # folder
   CURRENT_SRC="$1"
-  # Deactivate before the swap: the 3.0.128 main file is titan-zero-front-desk.php and this build's is
-  # titan-zero-scheduling-enquiries-manager.php, so after the swap the active entry would name a file that is gone.
-  $WP_CLI --allow-root --path="$WORK/wp" plugin deactivate titan-zero-scheduling-enquiries-manager --quiet 2>>"$LOG" || return 1
+  # Deactivate before the swap: releases before the identifier rename have a different main file name, so after the
+  # swap the active entry would name a file that is gone. --skip-plugins keeps the outgoing build's code from loading
+  # here, as on main where the swap came first: 3.0.128 deletes a stored AI key when its code runs without the
+  # migration flag that this build sets on activation.
+  $WP_CLI --allow-root --path="$WORK/wp" plugin deactivate titan-zero-scheduling-enquiries-manager --skip-plugins --quiet 2>>"$LOG" || return 1
   rm -f "$PLUGIN_LINK" && ln -s "$1" "$PLUGIN_LINK" || return 1
   $WP_CLI --allow-root --path="$WORK/wp" plugin activate titan-zero-scheduling-enquiries-manager --user=1 --quiet 2>>"$LOG" || return 1
 }

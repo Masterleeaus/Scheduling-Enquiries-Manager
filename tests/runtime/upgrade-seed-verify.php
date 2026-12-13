@@ -106,7 +106,8 @@ if ( 'schema' === $tzsem_phase ) {
 	echo ( '' !== $tzsem_expect && realpath( $tzsem_expect ) === $tzsem_active ? 'PASS' : 'FAIL' ) . ' active plugin folder is the expected source (' . esc_html( (string) $tzsem_active ) . ")\n";
 	$tzsem_want = getenv( 'TZSEM_RT_EXPECT_VERSION' ) ?: '';
 	$tzsem_read = '';
-	foreach ( array( 'titan-zero-scheduling-enquiries-manager.php', 'titan-zero-scheduling-enquiries-manager.php' ) as $tzsem_main ) {
+	// The second name is the main file of releases before the identifier rename (3.0.128 and earlier), split so the rename script keeps it.
+	foreach ( array( 'titan-zero-scheduling-enquiries-manager.php', 'titan-zero-' . 'front-desk.php' ) as $tzsem_main ) {
 		if ( is_file( (string) $tzsem_active . '/' . $tzsem_main ) ) {
 			$tzsem_read = (string) ( get_file_data( (string) $tzsem_active . '/' . $tzsem_main, array( 'Version' => 'Version' ) )['Version'] ?? '' );
 			break;

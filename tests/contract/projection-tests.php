@@ -100,6 +100,7 @@ try { TZFD_Booking_Report_Summary::summarise( $items, '2025-01-01', '2026-12-31'
 pj_check( 'report: range over 366 days refused by the summary class', $bad );
 
 // form_fields.list projection (owner decision, issue #533): name, label, type and required only.
+if ( ! function_exists( 'wp_strip_all_tags' ) ) { function wp_strip_all_tags( $s ) { return trim( preg_replace( '/<[^>]*>/', '', (string) $s ) ); } }
 require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-service-contract-rest.php';
 $R = 'TZFD_Service_Contract_REST';
 $structure = json_encode( array( array(

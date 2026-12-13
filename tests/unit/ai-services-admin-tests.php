@@ -169,7 +169,16 @@ check( 'disconnect removes the central pairing and its credential', false === TZ
 
 TZSEM_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-a', $secret );
 $html = render_page();
-check( 'paired screen replaces the connect form with disconnect', false === strpos( $html, 'name="pairing_code"' ) && false !== strpos( $html, 'value="tzsem_ai_connector_disconnect"' ) );
+check( 'a connector without a Central pairing keeps the connect form, so the owner can pair again (issue #543)', false !== strpos( $html, 'id="tzsem-ai-pairing-code"' ) && false !== strpos( $html, 'value="tzsem_ai_connector_disconnect"' ) );
+update_option( TZSEM_AI_Pairing::SITE_OPTION, 'site-a' );
+$nonce  = bin2hex( random_bytes( 16 ) );
+$claims['nonce'] = $nonce;
+$cbody  = json_encode( $claims );
+$cheads = array( 'X-TZFD-Timestamp' => (string) $now, 'X-TZFD-Nonce' => $nonce, 'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $secret, (string) $now, $nonce, $cbody ) );
+TZSEM_Central_Tenant::connect( $cbody, $cheads, 'site-a', $secret, $now );
+$html = render_page();
+check( 'paired screen replaces the connect form with disconnect', false === strpos( $html, 'id="tzsem-ai-pairing-code"' ) && false !== strpos( $html, 'value="tzsem_ai_connector_disconnect"' ) );
+check( 'paired screen offers the company switch with a required tick (issue #543)', false !== strpos( $html, 'id="tzsem-ai-switch-code"' ) && 1 === preg_match( '/name="switch_company" value="1" required/', $html ) );
 check( 'paired screen never renders the secret', false === strpos( $html, $secret ) && false === strpos( $html, 'S3CRET' ) );
 
 TZSEM_AI_Connector::disconnect();

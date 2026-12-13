@@ -28,6 +28,11 @@
  *   must be https with an exact host in feature_hosts() (default superchargedat.work, filter tzsem_ai_feature_hosts).
  *   Subdomains, lookalike domains, http, a port or userinfo are refused. It is then set as the AI connector endpoint.
  * - A refused or failed exchange leaves the existing pairing and credential unchanged.
+ * - Company switch (issue #543): a verified pairing for a different company than the stored one replaces the mapping
+ *   only when the owner ticked the switch on the AI Services screen ($switch_company), or when the stored pairing no
+ *   longer holds (expired, Site ID changed or a broken record). The cached plan, its last check, consent and the
+ *   connector entitlements are then cleared, so nothing from the earlier company carries over. Without the switch a
+ *   different company is refused as company_switch_required and the earlier pairing stays.
  *
  * Request (POST, JSON body):    {"contract":"central-pairing/1","site":"<site id>","nonce":"<32 hex>","code":"<pairing code>"}
  * Response (JSON body, 200):    {"contract":"central-pairing/1","site":"<site id>","company_uuid":"<uuid>","operations":["..."],"nonce":"<32 hex>","issued_at":<int>,"expires_at":<int>,"feature_endpoint":"https://..."}
@@ -107,24 +112,27 @@ final class TZSEM_AI_Pairing {
      * Exchanges a single-use pairing code for Central's signed pairing assertion. The per-site secret is never in
      * the exchange: it comes from the secret store and only signs and checks.
      *
+     * @param string $code           Single-use pairing code from SuperchargedAt.Work.
+     * @param bool   $switch_company True only when the owner ticked "move this site to the company of this code".
      * @return array { status: paired|pairing_off|invalid_code|site_invalid|secret_missing|busy|offline|rejected|
-     *               company_change_required|rate_limited|unavailable|invalid_response, ... }
-     *               Never contains the code, the secret, the response body or the signature.
+     *               company_change_required|company_switch_required|rate_limited|unavailable|invalid_response,
+     *               reason?: connect|rotate|reassign|..., ... }
+     *               Never contains the code, the secret, the response body, the signature or a company UUID.
      */
-    public static function pair( $code ) {
+    public static function pair( $code, $switch_company = false ) {
         $endpoint = self::endpoint();
         if ( '' === $endpoint ) { return self::result( 'pairing_off' ); }
         if ( ! is_string( $code ) || 1 !== preg_match( self::CODE_PATTERN, $code ) ) { return self::result( 'invalid_code' ); }
         if ( ! self::lock() ) { return self::result( 'busy' ); }
 
         try {
-            return self::exchange( $endpoint, $code );
+            return self::exchange( $endpoint, $code, true === $switch_company );
         } finally {
             self::unlock();
         }
     }
 
-    private static function exchange( $endpoint, $code ) {
+    private static function exchange( $endpoint, $code, $switch_company ) {
         $site_id = self::site_id();
         if ( '' === $site_id ) { return self::result( 'site_invalid' ); }
 
@@ -195,10 +203,24 @@ final class TZSEM_AI_Pairing {
         }
 
         // connect() verifies the signature, timestamp, nonce, site, company, lifetime and replay, then stores the pairing.
-        $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time() );
+        // The company always comes from the signed assertion, never from the request that started the pairing.
+        $reassign = $switch_company || TZSEM_Central_Tenant::replaceable( $site_id, time() );
+        $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time(), $reassign );
         $response_body = '';
         $data          = array();
+        if ( empty( $v['ok'] ) && 'company_reassign_required' === $v['reason'] ) {
+            return self::result( 'company_switch_required' );
+        }
         if ( empty( $v['ok'] ) ) { return self::result( 'invalid_response', array( 'reason' => (string) $v['reason'] ) ); }
+        if ( 'reassign' === $v['reason'] ) {
+            // A different company now owns this site's pairing: the earlier company's plan and its last check go.
+            if ( class_exists( 'TZSEM_Central_Entitlements' ) ) {
+                TZSEM_Central_Entitlements::forget();
+            } else {
+                delete_option( TZSEM_AI_Services::OPTION );
+                TZSEM_AI_Connector::set_entitlements( array() );
+            }
+        }
 
         // Only after the signed pairing is stored: the endpoint and the secret go to the AI connector.
         if ( ! TZSEM_AI_Connector::configure( $feature, $site_id, $secret ) ) {
@@ -226,6 +248,20 @@ final class TZSEM_AI_Pairing {
         $id = bin2hex( random_bytes( 16 ) );
         update_option( self::SITE_OPTION, $id, false );
         return $id;
+    }
+
+    /**
+     * The site's current Site ID without creating one: the constant when defined, else the stored option, else ''.
+     * The AI connector compares it with the Site ID it was paired under, so a site whose Site ID changed (a clone, a
+     * move, a new constant) stops signing as the old site until the owner pairs again (issue #543).
+     */
+    public static function current_site_id() {
+        if ( defined( self::SITE_CONST ) ) {
+            $id = constant( self::SITE_CONST );
+            return self::valid_site_id( $id ) ? $id : '';
+        }
+        $id = get_option( self::SITE_OPTION, '' );
+        return self::valid_site_id( $id ) ? $id : '';
     }
 
     /** Central's site id rule: 1 to 64 of A-Z a-z 0-9 _ . - and not made only of dots. */

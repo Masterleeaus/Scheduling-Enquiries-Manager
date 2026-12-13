@@ -99,12 +99,24 @@ class TZSEM_Privacy_Exporter {
 				array(),
 			),
 			array(
+				__( 'Titan Zero account pairing (titanzero.pro), only if an administrator enters a pairing code from a Titan Zero account. The site sends its site ID, a one-time value and the code, and then checks its hosted plan once an hour with its site ID and site key. No customer or booking data is sent. The site keeps the company it is paired with, the pairing dates and the site key until the pairing is disconnected, ended by Titan Zero or expires after 365 days.', 'titan-zero-scheduling-enquiries-manager' ),
+				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
+			),
+			array(
+				__( 'Titan Zero hosted AI (superchargedat.work), only after the site is paired and an administrator ticks the types of data it may receive. In this version it is asked only when a visitor\'s question is not covered by your own approved answers, and it receives that question and its language. The hosted service chooses the AI model provider that processes the question; the plugin does not contact a model provider itself. The site keeps a log of each request\'s feature, result and time, never its content, for 30 days by default (1 to 365 days can be set). Consent can be revoked and the site disconnected on the AI Services screen at any time, and nothing more is sent.', 'titan-zero-scheduling-enquiries-manager' ),
+				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
+			),
+			array(
+				__( 'Titan Zero hosted service contract, only if an administrator stores a contract key and the data areas it may read. Signed requests from the hosted service can then read the services, locations, booking times and statuses (without customer names or contact details), booking counts, form field names and a few settings of this site. Requests to change bookings are refused.', 'titan-zero-scheduling-enquiries-manager' ),
+				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
+			),
+			array(
 				__( 'WhatsApp and SMS buttons below the booking form. These are links, not a connection: when a visitor taps one, their own phone or browser opens WhatsApp or their messaging app. The site does not contact WhatsApp.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'WhatsApp' => 'https://www.whatsapp.com/legal/privacy-policy' ),
 			),
 		);
 
-		$html = '<p>' . esc_html__( 'Scheduling & Enquiries Manager stores the personal data below in your WordPress database. It does not create an account, collect a licence key or report usage to its author, and nothing is sent to the plugin author.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+		$html = '<p>' . esc_html__( 'Scheduling & Enquiries Manager stores the personal data below in your WordPress database. It does not create an account, collect a licence key or report usage to its author. It works on its own: nothing is sent to the plugin author unless an administrator pairs the site with a Titan Zero account, as described under Outside services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
 		foreach ( $sections as $section ) {
 			$html .= '<h4>' . esc_html( $section[0] ) . '</h4><p>' . esc_html( $section[1] ) . '</p>';
 		}

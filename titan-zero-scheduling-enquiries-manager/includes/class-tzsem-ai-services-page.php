@@ -99,11 +99,15 @@ final class TZSEM_AI_Services_Page {
      */
     public static function handle_connect() {
         self::guard_connector_request();
+        // Only two fields are read: the code and the owner's company switch tick. A company, site or tenant value
+        // posted with the form is never read: the company comes from Central's signed answer, the site from this site.
         $code   = self::post_string( 'pairing_code' );
-        $result = TZSEM_AI_Pairing::pair( $code );
+        $switch = '1' === self::post_string( 'switch_company' );
+        $result = TZSEM_AI_Pairing::pair( $code, $switch );
         $code   = '';
         $status = isset( $result['status'] ) ? (string) $result['status'] : '';
-        self::redirect_notice( self::pairing_notice( $status ) );
+        $reason = isset( $result['reason'] ) ? (string) $result['reason'] : '';
+        self::redirect_notice( self::pairing_notice( $status, $reason ) );
     }
 
     /**
@@ -111,10 +115,15 @@ final class TZSEM_AI_Services_Page {
      * invalid connection, so no raw status value reaches the owner.
      *
      * @param string $status Status from TZSEM_AI_Pairing::pair().
+     * @param string $reason Reason from TZSEM_AI_Pairing::pair(); reassign marks a company switch.
      * @return string Notice code.
      */
-    public static function pairing_notice( $status ) {
+    public static function pairing_notice( $status, $reason = '' ) {
+        if ( 'paired' === (string) $status && 'reassign' === (string) $reason ) {
+            return 'connect_switched';
+        }
         $map = array(
+            'company_switch_required' => 'pair_switch',
             'paired'         => 'connect_saved',
             'pairing_off'    => 'pair_off',
             'busy'           => 'pair_offline',
@@ -201,6 +210,37 @@ final class TZSEM_AI_Services_Page {
     }
 
     /**
+     * Plain sentence for the Titan Central pairing state (issue #543), from TZSEM_Central_Tenant::health(). Pure
+     * function. Never shows the secret or the company UUID.
+     *
+     * @param array $health Output of TZSEM_Central_Tenant::health().
+     * @return string
+     */
+    public static function pairing_health_text( array $health ) {
+        $state = isset( $health['state'] ) ? (string) $health['state'] : '';
+        switch ( $state ) {
+            case 'active':
+                /* translators: %s: date in UTC */
+                return sprintf( __( 'Paired. The pairing is valid until %s UTC. Pair again with a new code before then to keep hosted AI on.', 'titan-zero-scheduling-enquiries-manager' ), gmdate( 'Y-m-d', (int) $health['expires_at'] ) );
+            case 'revoked':
+                $when = ! empty( $health['ended_at'] ) ? gmdate( 'Y-m-d H:i', (int) $health['ended_at'] ) . ' UTC' : '';
+                /* translators: %s: date and time in UTC */
+                return sprintf( __( 'Ended by Titan Zero at %s: the site was disconnected in Titan Central or the hosted service, or its site secret is no longer accepted. Hosted AI is off and nothing is sent. Pair again with a new code below. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
+            case 'expired':
+                /* translators: %s: date in UTC */
+                return sprintf( __( 'Expired on %s UTC. Hosted AI is off and nothing is sent. Pair again with a new code below. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), gmdate( 'Y-m-d', (int) $health['expires_at'] ) );
+            case 'site_changed':
+                return __( 'The Site ID of this site is not the one that was paired. Hosted AI is off and nothing is sent. Pair again with a new code below.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'no_hosted':
+                return __( 'Paired, but Titan Central did not allow hosted requests for this site, so hosted AI stays off. Ask the Titan Central operator to include hosted.request, then pair again.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'broken':
+                return __( 'The stored pairing cannot be used. Hosted AI is off and nothing is sent. Pair again with a new code below.', 'titan-zero-scheduling-enquiries-manager' );
+            default:
+                return __( 'Not paired. Local features work without it.', 'titan-zero-scheduling-enquiries-manager' );
+        }
+    }
+
+    /**
      * One plain sentence telling the owner the next setup step (connect, then consent, then plan).
      * Built only from the stored connection and consent state and the verified plan level.
      *
@@ -259,6 +299,8 @@ final class TZSEM_AI_Services_Page {
         $tenant   = TZSEM_Central_Tenant::status();
         $central_url = TZSEM_AI_Pairing::central_url();
         $site_id  = TZSEM_AI_Pairing::site_id();
+        $health   = TZSEM_Central_Tenant::health( $site_id );
+        $active   = 'active' === $health['state'];
         ?>
         <div class="wrap tzsem-ai-services">
             <h1><?php esc_html_e( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ); ?></h1>
@@ -297,6 +339,8 @@ final class TZSEM_AI_Services_Page {
                         <td><?php echo '' !== $central_url ? esc_html( $central_url ) : esc_html__( 'Not set. Pairing is off on this site.', 'titan-zero-scheduling-enquiries-manager' ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Site ID for Titan Central', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                         <td><?php echo '' !== $site_id ? '<code>' . esc_html( $site_id ) . '</code>' : esc_html__( 'Not valid. Check TZSEM_CENTRAL_SITE_ID in wp-config.php.', 'titan-zero-scheduling-enquiries-manager' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above ?></td></tr>
+                    <tr><th scope="row"><?php esc_html_e( 'Titan Central pairing', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
+                        <td><?php echo esc_html( self::pairing_health_text( $health ) ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Plan from Titan Central', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                         <td><?php echo esc_html( $tenant['connected'] ? self::plan_text( TZSEM_Central_Entitlements::last_check(), $levels ) : __( 'Not paired. The site uses Free.', 'titan-zero-scheduling-enquiries-manager' ) ); ?></td></tr>
                 </tbody>
@@ -321,10 +365,29 @@ final class TZSEM_AI_Services_Page {
                     <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_DISCONNECT ); ?>" />
                     <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
                     <p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Disconnect', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
-                        <span class="description"><?php esc_html_e( 'Removes the secret, the endpoint and consent. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ); ?></span></p>
+                        <span class="description"><?php esc_html_e( 'Removes the pairing, the site key, the endpoint, consent and the cached plan. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ); ?></span></p>
                 </form>
-            <?php else : ?>
+                <?php if ( $active ) : ?>
+                    <?php $switch_dis = 'ready' === self::pairing_ready() ? '' : ' disabled'; ?>
+                    <h3><?php esc_html_e( 'Move this site to another company', 'titan-zero-scheduling-enquiries-manager' ); ?></h3>
+                    <p class="description"><?php esc_html_e( 'Create a pairing code in the other company on SuperchargedAt.Work, enter it here and tick the box. The company comes from Titan Central, never from this form. The plan and consent of the current company are cleared. If the code is refused, the current pairing stays.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                        <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_CONNECT ); ?>" />
+                        <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
+                        <p>
+                            <label for="tzsem-ai-switch-code"><?php esc_html_e( 'Pairing code from the other company', 'titan-zero-scheduling-enquiries-manager' ); ?></label><br />
+                            <input type="text" id="tzsem-ai-switch-code" name="pairing_code" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}" autocomplete="off" spellcheck="false" class="regular-text" required<?php echo $switch_dis; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string ?> />
+                        </p>
+                        <p><label><input type="checkbox" name="switch_company" value="1" required<?php echo $switch_dis; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string ?> /> <?php esc_html_e( 'Move this site to the company of this code', 'titan-zero-scheduling-enquiries-manager' ); ?></label></p>
+                        <p><button type="submit" class="button button-secondary"<?php echo $switch_dis; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string ?>><?php esc_html_e( 'Move this site', 'titan-zero-scheduling-enquiries-manager' ); ?></button></p>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if ( ! $active || ! ( $status['endpoint_set'] || $status['secret_set'] ) ) : ?>
                 <?php $pair_state = self::pairing_ready(); $dis = 'ready' === $pair_state ? '' : ' disabled'; ?>
+                <?php if ( in_array( $health['state'], array( 'revoked', 'expired', 'site_changed', 'broken', 'no_hosted' ), true ) ) : ?>
+                    <div class="notice notice-warning inline"><p><?php echo esc_html( self::pairing_health_text( $health ) ); ?></p></div>
+                <?php endif; ?>
                 <h3><?php esc_html_e( 'Connect hosted account', 'titan-zero-scheduling-enquiries-manager' ); ?></h3>
                 <p class="description"><?php esc_html_e( 'Optional. Booking, customers, calendars and FAQ work without it. Read the hosted AI consent below before you connect. Enter the pairing code shown by Supercharged. Each code works once.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p><strong><?php esc_html_e( 'How to connect this site to Titan Central', 'titan-zero-scheduling-enquiries-manager' ); ?></strong></p>
@@ -583,6 +646,7 @@ final class TZSEM_AI_Services_Page {
             'consent_granted' => __( 'Consent granted', 'titan-zero-scheduling-enquiries-manager' ),
             'consent_revoked' => __( 'Consent revoked', 'titan-zero-scheduling-enquiries-manager' ),
             'disconnect'      => __( 'Disconnected', 'titan-zero-scheduling-enquiries-manager' ),
+            'revoked'         => __( 'Pairing ended by Titan Zero', 'titan-zero-scheduling-enquiries-manager' ),
         );
         $rows = array();
         foreach ( $entries as $entry ) {
@@ -619,6 +683,8 @@ final class TZSEM_AI_Services_Page {
             'retention_invalid' => __( 'Retention must be a whole number of days from 1 to 365.', 'titan-zero-scheduling-enquiries-manager' ),
             'events_cleared'    => __( 'Hosted AI event log cleared.', 'titan-zero-scheduling-enquiries-manager' ),
             'connect_saved'     => __( 'Hosted AI service connected. Consent is needed again before any hosted request is sent.', 'titan-zero-scheduling-enquiries-manager' ),
+            'connect_switched'  => __( 'This site is now paired with the company of the code. The earlier company\'s plan and consent were cleared. Grant consent again before any hosted request is sent. Local data is unchanged.', 'titan-zero-scheduling-enquiries-manager' ),
+            'pair_switch'       => __( 'That code belongs to another company than the one this site is paired with, so nothing was changed. To move the site, create a new code in the other company and use Move this site to another company.', 'titan-zero-scheduling-enquiries-manager' ),
             'connect_invalid'   => __( 'Connection not saved. Check the pairing code and try again. Your previous connection, if any, is unchanged.', 'titan-zero-scheduling-enquiries-manager' ),
             'pair_off'          => __( 'Hosted account pairing is not available on this site yet. Nothing was sent.', 'titan-zero-scheduling-enquiries-manager' ),
             'pair_offline'      => __( 'Could not reach the hosted service, or another pairing is in progress. Your previous connection, if any, is unchanged. Try again later.', 'titan-zero-scheduling-enquiries-manager' ),
@@ -633,7 +699,7 @@ final class TZSEM_AI_Services_Page {
             'plan_offline'      => __( 'Titan Central could not be reached. The last confirmed plan stays until it expires. Try again later.', 'titan-zero-scheduling-enquiries-manager' ),
             'plan_unauthenticated' => __( 'Titan Central no longer accepts this site, so hosted AI is now on Free. Pair again with a new code.', 'titan-zero-scheduling-enquiries-manager' ),
             'plan_failed'       => __( 'The plan check did not succeed. The last confirmed plan stays until it expires.', 'titan-zero-scheduling-enquiries-manager' ),
-            'disconnected'      => __( 'Hosted AI disconnected. The secret, endpoint and consent were removed. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ),
+            'disconnected'      => __( 'Hosted AI disconnected. The pairing, site key, endpoint, consent and cached plan were removed. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ),
         );
     }
 

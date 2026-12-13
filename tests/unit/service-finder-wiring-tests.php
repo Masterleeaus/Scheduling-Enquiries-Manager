@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit checks for TZFD_Service_Finder_Wiring (booking form render hook). Pure PHP, no WordPress needed.
+ * Unit checks for TZSEM_Service_Finder_Wiring (booking form render hook). Pure PHP, no WordPress needed.
  * Run: php tests/unit/service-finder-wiring-tests.php   (exit 0 when every check passes)
  */
 define( 'ABSPATH', __DIR__ . '/' );
@@ -12,7 +12,7 @@ $GLOBALS['sfw_fail']    = 0;
 function add_filter( $hook, $cb, $priority = 10, $args = 1 ) { $GLOBALS['sfw_filters'][ $hook ][] = $cb; }
 function apply_filters( $hook, $value, ...$args ) {
 	foreach ( $GLOBALS['sfw_filters'][ $hook ] ?? array() as $cb ) {
-		if ( 'tzfd_service_finder_services' === $hook ) { $value = $cb( $value, ...$args ); }
+		if ( 'tzsem_service_finder_services' === $hook ) { $value = $cb( $value, ...$args ); }
 	}
 	return $value;
 }
@@ -35,14 +35,14 @@ function add_query_arg( $args, $url ) {
 	return $parts['scheme'] . '://' . $parts['host'] . $parts['path'] . '?' . http_build_query( $query );
 }
 
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-service-finder-wiring.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-service-finder-wiring.php';
 
 function sfw_check( $name, $ok, $detail = '' ) {
 	if ( $ok ) { $GLOBALS['sfw_pass']++; } else { $GLOBALS['sfw_fail']++; }
 	echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 }
 
-$W = 'TZFD_Service_Finder_Wiring';
+$W = 'TZSEM_Service_Finder_Wiring';
 
 // Catalogue fixture: 5 and 8 are visible; 6 is archived; 9 has no name.
 $catalogue = array(
@@ -51,62 +51,62 @@ $catalogue = array(
 	array( 'id' => 8, 'name' => 'Plumbing Repair', 'description' => 'Leaks and blocked drains', 'archived' => 0 ),
 	array( 'id' => 9, 'name' => '   ', 'description' => '', 'archived' => 0 ),
 );
-add_filter( 'tzfd_service_finder_services', function () use ( $catalogue ) { return $catalogue; } );
+add_filter( 'tzsem_service_finder_services', function () use ( $catalogue ) { return $catalogue; } );
 
 $form = '<form method="post" action="/book/"><input type="text" name="name" /></form>';
 $two  = '<form method="post"><input name="a" /></form><form method="post"><input name="b" /></form>';
 
 function sfw_run( $get, $html ) {
 	$_GET = $get;
-	return TZFD_Service_Finder_Wiring::filter_form( $html, 1 );
+	return TZSEM_Service_Finder_Wiring::filter_form( $html, 1 );
 }
-function sfw_hidden_count( $out ) { return substr_count( $out, 'name="tzfd_service_id"' ); }
+function sfw_hidden_count( $out ) { return substr_count( $out, 'name="tzsem_service_id"' ); }
 
 // 1. No request: panel added, no hidden field, original form kept after the panel.
 $out = sfw_run( array(), $form );
-sfw_check( 'panel rendered above the form', 0 === strpos( $out, '<div class="tzfd-svc-finder"' ) && false !== strpos( $out, $form ) );
+sfw_check( 'panel rendered above the form', 0 === strpos( $out, '<div class="tzsem-svc-finder"' ) && false !== strpos( $out, $form ) );
 sfw_check( 'no hidden service field without a selection', 0 === sfw_hidden_count( $out ) );
-sfw_check( 'no results region without a search', false === strpos( $out, 'tzfd-svc-results' ) );
+sfw_check( 'no results region without a search', false === strpos( $out, 'tzsem-svc-results' ) );
 sfw_check( 'page ID carried as hidden field on the search form', false !== strpos( $out, 'name="page_id" value="7"' ) );
 
 // 2. Valid selection adds the hidden field inside the booking form.
-$out = sfw_run( array( 'tzfd_service' => '5' ), $form );
-sfw_check( 'valid selection writes hidden service ID', 1 === sfw_hidden_count( $out ) && false !== strpos( $out, 'name="tzfd_service_id" value="5"' ) );
-sfw_check( 'hidden field sits inside the booking form tag', false !== strpos( $out, '<form method="post" action="/book/"><input type="hidden" name="tzfd_service_id" value="5" />' ) );
-sfw_check( 'each booking form gets the hidden field', 2 === sfw_hidden_count( sfw_run( array( 'tzfd_service' => '5' ), $two ) ) );
+$out = sfw_run( array( 'tzsem_service' => '5' ), $form );
+sfw_check( 'valid selection writes hidden service ID', 1 === sfw_hidden_count( $out ) && false !== strpos( $out, 'name="tzsem_service_id" value="5"' ) );
+sfw_check( 'hidden field sits inside the booking form tag', false !== strpos( $out, '<form method="post" action="/book/"><input type="hidden" name="tzsem_service_id" value="5" />' ) );
+sfw_check( 'each booking form gets the hidden field', 2 === sfw_hidden_count( sfw_run( array( 'tzsem_service' => '5' ), $two ) ) );
 
 // 3. Invalid selections never reach the form.
 foreach ( array( '99', '6', '9', 'abc', '5;<script>', '0', '-5', '5 OR 1=1', '' ) as $bad ) {
-	$out = sfw_run( array( 'tzfd_service' => $bad ), $form );
+	$out = sfw_run( array( 'tzsem_service' => $bad ), $form );
 	sfw_check( 'selection rejected: ' . ( '' === $bad ? '(empty)' : $bad ), 0 === sfw_hidden_count( $out ) );
 }
-sfw_check( 'array input for selection rejected', 0 === sfw_hidden_count( sfw_run( array( 'tzfd_service' => array( '5' ) ), $form ) ) );
+sfw_check( 'array input for selection rejected', 0 === sfw_hidden_count( sfw_run( array( 'tzsem_service' => array( '5' ) ), $form ) ) );
 
 // 4. Search: one match shows a deep link that carries the selection and keeps the page ID.
-$out = sfw_run( array( 'tzfd_svc_q' => 'I need a deep clean' ), $form );
+$out = sfw_run( array( 'tzsem_svc_q' => 'I need a deep clean' ), $form );
 sfw_check( 'single match offers a booking link', false !== strpos( $out, 'Book Deep Clean' ) );
-sfw_check( 'link carries service ID and page ID', false !== strpos( $out, 'page_id=7' ) && false !== strpos( $out, 'tzfd_service=5' ) );
+sfw_check( 'link carries service ID and page ID', false !== strpos( $out, 'page_id=7' ) && false !== strpos( $out, 'tzsem_service=5' ) );
 sfw_check( 'search alone does not write the hidden field', 0 === sfw_hidden_count( $out ) );
-sfw_check( 'archived service never offered', false === strpos( sfw_run( array( 'tzfd_svc_q' => 'carpet wash' ), $form ), 'Old Carpet Wash' ) );
+sfw_check( 'archived service never offered', false === strpos( sfw_run( array( 'tzsem_svc_q' => 'carpet wash' ), $form ), 'Old Carpet Wash' ) );
 
 // 5. No match gives a plain message and no link.
-$out = sfw_run( array( 'tzfd_svc_q' => 'garden lawn mowing' ), $form );
+$out = sfw_run( array( 'tzsem_svc_q' => 'garden lawn mowing' ), $form );
 sfw_check( 'no match shows fallback message', false !== strpos( $out, 'No matching service was found' ) && false === strpos( $out, 'Book ' ) );
 
 // 6. Markup escaping: the search text is never echoed raw.
-$out = sfw_run( array( 'tzfd_svc_q' => '<script>alert(1)</script>' ), $form );
+$out = sfw_run( array( 'tzsem_svc_q' => '<script>alert(1)</script>' ), $form );
 sfw_check( 'search text is escaped', false === strpos( $out, '<script' ) && false !== strpos( $out, '&lt;script&gt;' ) );
 
 // 7. Length limit on the search text.
-$_GET = array( 'tzfd_svc_q' => str_repeat( 'x', 500 ) );
-$out  = TZFD_Service_Finder_Wiring::filter_form( $form, 1 );
+$_GET = array( 'tzsem_svc_q' => str_repeat( 'x', 500 ) );
+$out  = TZSEM_Service_Finder_Wiring::filter_form( $form, 1 );
 sfw_check( 'search text limited to 300 characters', false !== strpos( $out, 'value="' . str_repeat( 'x', 300 ) . '"' ) && false === strpos( $out, str_repeat( 'x', 301 ) ) );
 
 // 8. Non-HTML input is returned unchanged; a non-array catalogue is treated as empty.
-sfw_check( 'non-string form output returned unchanged', null === TZFD_Service_Finder_Wiring::filter_form( null, 1 ) );
-add_filter( 'tzfd_service_finder_services', function () { return 'not-an-array'; } );
-$_GET = array( 'tzfd_service' => '5' );
-$out  = TZFD_Service_Finder_Wiring::filter_form( $form, 1 );
+sfw_check( 'non-string form output returned unchanged', null === TZSEM_Service_Finder_Wiring::filter_form( null, 1 ) );
+add_filter( 'tzsem_service_finder_services', function () { return 'not-an-array'; } );
+$_GET = array( 'tzsem_service' => '5' );
+$out  = TZSEM_Service_Finder_Wiring::filter_form( $form, 1 );
 sfw_check( 'non-array catalogue gives no selection', 0 === sfw_hidden_count( $out ) );
 
 echo "\n{$GLOBALS['sfw_pass']} passed, {$GLOBALS['sfw_fail']} failed\n";

@@ -2,8 +2,8 @@
 /**
  * Per-calendar delegated access (issue #189).
  *
- * A calendar's tz_fd_user_access list names the users delegated to that one calendar. The list must open only that
- * calendar, and it must never open data on its own: the page capability tz_fd_access is required as well. A user who
+ * A calendar's tz_sem_user_access list names the users delegated to that one calendar. The list must open only that
+ * calendar, and it must never open data on its own: the page capability tz_sem_access is required as well. A user who
  * holds the capability keeps the existing access (unchanged). A user who is listed but lacks the capability is refused,
  * for each calendar and for each booking record. A negative control shows the scenarios are not trivially true.
  *
@@ -22,7 +22,7 @@ function current_user_can( $cap ) { return in_array( $cap, $GLOBALS['caps'][ $GL
 function absint( $n ) { return abs( (int) $n ); }
 function get_option( $name, $default = false ) { return $default; }
 function apply_filters( $hook, $value, ...$args ) { return $value; }
-class TZFD_Local_Business { public static function id() { return 7; } }
+class TZSEM_Local_Business { public static function id() { return 7; } }
 
 /**
  * In-memory tz_forms and tz_bookings. The SQL is matched by its shape, which is enough for the three reads used by
@@ -31,7 +31,7 @@ class TZFD_Local_Business { public static function id() { return 7; } }
 final class TZ_Fake_Wpdb {
     public $prefix = 'wp_';
     public $last_error = '';
-    public $forms = array();     // id => array( company_id, tz_fd_user_access )
+    public $forms = array();     // id => array( company_id, tz_sem_user_access )
     public $bookings = array();  // id => array( company_id, formid )
     public function prepare( $sql, ...$args ) { return array( 'sql' => $sql, 'args' => $args ); }
     public function get_var( $p ) {
@@ -40,53 +40,53 @@ final class TZ_Fake_Wpdb {
             $row = $this->forms[ $a[1] ] ?? null;
             return $row ? $row['company_id'] : null;
         }
-        if ( false !== strpos( $p['sql'], 'SELECT tz_fd_user_access FROM' ) ) {
+        if ( false !== strpos( $p['sql'], 'SELECT tz_sem_user_access FROM' ) ) {
             $row = $this->forms[ $a[1] ] ?? null;
-            return ( $row && (int) $row['company_id'] === (int) $a[2] ) ? $row['tz_fd_user_access'] : null;
+            return ( $row && (int) $row['company_id'] === (int) $a[2] ) ? $row['tz_sem_user_access'] : null;
         }
         return null;
     }
     public function get_row( $p ) {
         $a = $p['args'];
-        if ( false !== strpos( $p['sql'], 'SELECT id, tz_fd_user_access FROM' ) ) { // [forms, id, company]
+        if ( false !== strpos( $p['sql'], 'SELECT id, tz_sem_user_access FROM' ) ) { // [forms, id, company]
             $row = $this->forms[ $a[1] ] ?? null;
-            return ( $row && (int) $row['company_id'] === (int) $a[2] ) ? (object) array( 'id' => $a[1], 'tz_fd_user_access' => $row['tz_fd_user_access'] ) : null;
+            return ( $row && (int) $row['company_id'] === (int) $a[2] ) ? (object) array( 'id' => $a[1], 'tz_sem_user_access' => $row['tz_sem_user_access'] ) : null;
         }
-        if ( false !== strpos( $p['sql'], 'SELECT b.id, b.formid, f.tz_fd_user_access FROM' ) ) { // [bookings, forms, company, id, company]
+        if ( false !== strpos( $p['sql'], 'SELECT b.id, b.formid, f.tz_sem_user_access FROM' ) ) { // [bookings, forms, company, id, company]
             $b = $this->bookings[ $a[3] ] ?? null;
             if ( ! $b || (int) $b['company_id'] !== (int) $a[4] ) { return null; }
             $f = $this->forms[ $b['formid'] ] ?? null;
             if ( ! $f || (int) $f['company_id'] !== (int) $a[2] ) { return null; }
-            return (object) array( 'id' => $a[3], 'formid' => $b['formid'], 'tz_fd_user_access' => $f['tz_fd_user_access'] );
+            return (object) array( 'id' => $a[3], 'formid' => $b['formid'], 'tz_sem_user_access' => $f['tz_sem_user_access'] );
         }
         return null;
     }
 }
 $GLOBALS['wpdb'] = new TZ_Fake_Wpdb();
 
-$base = __DIR__ . '/../../titan-zero-trades-front-desk/includes/';
-require_once $base . 'class-tzfd-tables.php';
-require_once $base . 'class-tzfd-scoped-store.php';
-require_once $base . 'class-tzfd-access-list.php';
-require_once $base . 'class-tzfd-admin-report-scope.php';
-require_once $base . 'class-tzfd-admin-booking-access.php';
+$base = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
+require_once $base . 'class-tzsem-tables.php';
+require_once $base . 'class-tzsem-scoped-store.php';
+require_once $base . 'class-tzsem-access-list.php';
+require_once $base . 'class-tzsem-admin-report-scope.php';
+require_once $base . 'class-tzsem-admin-booking-access.php';
 
 // ---- fixtures -----------------------------------------------------------------------------------------------------
-const DELEGATE = 21;   // listed on calendar 5, no tz_fd_access (for example a subscriber)
-const MANAGER  = 22;   // holds tz_fd_access, listed nowhere
+const DELEGATE = 21;   // listed on calendar 5, no tz_sem_access (for example a subscriber)
+const MANAGER  = 22;   // holds tz_sem_access, listed nowhere
 const OTHER    = 23;   // no capability, listed on calendar 6 only
 
 $GLOBALS['caps'] = array(
     DELEGATE => array(),
-    MANAGER  => array( 'tz_fd_access' ),
+    MANAGER  => array( 'tz_sem_access' ),
     OTHER    => array(),
 );
 $list_for = function ( array $ids ) { return serialize( array_values( $ids ) ); };
 $wpdb = $GLOBALS['wpdb'];
 $wpdb->forms = array(
-    5 => array( 'company_id' => 7, 'tz_fd_user_access' => $list_for( array( DELEGATE ) ) ),
-    6 => array( 'company_id' => 7, 'tz_fd_user_access' => $list_for( array( OTHER ) ) ),
-    9 => array( 'company_id' => 8, 'tz_fd_user_access' => $list_for( array( DELEGATE ) ) ), // another company
+    5 => array( 'company_id' => 7, 'tz_sem_user_access' => $list_for( array( DELEGATE ) ) ),
+    6 => array( 'company_id' => 7, 'tz_sem_user_access' => $list_for( array( OTHER ) ) ),
+    9 => array( 'company_id' => 8, 'tz_sem_user_access' => $list_for( array( DELEGATE ) ) ), // another company
 );
 $wpdb->bookings = array(
     101 => array( 'company_id' => 7, 'formid' => 5 ), // on calendar 5
@@ -104,20 +104,20 @@ function as_user( $id ) { $GLOBALS['current'] = $id; }
 
 // Report scope: the calendar's list screen and export.
 as_user( DELEGATE );
-check( 'report scope: listed user without tz_fd_access is refused for its own calendar', false === TZFD_Admin_Report_Scope::authorized( 5 ) );
-check( 'report scope: listed user is refused for a calendar it is not listed on', false === TZFD_Admin_Report_Scope::authorized( 6 ) );
-check( 'report scope: listed user is refused the all-calendar view', false === TZFD_Admin_Report_Scope::authorized( 0 ) );
+check( 'report scope: listed user without tz_sem_access is refused for its own calendar', false === TZSEM_Admin_Report_Scope::authorized( 5 ) );
+check( 'report scope: listed user is refused for a calendar it is not listed on', false === TZSEM_Admin_Report_Scope::authorized( 6 ) );
+check( 'report scope: listed user is refused the all-calendar view', false === TZSEM_Admin_Report_Scope::authorized( 0 ) );
 as_user( MANAGER );
-check( 'report scope control: user with tz_fd_access keeps access to any calendar of the company', true === TZFD_Admin_Report_Scope::authorized( 5 ) && true === TZFD_Admin_Report_Scope::authorized( 6 ) );
-check( 'report scope: a calendar of another company is refused even with tz_fd_access', false === TZFD_Admin_Report_Scope::authorized( 9 ) );
+check( 'report scope control: user with tz_sem_access keeps access to any calendar of the company', true === TZSEM_Admin_Report_Scope::authorized( 5 ) && true === TZSEM_Admin_Report_Scope::authorized( 6 ) );
+check( 'report scope: a calendar of another company is refused even with tz_sem_access', false === TZSEM_Admin_Report_Scope::authorized( 9 ) );
 
 // Booking actions: the record-level check on bulk and single actions.
 as_user( DELEGATE );
-check( 'booking access: listed user without tz_fd_access cannot mark a booking on its calendar', false === TZFD_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '101', 'cal' => '5' ), '5' ) );
-check( 'booking access: listed user cannot delete on its calendar', false === TZFD_Admin_Booking_Access::authorize_request( array( 'del' => 'all', 'cal' => '5' ), '5' ) );
+check( 'booking access: listed user without tz_sem_access cannot mark a booking on its calendar', false === TZSEM_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '101', 'cal' => '5' ), '5' ) );
+check( 'booking access: listed user cannot delete on its calendar', false === TZSEM_Admin_Booking_Access::authorize_request( array( 'del' => 'all', 'cal' => '5' ), '5' ) );
 as_user( MANAGER );
-check( 'booking access control: tz_fd_access user can mark a booking on calendar 5', true === TZFD_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '101', 'cal' => '5' ), '5' ) );
-check( 'booking access control: tz_fd_access user cannot act on a booking of another calendar named as calendar 5', false === TZFD_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '102', 'cal' => '5' ), '5' ) );
+check( 'booking access control: tz_sem_access user can mark a booking on calendar 5', true === TZSEM_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '101', 'cal' => '5' ), '5' ) );
+check( 'booking access control: tz_sem_access user cannot act on a booking of another calendar named as calendar 5', false === TZSEM_Admin_Booking_Access::authorize_request( array( 'statusmark' => 'approve', 'c0' => '102', 'cal' => '5' ), '5' ) );
 
 echo "\n" . $pass . ' passed, ' . $fail . " failed\n";
 exit( $fail > 0 ? 1 : 0 );

@@ -16,28 +16,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 );
 }
 
-$GLOBALS['tzfd_sp'] = array( 'PASS' => 0, 'FAIL' => 0 );
+$GLOBALS['tzsem_sp'] = array( 'PASS' => 0, 'FAIL' => 0 );
 
-function tzfd_sp_ok( $name, $ok, $detail = '' ) {
+function tzsem_sp_ok( $name, $ok, $detail = '' ) {
 	$status = $ok ? 'PASS' : 'FAIL';
-	$GLOBALS['tzfd_sp'][ $status ]++;
+	$GLOBALS['tzsem_sp'][ $status ]++;
 	echo esc_html( $status . ' ' . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) ) . "\n";
 	return (bool) $ok;
 }
 
-$tzfd_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-if ( ! is_readable( $tzfd_inc . 'class-tzfd-setup-page.php' ) ) {
-	tzfd_sp_ok( 'setup-discovery: class file readable', false, 'class-tzfd-setup-page.php not found in the active plugin' );
+$tzsem_inc = WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/';
+if ( ! is_readable( $tzsem_inc . 'class-tzsem-setup-page.php' ) ) {
+	tzsem_sp_ok( 'setup-discovery: class file readable', false, 'class-tzsem-setup-page.php not found in the active plugin' );
 	exit( 1 );
 }
-require_once $tzfd_inc . 'class-tzfd-setup-checklist.php';
-require_once $tzfd_inc . 'class-tzfd-setup-page.php';
+require_once $tzsem_inc . 'class-tzsem-setup-checklist.php';
+require_once $tzsem_inc . 'class-tzsem-setup-page.php';
 
 wp_set_current_user( 1 );
 
 $sp_render = function () {
 	ob_start();
-	TZFD_Setup_Page::render();
+	TZSEM_Setup_Page::render();
 	return ob_get_clean();
 };
 
@@ -46,9 +46,9 @@ $sp_render = function () {
 // The suites that run after this file (wp-runtime-tests.php, oversell-state.php, ...) need calendar 1 and the
 // active services that the provisioned site started with. Snapshot them here and put them back at the end of this file.
 global $wpdb;
-$sp_company  = class_exists( 'TZFD_Scoped_Store' ) ? (int) TZFD_Scoped_Store::company_id() : 0;
-$sp_forms_t  = $wpdb->prefix . TZFD_Tables::FORMS;
-$sp_svc_t    = $wpdb->prefix . 'tzfd_local_services';
+$sp_company  = class_exists( 'TZSEM_Scoped_Store' ) ? (int) TZSEM_Scoped_Store::company_id() : 0;
+$sp_forms_t  = $wpdb->prefix . TZSEM_Tables::FORMS;
+$sp_svc_t    = $wpdb->prefix . 'tzsem_local_services';
 $sp_forms_before    = array();
 $sp_services_active = array();
 if ( $sp_company > 0 ) {
@@ -59,24 +59,24 @@ if ( $sp_company > 0 ) {
 }
 
 // Precondition: the site really is empty for this company. Without this, the check below proves nothing.
-$sp_detected = TZFD_Setup_Checklist::facts();
-tzfd_sp_ok( 'setup-discovery: site has no service or calendar before the check', empty( $sp_detected['services'] ) && empty( $sp_detected['calendar'] ), 'services=' . ( $sp_detected['services'] ? 'yes' : 'no' ) . ' calendar=' . ( $sp_detected['calendar'] ? 'yes' : 'no' ) );
+$sp_detected = TZSEM_Setup_Checklist::facts();
+tzsem_sp_ok( 'setup-discovery: site has no service or calendar before the check', empty( $sp_detected['services'] ) && empty( $sp_detected['calendar'] ), 'services=' . ( $sp_detected['services'] ? 'yes' : 'no' ) . ' calendar=' . ( $sp_detected['calendar'] ? 'yes' : 'no' ) );
 
 // 6. Discovery links (#366): off by default, and no link is shown without opt-in.
-delete_option( TZFD_Setup_Checklist::DISCOVERY_OPTION );
+delete_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION );
 $sp_html = $sp_render();
-tzfd_sp_ok( 'setup-page: discovery links are off by default', false !== strpos( $sp_html, 'Links to optional services are off.' ) && false === strpos( $sp_html, 'admin.php?page=tzfd-ai-services' ) );
-update_option( TZFD_Setup_Checklist::DISCOVERY_OPTION, true, false );
+tzsem_sp_ok( 'setup-page: discovery links are off by default', false !== strpos( $sp_html, 'Links to optional services are off.' ) && false === strpos( $sp_html, 'admin.php?page=tzsem-ai-services' ) );
+update_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION, true, false );
 $sp_html = $sp_render();
-tzfd_sp_ok( 'setup-page: opt-in without any service or calendar shows no links yet', false === strpos( $sp_html, 'admin.php?page=tzfd-agent-receipts' ) );
-update_option( TZFD_Setup_Checklist::DISCOVERY_OPTION, false, false );
+tzsem_sp_ok( 'setup-page: opt-in without any service or calendar shows no links yet', false === strpos( $sp_html, 'admin.php?page=tzsem-agent-receipts' ) );
+update_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION, false, false );
 
 // Gate coverage, as extra checks alongside the assertion above.
-tzfd_sp_ok( 'setup-discovery: gate refuses links with no service or calendar', false === TZFD_Setup_Checklist::discovery_visible( true, array( 'services' => false, 'calendar' => false ) ) );
-tzfd_sp_ok( 'setup-discovery: gate refuses links without opt-in', false === TZFD_Setup_Checklist::discovery_visible( false, array( 'services' => true, 'calendar' => true ) ) );
+tzsem_sp_ok( 'setup-discovery: gate refuses links with no service or calendar', false === TZSEM_Setup_Checklist::discovery_visible( true, array( 'services' => false, 'calendar' => false ) ) );
+tzsem_sp_ok( 'setup-discovery: gate refuses links without opt-in', false === TZSEM_Setup_Checklist::discovery_visible( false, array( 'services' => true, 'calendar' => true ) ) );
 
 // Clean up. Put back the calendar rows and the active services this file cleared, so later suites see the same site.
-delete_option( TZFD_Setup_Checklist::DISCOVERY_OPTION );
+delete_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION );
 if ( $sp_company > 0 ) {
 	foreach ( $sp_forms_before as $sp_form_row ) {
 		$wpdb->replace( $sp_forms_t, $sp_form_row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- restores the row this file cleared.
@@ -86,5 +86,5 @@ if ( $sp_company > 0 ) {
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET archived = 0 WHERE company_id = %d AND id IN (' . $sp_ids . ')', $sp_svc_t, $sp_company ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- ids are absint values from this file's own snapshot.
 	}
 	$sp_forms_now = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id = %d', $sp_forms_t, $sp_company ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- restore check.
-	tzfd_sp_ok( 'setup-discovery: calendar rows restored for the later suites', $sp_forms_now === count( $sp_forms_before ),'forms=' . $sp_forms_now );
+	tzsem_sp_ok( 'setup-discovery: calendar rows restored for the later suites', $sp_forms_now === count( $sp_forms_before ),'forms=' . $sp_forms_now );
 }

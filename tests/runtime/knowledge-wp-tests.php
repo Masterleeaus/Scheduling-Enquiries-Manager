@@ -10,20 +10,20 @@ function kw_check( $name, $ok, $detail = '' ) {
 }
 
 global $wpdb;
-$K = 'TZFD_Business_Knowledge';
-$company = (int) TZFD_Scoped_Store::company_id();
+$K = 'TZSEM_Business_Knowledge';
+$company = (int) TZSEM_Scoped_Store::company_id();
 kw_check( 'company resolves for admin', $company > 0, 'company=' . $company );
-$audit_table = TZFD_Local_Audit::table_name();
+$audit_table = TZSEM_Local_Audit::table_name();
 kw_check( 'audit table present', $audit_table === (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $audit_table ) ), $audit_table );
 
 // Start from a clean knowledge store for this company.
-TZFD_Scoped_Store::delete( $K::OPTION, $company );
+TZSEM_Scoped_Store::delete( $K::OPTION, $company );
 wp_set_current_user( 1 );
 $now = time();
 $tag = substr( md5( uniqid( '', true ) ), 0, 6 );
 
 // Verified service setting from the real services table.
-$svc = TZFD_Local_Services::create( array( 'name' => 'KW carpet ' . $tag, 'description' => 'Steam clean for homes.', 'duration_minutes' => 90, 'price' => '120.00' ) );
+$svc = TZSEM_Local_Services::create( array( 'name' => 'KW carpet ' . $tag, 'description' => 'Steam clean for homes.', 'duration_minutes' => 90, 'price' => '120.00' ) );
 kw_check( 'service created in scoped table', is_int( $svc ) && $svc > 0 );
 $r = $K::answer( 'Do you offer KW carpet ' . $tag . '?', $now );
 kw_check( 'service answered from the services table', 'answered' === $r['status'] && 'local_service' === $r['source']['type'] && (int) $svc === (int) $r['source']['id'], json_encode( $r ) );
@@ -41,7 +41,7 @@ kw_check( 'unpublished policy refused', 'refused' === $r['status'] );
 
 // Audit row written for the cited source.
 $row = $wpdb->get_row( $wpdb->prepare(
-    'SELECT * FROM ' . TZFD_Local_Audit::table_name() . ' WHERE company_id = %d AND event_action = %s ORDER BY id DESC LIMIT 1',
+    'SELECT * FROM ' . TZSEM_Local_Audit::table_name() . ' WHERE company_id = %d AND event_action = %s ORDER BY id DESC LIMIT 1',
     $company, 'knowledge.cited'
 ), ARRAY_A );
 kw_check( 'cited answer is in the audit journal', is_array( $row ) && 'knowledge_item' === $row['entity_type'] && (int) $row['entity_id'] === (int) $h['id'], json_encode( $row ) );
@@ -59,7 +59,7 @@ kw_check( 'injection text refused on save', false === $i['ok'] && 'unsafe_text' 
 $K::save_item( array( 'id' => $h['id'], 'category' => 'hours', 'title' => 'Opening hours', 'text' => 'Monday to Friday 7am to 6pm.', 'approve' => true ), $now );
 
 // REST: staff and anonymous access.
-$req = new WP_REST_Request( 'GET', '/titan-zero-front-desk/v1/knowledge/answer' );
+$req = new WP_REST_Request( 'GET', '/titan-zero-scheduling-enquiries-manager/v1/knowledge/answer' );
 $req->set_query_params( array( 'q' => 'What are your hours?' ) );
 $resp = rest_do_request( $req );
 kw_check( 'REST answer 200 for administrator', 200 === $resp->get_status() && 'answered' === $resp->get_data()['status'], 'status=' . $resp->get_status() );
@@ -72,8 +72,8 @@ $sub = wp_create_user( 'kw_sub_' . $tag, wp_generate_password( 20 ), 'kw_sub_' .
 if ( is_int( $sub ) ) {
     wp_set_current_user( $sub );
     $resp = rest_do_request( $req );
-    kw_check( 'REST answer denied to subscriber without tz_fd_access', 403 === $resp->get_status(), 'status=' . $resp->get_status() );
-    $w = new WP_REST_Request( 'POST', '/titan-zero-front-desk/v1/knowledge/items' );
+    kw_check( 'REST answer denied to subscriber without tz_sem_access', 403 === $resp->get_status(), 'status=' . $resp->get_status() );
+    $w = new WP_REST_Request( 'POST', '/titan-zero-scheduling-enquiries-manager/v1/knowledge/items' );
     $w->set_header( 'content-type', 'application/json' );
     $w->set_body_params( array( 'category' => 'hours', 'title' => 'x', 'text' => 'y', 'approve' => true ) );
     $wresp = rest_do_request( $w );
@@ -86,8 +86,8 @@ if ( is_int( $sub ) ) {
 wp_set_current_user( 1 );
 
 // Cleanup test data written by this run.
-TZFD_Scoped_Store::delete( $K::OPTION, $company );
-TZFD_Local_Services::archive( $svc );
+TZSEM_Scoped_Store::delete( $K::OPTION, $company );
+TZSEM_Local_Services::archive( $svc );
 
 echo "\nSummary: " . $GLOBALS['kw_pass'] . ' passed, ' . $GLOBALS['kw_fail'] . " failed\n";
 exit( $GLOBALS['kw_fail'] > 0 ? 1 : 0 );

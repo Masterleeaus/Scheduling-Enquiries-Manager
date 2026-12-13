@@ -1,6 +1,6 @@
 <?php
 /**
- * Offline tests for TZFD_AI_Connector (contract tzfd-ai/1).
+ * Offline tests for TZSEM_AI_Connector (contract tzsem-ai/1).
  *
  * Run: php -l and then  php tests/ai-connector/run-ai-connector-tests.php
  * No WordPress install and no network: option storage and filters are in-memory shims,
@@ -31,8 +31,8 @@ function apply_filters( $tag, $value, ...$args ) {
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function __( $text, $domain = '' ) { return $text; } // translation shim for the pure audit_rows() helper
 
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-central-tenant.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
 
 define( 'SECRET', bin2hex( random_bytes( 32 ) ) ); // generated at run time, never a literal
 const SITE   = 'site-a';
@@ -49,13 +49,13 @@ function fake_reply( array $req, array $o = array() ) {
     $ts     = isset( $o['ts'] ) ? $o['ts'] : (string) time();
     $nonce  = isset( $o['nonce'] ) ? $o['nonce'] : $req['headers']['X-TZFD-Nonce'];
     $json   = isset( $o['json'] ) ? $o['json'] : array(
-        'contract' => 'tzfd-ai/1', 'site' => isset( $o['site'] ) ? $o['site'] : SITE,
+        'contract' => 'tzsem-ai/1', 'site' => isset( $o['site'] ) ? $o['site'] : SITE,
         'status'   => 'ok', 'data' => array( 'answer' => 'Open 8 to 5' ),
         'usage'    => array( 'tokens_in' => 10, 'tokens_out' => 20, 'cache_hit' => false ),
     );
     $body   = isset( $o['body'] ) ? $o['body'] : json_encode( $json );
     $secret = isset( $o['secret'] ) ? $o['secret'] : SECRET;
-    $sig    = isset( $o['sig'] ) ? $o['sig'] : TZFD_AI_Connector::sign( $secret, $ts, $nonce, $body );
+    $sig    = isset( $o['sig'] ) ? $o['sig'] : TZSEM_AI_Connector::sign( $secret, $ts, $nonce, $body );
     return array(
         'status_code' => isset( $o['code'] ) ? $o['code'] : 200,
         'headers'     => array( 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Nonce' => $nonce, 'X-TZFD-Signature' => $sig ),
@@ -63,7 +63,7 @@ function fake_reply( array $req, array $o = array() ) {
     );
 }
 
-add_filter( 'tzfd_ai_connector_transport', function ( $value, $req ) {
+add_filter( 'tzsem_ai_connector_transport', function ( $value, $req ) {
     $GLOBALS['tz_calls'][] = $req;
     $reply = $GLOBALS['tz_reply'];
     if ( null === $reply ) { return array( 'error' => 'offline' ); }
@@ -74,7 +74,7 @@ function reset_state() {
     $GLOBALS['tz_opts']  = array();
     $GLOBALS['tz_calls'] = array();
     $GLOBALS['tz_reply'] = null;
-    $GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array();
+    $GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array();
 }
 /** Signed pairing assertion (issue #376) for this site and company; the hosted call needs it. */
 function pair_site( $company = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f', $site = SITE ) {
@@ -89,23 +89,23 @@ function pair_site( $company = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f', $site = S
     $headers = array(
         'X-TZFD-Timestamp' => (string) $now,
         'X-TZFD-Nonce'     => $nonce,
-        'X-TZFD-Signature' => TZFD_Central_Tenant::sign( SECRET, (string) $now, $nonce, $body ),
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( SECRET, (string) $now, $nonce, $body ),
     );
-    return TZFD_Central_Tenant::connect( $body, $headers, $site, SECRET, $now );
+    return TZSEM_Central_Tenant::connect( $body, $headers, $site, SECRET, $now );
 }
 function connect_all() {
     pair_site();
-    TZFD_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
-    TZFD_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
-    TZFD_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
+    TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
+    TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
+    TZSEM_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
 }
 function calls() { return count( $GLOBALS['tz_calls'] ); }
 function with_limits( array $limits ) {
-    $GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array(
+    $GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array(
         function ( $l ) use ( $limits ) { return $limits + $l; },
     );
 }
-$C = 'TZFD_AI_Connector';
+$C = 'TZSEM_AI_Connector';
 
 // 1. Defaults are off: no consent, no transport.
 reset_state();
@@ -162,7 +162,7 @@ $r = $C::request( 'faq.answer', array( 'q' => 'hours' ) );
 check( 'happy path returns ok with data', true === $r['ok'] && 'ok' === $r['status'] && 'Open 8 to 5' === $r['data']['answer'] && false === $r['use_local'] );
 $req = $GLOBALS['tz_calls'][0];
 $h   = $req['headers'];
-check( 'request carries contract, site and a 32-hex nonce', 'tzfd-ai/1' === $h['X-TZFD-Contract'] && SITE === $h['X-TZFD-Site'] && 1 === preg_match( '/^[0-9a-f]{32}$/', $h['X-TZFD-Nonce'] ) );
+check( 'request carries contract, site and a 32-hex nonce', 'tzsem-ai/1' === $h['X-TZFD-Contract'] && SITE === $h['X-TZFD-Site'] && 1 === preg_match( '/^[0-9a-f]{32}$/', $h['X-TZFD-Nonce'] ) );
 check( 'request signature verifies over timestamp.nonce.body', hash_equals( $C::sign( SECRET, $h['X-TZFD-Timestamp'], $h['X-TZFD-Nonce'], $req['body'] ), $h['X-TZFD-Signature'] ) );
 check( 'secret never appears in the wire request', false === strpos( json_encode( $req ), SECRET ) );
 check( 'secret never appears in result, status or usage', false === strpos( json_encode( array( $r, $C::status(), $C::usage() ) ), SECRET ) );
@@ -201,11 +201,11 @@ check( 'offline call gives its budget unit back', 0 === ( $C::usage()['budget'][
 // 9. Default transport is not reachable in this harness (no wp_remote_post): offline, never a network call.
 reset_state();
 connect_all();
-$saved_transport = $GLOBALS['tz_filters']['tzfd_ai_connector_transport'];
-$GLOBALS['tz_filters']['tzfd_ai_connector_transport'] = array();
+$saved_transport = $GLOBALS['tz_filters']['tzsem_ai_connector_transport'];
+$GLOBALS['tz_filters']['tzsem_ai_connector_transport'] = array();
 $r = $C::request( 'faq.answer' );
 check( 'without a transport filter the connector degrades to offline', 'offline' === $r['status'] && 0 === calls() );
-$GLOBALS['tz_filters']['tzfd_ai_connector_transport'] = $saved_transport;
+$GLOBALS['tz_filters']['tzsem_ai_connector_transport'] = $saved_transport;
 
 // 10. Tamper and replay checks on the response.
 $cases = array(
@@ -215,7 +215,7 @@ $cases = array(
     'stale timestamp'        => array( 'ts' => (string) ( time() - 1000 ) ),
     'wrong tenant (signed)'  => array( 'site' => 'site-b' ),
     'non-json body'          => array( 'body' => 'not json' ),
-    'oversized response'     => array( 'body' => json_encode( array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'status' => 'ok', 'data' => array( 'x' => str_repeat( 'a', 70000 ) ) ) ) ),
+    'oversized response'     => array( 'body' => json_encode( array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'ok', 'data' => array( 'x' => str_repeat( 'a', 70000 ) ) ) ) ),
 );
 foreach ( $cases as $label => $o ) {
     reset_state();
@@ -243,9 +243,9 @@ check( 'a captured valid reply replayed on a new request is refused', 'invalid_r
 // 11. Service status codes and signed service statuses.
 $statuses = array(
     'http 500 is service_error'          => array( 'code' => 500 ),
-    'signed service_error'              => array( 'json' => array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'status' => 'service_error' ) ),
-    'signed allowance_exhausted'        => array( 'json' => array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted' ) ),
-    'signed contract_unsupported'       => array( 'json' => array( 'contract' => 'tzfd-ai/9', 'site' => SITE, 'status' => 'contract_unsupported' ) ),
+    'signed service_error'              => array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'service_error' ) ),
+    'signed allowance_exhausted'        => array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted' ) ),
+    'signed contract_unsupported'       => array( 'json' => array( 'contract' => 'tzsem-ai/9', 'site' => SITE, 'status' => 'contract_unsupported' ) ),
 );
 $expect = array( 'http 500 is service_error' => 'service_error', 'signed service_error' => 'service_error', 'signed allowance_exhausted' => 'allowance_exhausted', 'signed contract_unsupported' => 'contract_unsupported' );
 foreach ( $statuses as $label => $o ) {
@@ -272,7 +272,7 @@ check( 'disconnect removes the secret', false === $C::status()['secret_set'] && 
 reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) {
-    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'status' => 'ok', 'data' => array(), 'usage' => array( 'tokens_in' => 5, 'tokens_out' => 7, 'cache_hit' => true ) ) ) );
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'ok', 'data' => array(), 'usage' => array( 'tokens_in' => 5, 'tokens_out' => 7, 'cache_hit' => true ) ) ) );
 };
 $C::request( 'faq.answer' );
 $f = $C::usage()['features']['faq.answer'];
@@ -281,22 +281,22 @@ reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 $prev = gmdate( 'Y-m', strtotime( gmdate( 'Y-m-01' ) . ' -1 month' ) );
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::USAGE_PREFIX . $prev ] = array( 'budget' => array( 'model_fallback' => 200 ) );
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::USAGE_PREFIX . $prev ] = array( 'budget' => array( 'model_fallback' => 200 ) );
 check( 'last month\'s exhausted allowance does not block this month', 'ok' === $C::request( 'faq.answer' )['status'] );
 
 // 14. Stale lock is taken over; a live lock makes the request wait (busy) without a call.
 reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::LOCK_OPTION ] = time();
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::LOCK_OPTION ] = time();
 $r = $C::request( 'faq.answer' );
 check( 'live budget lock returns busy without a call', 'busy' === $r['status'] && 0 === calls() );
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::LOCK_OPTION ] = time() - 60;
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::LOCK_OPTION ] = time() - 60;
 check( 'stale budget lock is cleared and the call proceeds', 'ok' === $C::request( 'faq.answer' )['status'] );
-check( 'lock is released after use', ! array_key_exists( TZFD_AI_Connector::LOCK_OPTION, $GLOBALS['tz_opts'] ) );
+check( 'lock is released after use', ! array_key_exists( TZSEM_AI_Connector::LOCK_OPTION, $GLOBALS['tz_opts'] ) );
 
 // 15. Entitlements and budgets are per feature. Defaults are the standing per-site monthly contract figures.
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array();
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array();
 $defaults = $C::budget_limits();
 check( 'budget table matches contract figures', array( 'model_fallback' => 200, 'embedding' => 800, 'faq_batch' => 16, 'insight' => 4 ) === $defaults );
 check( 'default model_fallback budget is 200 per site per month', 200 === $defaults['model_fallback'] );
@@ -309,13 +309,13 @@ check( 'budget table has no pilot values left', ! in_array( $defaults['model_fal
 $profiles = $C::budget_profiles();
 check( 'profiles hold contract and pilot sets', array( 'contract', 'pilot' ) === array_keys( $profiles ) );
 check( 'pilot profile holds provisional #284 figures', array( 'model_fallback' => 50, 'embedding' => 200, 'faq_batch' => 4, 'insight' => 1 ) === $profiles['pilot'] );
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_profile'] = array();
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array();
 check( 'live budget profile defaults to contract', $profiles['contract'] === $C::budget_limits() );
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_profile'] = array( function () { return 'pilot'; } );
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array( function () { return 'pilot'; } );
 check( 'profile filter can select the pilot set', $profiles['pilot'] === $C::budget_limits() );
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_profile'] = array( function () { return 'unknown'; } );
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array( function () { return 'unknown'; } );
 check( 'unknown profile name falls back to contract', $profiles['contract'] === $C::budget_limits() );
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_profile'] = array();
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_profile'] = array();
 
 // 16. Disclosure: provider, data classes, quota; retention is an owner decision (null), never a promise.
 reset_state();
@@ -326,26 +326,26 @@ check( 'disclosure never includes the secret', false === strpos( json_encode( $d
 
 // 16b. AI is on by default; a setup notice names the data and the terms link (placeholder, owner review).
 reset_state();
-check( 'AI is enabled by default', true === TZFD_AI_Connector::status()['enabled'] );
-$n = TZFD_AI_Connector::setup_notice();
+check( 'AI is enabled by default', true === TZSEM_AI_Connector::status()['enabled'] );
+$n = TZSEM_AI_Connector::setup_notice();
 check( 'setup notice is approved by the owner (no review flag) and names the data classes', false === $n['owner_review'] && false !== strpos( $n['text'], 'customer.read' ) );
 check( 'setup notice records the owner approval of issue #348', 'owner_approved_issue_348' === $n['wording_status'] && false === strpos( $n['text'], 'OWNER REVIEW' ) );
 check( 'setup notice carries a consent confirmation that names the withdrawal right', false !== strpos( $n['confirmation'], 'agree' ) && false !== strpos( $n['confirmation'], 'withdraw' ) );
-$GLOBALS['tz_filters']['tzfd_ai_consent_confirmation'] = array( function () { return 'Filtered test confirmation.'; } );
-check( 'consent confirmation comes from the tzfd_ai_consent_confirmation filter', 'Filtered test confirmation.' === TZFD_AI_Connector::setup_notice()['confirmation'] );
-unset( $GLOBALS['tz_filters']['tzfd_ai_consent_confirmation'] );
+$GLOBALS['tz_filters']['tzsem_ai_consent_confirmation'] = array( function () { return 'Filtered test confirmation.'; } );
+check( 'consent confirmation comes from the tzsem_ai_consent_confirmation filter', 'Filtered test confirmation.' === TZSEM_AI_Connector::setup_notice()['confirmation'] );
+unset( $GLOBALS['tz_filters']['tzsem_ai_consent_confirmation'] );
 check( 'setup notice never includes the secret', false === strpos( json_encode( $n ), SECRET ) );
 check( 'default terms link is the owner-approved terms page (not draft)', 'https://titanzero.io/scheduling-enquiries-terms/' === $n['terms_url'] && 'owner_approved_issue_348' === $n['terms_status'] );
-$GLOBALS['tz_filters']['tzfd_ai_terms_url'] = array( function () { return 'https://owner.example.test/terms'; } );
-check( 'terms link comes from the tzfd_ai_terms_url filter', 'https://owner.example.test/terms' === TZFD_AI_Connector::setup_notice()['terms_url'] );
-unset( $GLOBALS['tz_filters']['tzfd_ai_terms_url'] );
-TZFD_AI_Connector::set_enabled( false );
+$GLOBALS['tz_filters']['tzsem_ai_terms_url'] = array( function () { return 'https://owner.example.test/terms'; } );
+check( 'terms link comes from the tzsem_ai_terms_url filter', 'https://owner.example.test/terms' === TZSEM_AI_Connector::setup_notice()['terms_url'] );
+unset( $GLOBALS['tz_filters']['tzsem_ai_terms_url'] );
+TZSEM_AI_Connector::set_enabled( false );
 check( 'turning AI off makes requests return ai_disabled without transport', 'ai_disabled' === $C::request( 'faq.answer' )['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
-TZFD_AI_Connector::set_enabled( true );
+TZSEM_AI_Connector::set_enabled( true );
 
 // 17. Cost report: counters are summed, cache ratio is hits over successes, money only with a full price table.
 reset_state();
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::USAGE_PREFIX . gmdate( 'Y-m' ) ] = array(
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::USAGE_PREFIX . gmdate( 'Y-m' ) ] = array(
     'budget'   => array( 'model_fallback' => 3 ),
     'features' => array(
         'faq.answer'      => array( 'calls' => 4, 'ok' => 3, 'fallback_local' => 1, 'tokens_in' => 1000, 'tokens_out' => 500, 'embedding_tokens' => 0, 'cache_hits' => 1, 'latency_ms' => 90 ),
@@ -371,8 +371,8 @@ check( 'negative tenant count is clamped to zero', 0 === $C::tenant_ceiling( -5 
 // 19. Consent is bound to the disclosure version; an old consent does not count.
 reset_state();
 connect_all();
-check( 'structured disclosure is present in status', isset( $C::status()['disclosure']['provider'] ) && 'tzfd-ai-consent-1' === $C::status()['consent_version'] );
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::OPTION ]['consent_version'] = 'tzfd-ai-consent-0';
+check( 'structured disclosure is present in status', isset( $C::status()['disclosure']['provider'] ) && 'tzsem-ai-consent-1' === $C::status()['consent_version'] );
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::OPTION ]['consent_version'] = 'tzsem-ai-consent-0';
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 $before = calls();
 check( 'consent under an older disclosure version is refused without transport', 'consent_required' === $C::request( 'faq.answer' )['status'] && $before === calls() );
@@ -393,7 +393,7 @@ check( 'event entries hold only at, feature, status, latency_ms', array( 'at', '
 $blob = json_encode( array( $events, $C::status() ) );
 check( 'payload and secret never appear in the event log or status', false === strpos( $blob, 'PRIVATE-QUESTION-TEXT' ) && false === strpos( $blob, SECRET ) );
 for ( $i = 0; $i < 60; $i++ ) { $C::request( 'faq.answer' ); }
-check( 'event log is bounded to EVENT_LIMIT', TZFD_AI_Connector::EVENT_LIMIT === count( $C::events() ) );
+check( 'event log is bounded to EVENT_LIMIT', TZSEM_AI_Connector::EVENT_LIMIT === count( $C::events() ) );
 check( 'clear_events empties the log', true === $C::clear_events() && array() === $C::events() );
 
 // 21. Retention: only integers 1..365 accepted; events older than the window are pruned on write.
@@ -402,7 +402,7 @@ check( 'retention 0 is refused', false === $C::set_retention_days( 0 ) );
 check( 'retention 366 is refused', false === $C::set_retention_days( 366 ) );
 check( 'retention string "7" is refused (must be an integer)', false === $C::set_retention_days( '7' ) );
 check( 'retention 7 is accepted', true === $C::set_retention_days( 7 ) && 7 === $C::retention_days() );
-$GLOBALS['tz_opts'][ TZFD_AI_Connector::EVENT_OPTION ] = array(
+$GLOBALS['tz_opts'][ TZSEM_AI_Connector::EVENT_OPTION ] = array(
     array( 'at' => time() - 8 * 86400, 'feature' => 'faq.answer', 'status' => 'ok', 'latency_ms' => 1 ),
     array( 'at' => time() - 86400, 'feature' => 'faq.answer', 'status' => 'ok', 'latency_ms' => 1 ),
 );
@@ -430,10 +430,10 @@ $counts = array_count_values( $interleaved );
 check( 'interleaved requests stop at the model_fallback limit of 3', 3 === calls() && 'ok' === $outer['status'] && 2 === ( $counts['ok'] ?? 0 ) && 8 === ( $counts['allowance_exhausted'] ?? 0 ) );
 check( 'race leaves exactly 3 units recorded', 3 === ( $C::usage()['budget']['model_fallback'] ?? -1 ) );
 
-// 20. Hosted fallback hook (#353): the answer box's tzfd_ai_generative_fallback is wired to the connector,
+// 20. Hosted fallback hook (#353): the answer box's tzsem_ai_generative_fallback is wired to the connector,
 // so every hosted answer is charged to the model_fallback monthly budget.
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-answer-box.php';
-$H = 'TZFD_AI_Answer_Box';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-answer-box.php';
+$H = 'TZSEM_AI_Answer_Box';
 reset_state();
 check( 'hook passes through text an earlier provider supplied, with no call', 'earlier' === $H::hosted_fallback( 'earlier', 'q', 'en' ) && 0 === calls() );
 reset_state();
@@ -442,7 +442,7 @@ reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) {
     return fake_reply( $req, array( 'json' => array(
-        'contract' => 'tzfd-ai/1', 'site' => SITE, 'status' => 'ok',
+        'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'ok',
         'data' => array( 'answer' => 'We are open weekdays.' ),
         'usage' => array( 'tokens_in' => 5, 'tokens_out' => 7, 'cache_hit' => false ),
     ) ) );
@@ -465,10 +465,10 @@ check( 'connect entry holds no endpoint, host or site id', array( 'at', 'action'
 check( 'consent entry keeps only known granted scopes', array( 'faq.read', 'booking.write' ) === $trail[1]['scopes'] );
 check( 'audit trail never holds the secret', false === strpos( json_encode( $trail ), SECRET ) );
 check( 'disconnect keeps the audit trail', 4 === count( $C::audit_log() ) );
-check( 'audit trail is bounded', TZFD_AI_Connector::AUDIT_LIMIT === 100 );
+check( 'audit trail is bounded', TZSEM_AI_Connector::AUDIT_LIMIT === 100 );
 reset_state();
-for ( $i = 0; $i < TZFD_AI_Connector::AUDIT_LIMIT + 5; $i++ ) { $C::revoke_consent(); }
-check( 'audit trail is pruned to the limit', TZFD_AI_Connector::AUDIT_LIMIT === count( $C::audit_log() ) );
+for ( $i = 0; $i < TZSEM_AI_Connector::AUDIT_LIMIT + 5; $i++ ) { $C::revoke_consent(); }
+check( 'audit trail is pruned to the limit', TZSEM_AI_Connector::AUDIT_LIMIT === count( $C::audit_log() ) );
 reset_state();
 check( 'rejected connection writes no audit entry', false === $C::configure( 'http://ai.example.test/x', SITE, SECRET ) && array() === $C::audit_log() );
 
@@ -519,7 +519,7 @@ check( 'transport exception: exception text and customer text absent from every 
 reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) {
-    return fake_reply( $req, array( 'code' => 500, 'body' => json_encode( array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'echo' => LEAK_MARK ) ) ) );
+    return fake_reply( $req, array( 'code' => 500, 'body' => json_encode( array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'echo' => LEAK_MARK ) ) ) );
 };
 $r    = $C::request( 'faq.answer', array( 'q' => LEAK_MARK ) );
 $blob = $leak_surfaces( $r );
@@ -531,7 +531,7 @@ check( 'service error: echoed customer text absent from every surface', $leak_cl
 reset_state();
 connect_all();
 $GLOBALS['tz_reply'] = function ( $req ) {
-    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzfd-ai/1', 'site' => SITE, 'echo' => LEAK_MARK ) ) );
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'echo' => LEAK_MARK ) ) );
 };
 $r    = $C::request( 'faq.answer', array( 'q' => LEAK_MARK ) );
 $blob = $leak_surfaces( $r );
@@ -568,8 +568,8 @@ check( 'downgrade: customer text, secret and endpoint absent from every surface'
 // 15h. Across the whole section, no surface ever held the customer text, the secret or the endpoint.
 check( 'section 15: no leak in any recorded surface', $leak_clean( implode( "\n", $leak_seen ) ) );
 
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-services-page.php';
-$rows =TZFD_AI_Services_Page::audit_rows( array( array( 'at' => 5, 'action' => 'connect' ), array( 'at' => 6, 'action' => 'bogus' ), array( 'at' => 7, 'action' => 'consent_granted', 'scopes' => array( 'faq.read', 'booking.write' ) ) ) );
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php';
+$rows =TZSEM_AI_Services_Page::audit_rows( array( array( 'at' => 5, 'action' => 'connect' ), array( 'at' => 6, 'action' => 'bogus' ), array( 'at' => 7, 'action' => 'consent_granted', 'scopes' => array( 'faq.read', 'booking.write' ) ) ) );
 check( 'audit page rows map known actions only, with scope detail', 2 === count( $rows ) && '' === $rows[0]['detail'] && 'faq.read, booking.write' === $rows[1]['detail'] );
 check( 'audit page rows carry no secret text', false === strpos( json_encode( $rows ), SECRET ) );
 

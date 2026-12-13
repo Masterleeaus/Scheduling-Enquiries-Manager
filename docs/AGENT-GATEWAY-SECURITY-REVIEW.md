@@ -5,8 +5,8 @@ dry run, rate ceilings, HMAC-chained action receipts and the admin screens (Agen
 "Agent Team controls" panel). **Not in scope:** the hosted Agent Team service, its role agents, telephony and
 provider integrations. Those are not in this repository and cannot be tested here.
 
-**Review basis:** code read in `titan-zero-trades-front-desk/includes/class-tzfd-agent-*.php`,
-`class-tzfd-action-receipt*.php` and `class-tzfd-ai-services-page.php`, plus the unit suites below.
+**Review basis:** code read in `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-agent-*.php`,
+`class-tzsem-action-receipt*.php` and `class-tzsem-ai-services-page.php`, plus the unit suites below.
 
 ## Test evidence (this review)
 
@@ -30,7 +30,7 @@ provider integrations. Those are not in this repository and cannot be tested her
 - **Stop, pause and dry run** are enforced in the gate, and covered by the unit suites above.
 - **Receipts.** Each receipt is HMAC-signed and linked to the previous hash. Append refuses a non-sequential
   receipt. The viewer is read-only and escapes every value.
-- **Screen writes.** Every admin change needs `manage_options` (Agent permissions) or `tz_fd_access` (AI Services)
+- **Screen writes.** Every admin change needs `manage_options` (Agent permissions) or `tz_sem_access` (AI Services)
   and a nonce. The new AI Services "Agent Team controls" panel is read-only; pause, resume, stop and grant changes
   stay on the Agent permissions screen.
 
@@ -41,7 +41,7 @@ provider integrations. Those are not in this repository and cannot be tested her
    executes the held action. Approved execution is therefore not available locally, and the hosted service is the
    only place it can happen.
 2. **Panel populated state is not unit tested.** `ai-services-admin-tests.php` covers the "gateway not loaded" branch.
-   The branch that reads a live grant and receipts needs WordPress options and `TZFD_Scoped_Store`, so it is covered
+   The branch that reads a live grant and receipts needs WordPress options and `TZSEM_Scoped_Store`, so it is covered
    only by a runtime test that was not run here.
 3. **Hosted role negative cases are not testable here.** Replay across services, changed availability, duplicate
    webhook, opt-out, runaway loops, provider down and downgrade through the hosted Agent Team need the hosted service

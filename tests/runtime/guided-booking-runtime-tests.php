@@ -1,17 +1,17 @@
 <?php
 /**
- * WordPress integration checks for the guided-booking core (TZFD_Guided_Booking) under a real WordPress run (issue #440).
+ * WordPress integration checks for the guided-booking core (TZSEM_Guided_Booking) under a real WordPress run (issue #440).
  * Run: wp --allow-root eval-file guided-booking-runtime-tests.php   (not shipped in the plugin)
  *
  * The class has no caller in the plugin on main (wiring to the booking form is open under #24). This file is the
  * caller: it loads the installed plugin copy, then drives the flow the way the form handler will: next_step(),
- * propose(), confirmation(), submit(). It uses the real slot engine (TZFD_Slot_Search) and the real catalogue
+ * propose(), confirmation(), submit(). It uses the real slot engine (TZSEM_Slot_Search) and the real catalogue
  * validator. It never writes to the database and calls no external service.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-$gbr_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-require_once $gbr_inc . 'class-tzfd-guided-booking.php';
+$gbr_inc = WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/';
+require_once $gbr_inc . 'class-tzsem-guided-booking.php';
 
 $GLOBALS['gbr_pass'] = 0;
 $GLOBALS['gbr_fail'] = 0;
@@ -20,7 +20,7 @@ function gbr_check( $name, $ok, $detail = '' ) {
     echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 }
 
-$G = 'TZFD_Guided_Booking';
+$G = 'TZSEM_Guided_Booking';
 
 gbr_check( 'runs inside WordPress with the installed plugin copy', function_exists( 'wp_json_encode' ) && class_exists( $G ) );
 
@@ -29,7 +29,7 @@ $services = $G::normalise_services( array(
     array( 'id' => 'win', 'name' => 'Window Wash', 'duration_minutes' => 30 ),
 ) );
 
-$catalog = TZFD_Resource_Catalog::validate( array(
+$catalog = TZSEM_Resource_Catalog::validate( array(
     'schema_version' => 1,
     'locations'      => array( array( 'id' => 'mel', 'name' => 'Melbourne', 'timezone' => 'Australia/Melbourne', 'enabled' => true ) ),
     'resources'      => array( array(

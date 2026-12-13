@@ -41,7 +41,7 @@ foreach ( $files as $file ) {
 $check( false !== strpos( $wf, 'grep -q \'^FAIL \' "$LOG"' ) && false !== strpos( $wf, 'No PASS lines: the files did not run' ), 'WordPress step for #191 files fails on FAIL lines and on zero PASS lines' );
 
 // 4. The pure-PHP file runs as a plain CLI check with the plugin's own includes folder.
-$check( false !== strpos( (string) file_get_contents( $runtime . '/quote-request-classifier-tests.php' ), "dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/" ), 'quote-request classifier default path resolves inside this checkout' );
+$check( false !== strpos( (string) file_get_contents( $runtime . '/quote-request-classifier-tests.php' ), "dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/" ), 'quote-request classifier default path resolves inside this checkout' );
 
 echo "Summary: $passes passed, $fails failed\n";
 exit( $fails > 0 ? 1 : 0 );

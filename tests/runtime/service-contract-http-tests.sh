@@ -4,13 +4,13 @@
 # plus the scopes the runner granted: read_settings, read_services, read_locations, read_bookings and read_reports. Nothing here calls a live hosted service.
 # REST is called as ?rest_route= because pretty permalinks are not routed on the test server.
 set -u
-B="${B:-${TZFD_RT_URL:-}}"
+B="${B:-${TZSEM_RT_URL:-}}"
 if [ -z "$B" ] || [ -z "${KEY:-}" ] || [ -z "${TENANT:-}" ]; then
   echo "FAIL contract-http -- B, KEY and TENANT must be set (the runner provisions them)" >&2
   exit 2
 fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ROUTE="$B/?rest_route=/titan-zero-front-desk/v1/service-contract"
+ROUTE="$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/service-contract"
 pass=0; fail=0
 nonce() { head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 sign()  { php "$HERE/service-contract-sign.php" "$@"; }
@@ -61,7 +61,7 @@ check "scoped read of another tenant refused" 403 'tenant_mismatch' "$(sign "$KE
 check "stale timestamp refused" 400 'timestamp_outside_window' "$(KEY="$KEY" php -r '
   define("ABSPATH", "/"); require $argv[1];
   $e = array("v"=>"1.0.0","op"=>"capability.check","tenant_id"=>(int)$argv[2],"ts"=>time()-3600,"nonce"=>$argv[3],"payload"=>array());
-  $e["sig"] = TZFD_Service_Contract::sign($e, getenv("KEY")); echo json_encode($e);' "$HERE/../../titan-zero-trades-front-desk/includes/class-tzfd-service-contract.php" "$TENANT" "$(nonce)")"
+  $e["sig"] = TZSEM_Service_Contract::sign($e, getenv("KEY")); echo json_encode($e);' "$HERE/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-service-contract.php" "$TENANT" "$(nonce)")"
 
 echo "Summary: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

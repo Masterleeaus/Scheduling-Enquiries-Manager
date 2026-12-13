@@ -6,13 +6,13 @@
  * Run from the repository root: php tests/unit/ai-guided-setup-test.php
  */
 require_once __DIR__ . '/wp-stubs.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-free-services.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-free-services.php';
 
-$GLOBALS['tzfd_fail'] = 0;
-$GLOBALS['tzfd_pass'] = 0;
+$GLOBALS['tzsem_fail'] = 0;
+$GLOBALS['tzsem_pass'] = 0;
 function gs_ok( $name, $cond ) {
-	if ( $cond ) { $GLOBALS['tzfd_pass']++; return; }
-	$GLOBALS['tzfd_fail']++;
+	if ( $cond ) { $GLOBALS['tzsem_pass']++; return; }
+	$GLOBALS['tzsem_fail']++;
 	echo 'FAIL: ' . $name . "\n";
 }
 function gs_ids( array $suggestions, $type ) {
@@ -23,7 +23,7 @@ function gs_ids( array $suggestions, $type ) {
 	return $out;
 }
 
-$S = 'TZFD_Ai_Setup_Check';
+$S = 'TZSEM_Ai_Setup_Check';
 
 $state = array(
 	'business_name'       => 'Sample Plumbing Co',
@@ -74,9 +74,9 @@ $dup = $S::plan_apply( $state, array( $faq_ids[0], $faq_ids[0] ) );
 gs_ok( 'duplicate id is applied once', 1 === count( $dup['faqs'] ) );
 
 // Planning never writes: the options store is untouched.
-$GLOBALS['tzfd_test_options'] = array();
+$GLOBALS['tzsem_test_options'] = array();
 $S::plan_apply( $state, $faq_ids );
-gs_ok( 'plan_apply writes nothing', array() === $GLOBALS['tzfd_test_options'] );
+gs_ok( 'plan_apply writes nothing', array() === $GLOBALS['tzsem_test_options'] );
 
 // An FAQ already saved is not offered again (case and spacing ignored).
 $with_faq = array_merge( $state, array( 'faq_questions' => array( '  DO YOU offer drain unblocking? ' ) ) );
@@ -88,17 +88,17 @@ $refused = $S::confirm( $offered[0], array() );
 gs_ok( 'confirm still needs admin confirmation', 'admin_confirmation_required' === $refused['error'] );
 
 // Wiring check: the wizard review step has the ai_setup action, the checkbox list and the planner call.
-$addon = file_get_contents( __DIR__ . '/../../titan-zero-trades-front-desk/addons/core/onboarding.addon.php' );
+$addon = file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/addons/core/onboarding.addon.php' );
 gs_ok( 'wizard: ai_setup action is handled in handle_post', false !== strpos( $addon, "'ai_setup' === \$action" ) );
-gs_ok( 'wizard: review form posts ai_setup', false !== strpos( $addon, 'name="tz_fd_setup_action" value="ai_setup"' ) );
+gs_ok( 'wizard: review form posts ai_setup', false !== strpos( $addon, 'name="tz_sem_setup_action" value="ai_setup"' ) );
 gs_ok( 'wizard: ticked ids use the ai_pick field', false !== strpos( $addon, 'name="ai_pick[]"' ) );
-gs_ok( 'wizard: writes go through the planner', false !== strpos( $addon, 'TZFD_Ai_Setup_Check::plan_apply(' ) );
+gs_ok( 'wizard: writes go through the planner', false !== strpos( $addon, 'TZSEM_Ai_Setup_Check::plan_apply(' ) );
 gs_ok( 'wizard: FAQs are saved unapproved', false !== strpos( $addon, "'approved' => false" ) );
 
 // Reachability (issue #450): the Get started screen links to the wizard, whose review step has the AI-guided suggestions.
-$setup_page = file_get_contents( __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-setup-page.php' );
-gs_ok( 'reachable: Get started screen links to the setup wizard', false !== strpos( $setup_page, "admin.php?page=tzfd-setup&step=1" ) );
+$setup_page = file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-setup-page.php' );
+gs_ok( 'reachable: Get started screen links to the setup wizard', false !== strpos( $setup_page, "admin.php?page=tzsem-setup&step=1" ) );
 gs_ok( 'reachable: the wizard still has the AI-guided review step', false !== strpos( $addon, 'self::render_ai_setup_review( $draft );' ) );
 
-echo 'AI guided setup tests: passed ' . $GLOBALS['tzfd_pass'] . ', failed ' . $GLOBALS['tzfd_fail'] . "\n";
-exit( $GLOBALS['tzfd_fail'] > 0 ? 1 : 0 );
+echo 'AI guided setup tests: passed ' . $GLOBALS['tzsem_pass'] . ', failed ' . $GLOBALS['tzsem_fail'] . "\n";
+exit( $GLOBALS['tzsem_fail'] > 0 ? 1 : 0 );

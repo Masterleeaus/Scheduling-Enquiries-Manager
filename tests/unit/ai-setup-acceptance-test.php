@@ -9,19 +9,19 @@
  * Run from the repository root: php -d error_reporting=-1 tests/unit/ai-setup-acceptance-test.php
  */
 require_once __DIR__ . '/wp-stubs.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-free-services.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-free-services.php';
 
-$GLOBALS['tzfd_fail'] = 0;
-$GLOBALS['tzfd_pass'] = 0;
+$GLOBALS['tzsem_fail'] = 0;
+$GLOBALS['tzsem_pass'] = 0;
 function ac_ok( $name, $cond ) {
-	if ( $cond ) { $GLOBALS['tzfd_pass']++; return; }
-	$GLOBALS['tzfd_fail']++;
+	if ( $cond ) { $GLOBALS['tzsem_pass']++; return; }
+	$GLOBALS['tzsem_fail']++;
 	echo 'FAIL: ' . $name . "\n";
 }
 function ac_reset() {
-	$GLOBALS['tzfd_test_options'] = array();
-	$GLOBALS['tzfd_test_filters'] = array();
-	$GLOBALS['tzfd_test_fired']   = array();
+	$GLOBALS['tzsem_test_options'] = array();
+	$GLOBALS['tzsem_test_filters'] = array();
+	$GLOBALS['tzsem_test_fired']   = array();
 }
 function ac_ids( array $suggestions, $type ) {
 	$out = array();
@@ -31,8 +31,8 @@ function ac_ids( array $suggestions, $type ) {
 	return $out;
 }
 
-$S = 'TZFD_Ai_Setup_Check';
-$C = 'TZFD_Ai_Free_Core';
+$S = 'TZSEM_Ai_Setup_Check';
+$C = 'TZSEM_Ai_Free_Core';
 
 $complete = array(
 	'business_name'       => 'Sample Plumbing Co',
@@ -71,7 +71,7 @@ ac_ok( 'upgraded site: an id for an FAQ already saved is not planned', array() =
 // 3. Off by default: consent is not granted on a new site, and no setup step turns it on.
 ac_reset();
 ac_ok( 'consent: off on a new site', false === $C::consent_granted() );
-ac_ok( 'consent: reviewing suggestions does not grant consent', false === $C::consent_granted() && array() === $GLOBALS['tzfd_test_fired'] );
+ac_ok( 'consent: reviewing suggestions does not grant consent', false === $C::consent_granted() && array() === $GLOBALS['tzsem_test_fired'] );
 $refused = $S::enable_ai( $complete, false, 1700000000 );
 ac_ok( 'consent: enabling AI without the administrator confirming is refused', false === $refused['ok'] && 'admin_confirmation_required' === $refused['error'] );
 ac_ok( 'consent: a refused enable leaves consent off', false === $C::consent_granted() );
@@ -91,9 +91,9 @@ ac_ok( 'no-key: no required item is about the connector', array() === array_filt
 ac_reset();
 $C::set_consent( true, 1700000000 );
 // Give the call an allowance so the check reaches the connector step, which is the one under test.
-add_filter( 'tzfd_ai_free_allowance', static function () { return 5; } );
+add_filter( 'tzsem_ai_free_allowance', static function () { return 5; } );
 $absent = $C::hosted_call( 'faq.weekly', array( 'rows' => array() ), 7 );
-unset( $GLOBALS['tzfd_test_filters']['tzfd_ai_free_allowance'] );
+unset( $GLOBALS['tzsem_test_filters']['tzsem_ai_free_allowance'] );
 ac_ok( 'absent provider: a hosted call with consent but no connector fails closed', false === $absent['ok'] && 'connector_unavailable' === $absent['error'] );
 ac_ok( 'absent provider: the failed call writes no FAQ or tag', array() === $S::saved_tags() );
 ac_ok( 'absent provider: the review still works and says the connector is optional', false !== strpos( wp_json_encode( $S::missing( array_merge( $complete, array( 'connector_available' => false ) ) ) ), 'Hosted AI connection' ) );
@@ -122,5 +122,5 @@ ac_ok( 'tags: storing tags without confirmation is refused', empty( $tag_refused
 $greet = $S::first_contact_greeting( '', '' );
 ac_ok( 'greeting: no greeting is invented without a business name', null === $greet );
 
-echo 'Summary (ai-setup-acceptance): ' . $GLOBALS['tzfd_pass'] . ' passed, ' . $GLOBALS['tzfd_fail'] . " failed\n";
-exit( $GLOBALS['tzfd_fail'] > 0 ? 1 : 0 );
+echo 'Summary (ai-setup-acceptance): ' . $GLOBALS['tzsem_pass'] . ' passed, ' . $GLOBALS['tzsem_fail'] . " failed\n";
+exit( $GLOBALS['tzsem_fail'] > 0 ? 1 : 0 );

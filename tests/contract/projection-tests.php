@@ -5,10 +5,10 @@
  * Standalone, no WordPress, no network. Exit status 1 on any failure.
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-contract-projection.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-booking-report-summary.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-contract-projection.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-booking-report-summary.php';
 
-$P = 'TZFD_Contract_Projection';
+$P = 'TZSEM_Contract_Projection';
 $pass = 0;
 $fail = 0;
 
@@ -63,7 +63,7 @@ pj_check( 'booking id: negative refused', false === $P::booking_id( array( 'book
 pj_check( 'booking id: SQL text refused', false === $P::booking_id( array( 'booking_id' => '1 OR 1=1' ) )['ok'] );
 pj_check( 'booking id: array refused', false === $P::booking_id( array( 'booking_id' => array( 1 ) ) )['ok'] );
 
-// Raw items as TZFD_Booking_View::fetch() returns them, with customer data that must not leave the site.
+// Raw items as TZSEM_Booking_View::fetch() returns them, with customer data that must not leave the site.
 $raw = array(
 	array( 'booking_id' => 9, 'form_id' => 2, 'calendar' => 'Main', 'date' => '2026-12-03', 'start' => '14:00', 'end' => '15:00', 'minutes' => 840, 'service' => 'Boiler service', 'customer' => 'Jane Doe', 'email' => 'jane@example.com', 'status' => 'Confirmed', 'status_class' => 'confirmed' ),
 	array( 'booking_id' => 4, 'form_id' => 2, 'calendar' => 'Main', 'date' => '2026-12-03', 'start' => '09:00', 'end' => '10:00', 'minutes' => 540, 'service' => 'Inspection', 'customer' => 'Sam Lee', 'email' => 'sam@example.com', 'status' => 'Cancelled', 'status_class' => 'cancelled' ),
@@ -91,12 +91,12 @@ $items = array(
 	array( 'date' => '2026-12-03', 'status_class' => 'cancelled' ),
 	array( 'date' => '2026-12-03', 'status_class' => 'weird' ),
 );
-$sum = TZFD_Booking_Report_Summary::summarise( $items, '2026-12-01', '2026-12-07' );
+$sum = TZSEM_Booking_Report_Summary::summarise( $items, '2026-12-01', '2026-12-07' );
 pj_check( 'report: totals count every appointment once', 4 === $sum['totals']['appointments'] && 1 === $sum['totals']['cancelled'] && 3 === $sum['totals']['active'] );
 pj_check( 'report: unknown status lands in other', 1 === $sum['totals']['other'] );
 pj_check( 'report: output holds only dates and counts', false === strpos( json_encode( $sum ), 'example' ) && 7 === count( $sum['days'] ) );
 $bad = false;
-try { TZFD_Booking_Report_Summary::summarise( $items, '2025-01-01', '2026-12-31' ); } catch ( InvalidArgumentException $e ) { $bad = 'range_too_long' === $e->getMessage(); }
+try { TZSEM_Booking_Report_Summary::summarise( $items, '2025-01-01', '2026-12-31' ); } catch ( InvalidArgumentException $e ) { $bad = 'range_too_long' === $e->getMessage(); }
 pj_check( 'report: range over 366 days refused by the summary class', $bad );
 
 echo "\nPASS {$pass}  FAIL {$fail}\n";

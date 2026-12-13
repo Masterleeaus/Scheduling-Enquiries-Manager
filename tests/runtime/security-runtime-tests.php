@@ -4,9 +4,9 @@
  * Run: wp --allow-root eval-file tests/runtime/security-runtime-tests.php
  * Requires the plugin active on the disposable test site (see WP-TESTSITE.md).
  */
-$tzfd_local_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-foreach ( array( 'class-tzfd-tables.php', 'class-tzfd-intake-mode.php', 'class-tzfd-final-booking-write.php', 'class-tzfd-transaction-storage.php', 'class-tzfd-booking-create-transaction.php', 'class-tzfd-privacy-exporter.php', 'class-tzfd-signed-request.php' ) as $tzfd_local_file ) {
-    require_once $tzfd_local_inc . $tzfd_local_file;
+$tzsem_local_inc = WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/';
+foreach ( array( 'class-tzsem-tables.php', 'class-tzsem-intake-mode.php', 'class-tzsem-final-booking-write.php', 'class-tzsem-transaction-storage.php', 'class-tzsem-booking-create-transaction.php', 'class-tzsem-privacy-exporter.php', 'class-tzsem-signed-request.php' ) as $tzsem_local_file ) {
+    require_once $tzsem_local_inc . $tzsem_local_file;
 }
 global $wpdb;
 $GLOBALS['sr_pass'] = 0; $GLOBALS['sr_fail'] = 0;
@@ -15,9 +15,9 @@ function sr_check( $name, $ok, $detail = '' ) {
     echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 }
 
-$company = (int) TZFD_Scoped_Store::company_id();
+$company = (int) TZSEM_Scoped_Store::company_id();
 sr_check( 'precondition: company resolves', $company > 0, 'company=' . $company );
-$table = $wpdb->prefix . TZFD_Tables::BOOKINGS;
+$table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
 $tag   = substr( md5( uniqid( '', true ) ), 0, 10 );
 
 // Own-company booking (through the real create path) and a booking owned by another tenant.
@@ -26,7 +26,7 @@ $params = array( 'formid' => 1, 'name' => 'SR Customer', 'email' => $email, 'not
 $row = array( 'formid' => 1, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $email,
     'posted_data' => serialize( $params ), 'data' => 'SR', 'whoadded' => '1' );
 wp_set_current_user( 1 );
-$res = TZFD_Booking_Create_Transaction::create( $wpdb, $company, $row, $params, TZFD_Intake_Mode::MODE_INSTANT );
+$res = TZSEM_Booking_Create_Transaction::create( $wpdb, $company, $row, $params, TZSEM_Intake_Mode::MODE_INSTANT );
 $own_id = (int) ( $res['id'] ?? 0 );
 sr_check( 'setup: own-company booking created', $own_id > 0 );
 
@@ -38,7 +38,7 @@ $foreign_id = (int) $wpdb->insert_id;
 sr_check( 'setup: foreign-tenant booking inserted', $foreign_id > 0 );
 
 function sr_get( $id ) {
-    $req = new WP_REST_Request( 'GET', '/titan-zero-front-desk/v1/bookings/' . $id );
+    $req = new WP_REST_Request( 'GET', '/titan-zero-scheduling-enquiries-manager/v1/bookings/' . $id );
     $req->set_body( '' ); // a real HTTP GET has an empty string body, not null
     return rest_do_request( $req );
 }
@@ -54,7 +54,7 @@ $sub_user = new WP_User( (int) $sub );
 $sub_user->set_role( 'subscriber' );
 wp_set_current_user( (int) $sub );
 $r = sr_get( $own_id );
-sr_check( 'subscriber without tz_fd_access is refused', 403 === $r->get_status(), 'HTTP ' . $r->get_status() );
+sr_check( 'subscriber without tz_sem_access is refused', 403 === $r->get_status(), 'HTTP ' . $r->get_status() );
 
 // 3. Staff (administrator) reads its own tenant's booking, with minimised data.
 wp_set_current_user( 1 );
@@ -74,7 +74,7 @@ sr_check( 'foreign-tenant response carries no booking fields', ! isset( $r->get_
 
 // 5. Forged or malformed ids are refused without touching the database.
 foreach ( array( '0', '-1', '1abc', '1%20OR%201=1' ) as $bad ) {
-    $req = new WP_REST_Request( 'GET', '/titan-zero-front-desk/v1/bookings/' . $bad );
+    $req = new WP_REST_Request( 'GET', '/titan-zero-scheduling-enquiries-manager/v1/bookings/' . $bad );
     $req->set_body( '' );
     $r = rest_do_request( $req );
     sr_check( 'malformed id refused: ' . $bad, $r->get_status() >= 400 && $r->get_status() < 500, 'HTTP ' . $r->get_status() );
@@ -83,12 +83,12 @@ foreach ( array( '0', '-1', '1abc', '1%20OR%201=1' ) as $bad ) {
 // 6. Atomic replay claim against the real options table.
 require_once ABSPATH . 'wp-includes/option.php';
 $sig_a = 'sha256=' . bin2hex( random_bytes( 32 ) );
-sr_check( 'claim: first use of a fresh signature wins', TZFD_Signed_Request::claim_signature( $sig_a ) );
-sr_check( 'claim: second use of the same signature is refused', false === TZFD_Signed_Request::claim_signature( $sig_a ) );
-$opt_a = TZFD_Signed_Request::claim_key( $sig_a );
+sr_check( 'claim: first use of a fresh signature wins', TZSEM_Signed_Request::claim_signature( $sig_a ) );
+sr_check( 'claim: second use of the same signature is refused', false === TZSEM_Signed_Request::claim_signature( $sig_a ) );
+$opt_a = TZSEM_Signed_Request::claim_key( $sig_a );
 update_option( $opt_a, (string) ( time() - 700 ), false );
-sr_check( 'claim: expired record is reclaimed once', TZFD_Signed_Request::claim_signature( $sig_a ) );
-sr_check( 'claim: reclaimed record refuses an immediate repeat', false === TZFD_Signed_Request::claim_signature( $sig_a ) );
+sr_check( 'claim: expired record is reclaimed once', TZSEM_Signed_Request::claim_signature( $sig_a ) );
+sr_check( 'claim: reclaimed record refuses an immediate repeat', false === TZSEM_Signed_Request::claim_signature( $sig_a ) );
 delete_option( $opt_a );
 
 // Clean up test rows and user.

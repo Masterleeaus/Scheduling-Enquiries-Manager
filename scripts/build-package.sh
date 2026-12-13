@@ -2,8 +2,8 @@
 # Build the installable Free plugin ZIP reproducibly.
 #
 # Output (default dist/, git-ignored):
-#   dist/titan-zero-trades-front-desk-<version>.zip
-#   dist/titan-zero-trades-front-desk-<version>.zip.sha256
+#   dist/titan-zero-scheduling-enquiries-manager-<version>.zip
+#   dist/titan-zero-scheduling-enquiries-manager-<version>.zip.sha256
 #   dist/SHA256SUMS.txt          (per-file manifest of the packaged tree)
 #
 # Reproducibility: entries are sorted with LC_ALL=C, zip is run with -X -D (no extra
@@ -13,7 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-SLUG="titan-zero-trades-front-desk"
+SLUG="titan-zero-scheduling-enquiries-manager"
 PLUGIN_DIR="$ROOT/$SLUG"
 OUT_DIR="${1:-$ROOT/dist}"
 
@@ -21,7 +21,7 @@ for tool in zip sha256sum tar find; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: $tool" >&2; exit 1; }
 done
 
-VERSION="$(sed -n 's/^Version:[[:space:]]*//p' "$PLUGIN_DIR/titan-zero-front-desk.php" | head -n 1 | tr -d '\r')"
+VERSION="$(sed -n 's/^Version:[[:space:]]*//p' "$PLUGIN_DIR/titan-zero-scheduling-enquiries-manager.php" | head -n 1 | tr -d '\r')"
 [ -n "$VERSION" ] || { echo "could not read Version from plugin header" >&2; exit 1; }
 
 SDE="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)}"

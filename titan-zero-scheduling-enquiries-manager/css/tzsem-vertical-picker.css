@@ -1,0 +1,61 @@
+/* Setup wizard step 1: vertical picker. Loaded only on the tzsem-setup screen by addons/core/onboarding.addon.php. */
+.tzsem-vp-intro {max-width:780px;}
+.tzsem-vp-count {margin:10px 0 12px;color:var(--tz-text,#edf7ff);}
+.tzsem-vp-picker {border:0;margin:0 0 14px;padding:0;min-width:0;max-width:820px;}
+.tzsem-vp-picker > legend {font-weight:600;margin:0 0 8px;padding:0;color:var(--tz-text,#edf7ff);}
+.tzsem-vp-group {margin:0 0 10px;border:1px solid var(--tz-border,#284867);border-radius:10px;background:var(--tz-panel,#0c2040);color:var(--tz-text,#edf7ff);}
+.tzsem-vp-group > summary {cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;padding:10px 16px;font-weight:700;list-style-position:inside;}
+.tzsem-vp-group > summary:focus-visible {outline:2px solid var(--tz-accent,#00cfe8);outline-offset:2px;}
+.tzsem-vp-group-count {color:var(--tz-muted,#b5c8dc);font-weight:400;}
+.tzsem-vp-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 12px 12px;}
+.tzsem-vp-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--tz-border,#284867);border-radius:8px;background:var(--tz-field,#10294b);color:var(--tz-text,#edf7ff);}
+.tzsem-vp-row.is-main {border-color:var(--tz-accent,#00cfe8);box-shadow:inset 3px 0 0 var(--tz-accent,#00cfe8);}
+.tzsem-vp-info {display:flex;align-items:flex-start;gap:10px;min-width:0;}
+.tzsem-vp-icon {font-size:22px;line-height:1.2;flex:0 0 auto;}
+.tzsem-vp-text {display:flex;flex-direction:column;min-width:0;}
+.tzsem-vp-name {font-weight:600;overflow-wrap:anywhere;}
+.tzsem-vp-tagline {color:var(--tz-muted,#b5c8dc);font-size:13px;line-height:1.35;overflow-wrap:anywhere;}
+.tzsem-vp-main,.tzsem-vp-also {display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;cursor:pointer;white-space:nowrap;}
+.tzsem-vp-main input,.tzsem-vp-also input {width:20px;height:20px;margin:0;}
+.tzsem-vp-main input:focus-visible,.tzsem-vp-also input:focus-visible {outline:2px solid var(--tz-accent,#00cfe8);outline-offset:2px;}
+.tzsem-vp-also input:disabled {cursor:not-allowed;opacity:.85;}
+.tzsem-vp-picker-other .tzsem-vp-row {grid-template-columns:1fr;}
+.tzsem-vp-wide {width:100%;}
+@media (max-width:700px) {.tzsem-vp-list {grid-template-columns:1fr;} .tzsem-vp-row {grid-template-columns:minmax(0,1fr);} .tzsem-vp-main,.tzsem-vp-also {justify-content:flex-start;}}
+
+/* Setup wizard spacing: every step. Gives each option, question and answer room to breathe. */
+.tzsem-screen #wpbody-content .wrap p {margin:0 0 16px;line-height:1.5;}
+.tzsem-screen #wpbody-content .wrap p:last-child {margin-bottom:0;}
+.tzsem-screen #wpbody-content .wrap label {display:block;margin:0 0 6px;line-height:1.45;}
+.tzsem-screen #wpbody-content .wrap label > strong {display:block;margin-bottom:4px;}
+.tzsem-screen #wpbody-content .wrap .description {display:block;margin-top:6px;line-height:1.4;}
+.tzsem-screen #wpbody-content .wrap fieldset {margin:0 0 20px;padding:0;border:0;min-width:0;}
+.tzsem-screen #wpbody-content .wrap fieldset > legend {margin:0 0 10px;padding:0;font-weight:600;}
+.tzsem-screen #wpbody-content .wrap .tzsem-qa-row {margin:0 0 14px;padding:14px 16px;border:1px solid var(--tz-border,#284867);border-radius:10px;background:var(--tz-panel,#0c2040);}
+.tzsem-screen #wpbody-content .wrap .tzsem-qa-row > * + * {margin-top:12px;}
+.tzsem-screen #wpbody-content .wrap .tzsem-qa-row input[type="text"],
+.tzsem-screen #wpbody-content .wrap .tzsem-qa-row textarea {width:100%;}
+.tzsem-screen #wpbody-content .wrap textarea.large-text {margin-top:4px;padding:10px 12px;line-height:1.5;}
+.tzsem-screen #wpbody-content .wrap input[type="text"],
+.tzsem-screen #wpbody-content .wrap input[type="url"],
+.tzsem-screen #wpbody-content .wrap input[type="number"],
+.tzsem-screen #wpbody-content .wrap select {min-height:40px;margin-bottom:0;}
+.tzsem-screen #wpbody-content .wrap input[type="radio"],
+.tzsem-screen #wpbody-content .wrap input[type="checkbox"] {margin:0 8px 0 0;vertical-align:middle;}
+.tzsem-screen #wpbody-content .wrap .tzsem-radio-row,
+.tzsem-screen #wpbody-content .wrap .tzsem-check-row,
+.tzsem-screen #wpbody-content .wrap .tzsem-booking-option {display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--tz-border,#284867);border-radius:8px;}
+.tzsem-screen #wpbody-content .wrap .tzsem-radio-row > label,
+.tzsem-screen #wpbody-content .wrap .tzsem-check-row > label,
+.tzsem-screen #wpbody-content .wrap .tzsem-booking-option > label {margin:0;}
+.tzsem-screen #wpbody-content .wrap details.tzsem-policy-group {margin:0 0 16px;padding:0;border:1px solid var(--tz-border,#284867);border-radius:10px;}
+.tzsem-screen #wpbody-content .wrap details.tzsem-policy-group > summary {padding:12px 16px;cursor:pointer;min-height:44px;}
+.tzsem-screen #wpbody-content .wrap details.tzsem-policy-group[open] > summary {margin-bottom:8px;}
+.tzsem-screen #wpbody-content .wrap details.tzsem-policy-group > :not(summary) {margin-left:16px;margin-right:16px;}
+.tzsem-screen #wpbody-content .wrap details.tzsem-policy-group > :last-child {margin-bottom:16px;}
+.tzsem-screen #wpbody-content .wrap .submit,
+.tzsem-screen #wpbody-content .wrap .tzsem-wizard-actions {margin:24px 0 8px;display:flex;flex-wrap:wrap;gap:12px;}
+.tzsem-screen #wpbody-content .wrap h2 {margin:28px 0 12px;}
+.tzsem-screen #wpbody-content .wrap h2:first-child {margin-top:8px;}
+@media (max-width:700px) {.tzsem-screen #wpbody-content .wrap .tzsem-qa-row {padding:12px;} .tzsem-screen #wpbody-content .wrap details.tzsem-policy-group > :not(summary) {margin-left:12px;margin-right:12px;}}
+

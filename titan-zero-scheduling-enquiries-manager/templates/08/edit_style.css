@@ -1,0 +1,38 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+.tz_sem_m2 #tzsemform{color:inherit;}
+.tz_sem_m2 #tzsemform .ui-datepicker-header{font-size: 1.6rem;color:inherit;background-color: #D4D4D4;font-weight: 300;}
+.tz_sem_m2 #tzsemform .ui-datepicker  .ui-datepicker-prev {border-top: 2px solid #000;border-right: 2px solid #000;width:30px;height:30px;margin:16px;}
+.tz_sem_m2 #tzsemform .ui-datepicker  .ui-datepicker-next {border-top: 2px solid #000;border-right: 2px solid #000;width:30px;height:30px;margin:16px;}
+
+.tz_sem_m2 #tzsemform .ui-datepicker th{background-color:inherit;color:inherit}
+
+.tz_sem_m2 #tzsemform .ui-datepicker-unselectable .ui-state-default {color:#AAAAAA;background-color:inherit;}
+				
+.tz_sem_m2 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default.ui-state-active{color:#FFF;background-color:#3995D0;}					
+.tz_sem_m2 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default{color:inherit;background-color:inherit;}
+.tz_sem_m2 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default:hover{color: #FFF; background: #66CCFF;}
+.tz_sem_m2 #tzsemform .slots div a{color:inherit;background-color: #f8f8f8;padding:8px 12px;border-color:#66CCFF}
+.tz_sem_m2 #tzsemform .slots div:not(.htmlUsed)  a:hover{color:#fff;background-color: #66CCFF;}
+.tz_sem_m2 #tzsemform .pbSubmit {
+    background-color: #ccc;
+    color: #000;
+    margin: 10px 10px 0px 0px;
+    padding: 5px 20px;
+}
+.tz_sem_m2 #tzsemform .pbSubmit:hover {
+    background-color: #ccc;
+    color: #000;
+}
+.tz_sem_m2 #tzsemform .fields input{border-color:inherit;border-width:1px;border-style:solid;background-color:inherit;padding:inherit;}
+.tz_sem_field_service{display:inherit;}
+.tz_sem_m2 #tzsemform .slots{padding: 20px 10px 10px;}
+.tz_sem_m2 #tzsemform .slots span{color: inherit;}
+.tz_sem_m2 #tzsemform .usedSlots .tz_sem_list {margin-top:5px;}
+.tz_sem_m2 #tzsemform .usedSlots .tz_sem_list .d{color: inherit;}
+.tz_sem_m2 #tzsemform .usedSlots .tz_sem_list .t{color: inherit;}
+.tz_sem_m2 #tzsemform .usedSlots .tz_sem_list .tz_sem_list_service{color: inherit;}
+
+.tz_sem_m2 #tzsemform .totalCost{color: inherit;}
+.tz_sem_m2 #tzsemform .totalCost span:not(.n){color: inherit;}
+.tz_sem_m2 #tzsemform .totalCost span.n{color: inherit;}
+

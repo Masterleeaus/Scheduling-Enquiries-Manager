@@ -5,7 +5,7 @@
  * The import has two outside inputs: a web page fetched with wp_safe_remote_get() and a CSV upload. When either fails
  * the wizard must show a user-facing error, keep the saved draft as it was, and leave normal setup working.
  *
- * Each case runs the real TZFD_Onboarding::handle_post() code path. Only the WordPress functions around it are
+ * Each case runs the real TZSEM_Onboarding::handle_post() code path. Only the WordPress functions around it are
  * stubbed: wp_safe_remote_get() is the HTTP layer, and it can fail, return a non-200 status, or return a body that
  * is truncated the way the HTTP API truncates to limit_response_size. go() ends in wp_safe_redirect(), which the
  * stub turns into an exception that carries the redirect URL, so the error text is read back the way the screen
@@ -20,21 +20,21 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 
-if ( ! function_exists( 'tzfd_assert' ) ) {
+if ( ! function_exists( 'tzsem_assert' ) ) {
 	// Direct run: the same contract as run.php.
-	$GLOBALS['tzfd_tests'] = array( 'pass' => 0, 'fail' => 0, 'failures' => array() );
-	function tzfd_assert( $condition, $message ) {
+	$GLOBALS['tzsem_tests'] = array( 'pass' => 0, 'fail' => 0, 'failures' => array() );
+	function tzsem_assert( $condition, $message ) {
 		if ( $condition ) {
-			$GLOBALS['tzfd_tests']['pass']++;
+			$GLOBALS['tzsem_tests']['pass']++;
 		} else {
-			$GLOBALS['tzfd_tests']['fail']++;
-			$GLOBALS['tzfd_tests']['failures'][] = $message;
+			$GLOBALS['tzsem_tests']['fail']++;
+			$GLOBALS['tzsem_tests']['failures'][] = $message;
 		}
 	}
 }
 
-if ( ! isset( $GLOBALS['tzfd_test_options'] ) ) { $GLOBALS['tzfd_test_options'] = array(); }
-if ( ! isset( $GLOBALS['tzfd_test_caps'] ) ) { $GLOBALS['tzfd_test_caps'] = false; }
+if ( ! isset( $GLOBALS['tzsem_test_options'] ) ) { $GLOBALS['tzsem_test_options'] = array(); }
+if ( ! isset( $GLOBALS['tzsem_test_caps'] ) ) { $GLOBALS['tzsem_test_caps'] = false; }
 
 /* ---- WordPress stubs. Each one is defined only when no other harness in this process has defined it. ---- */
 if ( ! class_exists( 'WP_Error' ) ) {
@@ -45,9 +45,9 @@ if ( ! class_exists( 'WP_Error' ) ) {
 		public function get_error_message() { return $this->message; }
 	}
 }
-if ( ! class_exists( 'TZFD_Local_Business' ) ) {
+if ( ! class_exists( 'TZSEM_Local_Business' ) ) {
 	// The company the scoped option store writes to. Company 1 is the only one these tests use.
-	class TZFD_Local_Business {
+	class TZSEM_Local_Business {
 		public static function id() { return 1; }
 		public static function default_id() { return 1; }
 	}
@@ -100,22 +100,22 @@ if ( ! function_exists( 'add_query_arg' ) ) {
 if ( ! function_exists( 'wp_parse_url' ) ) { function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); } }
 if ( ! function_exists( 'add_submenu_page' ) ) { function add_submenu_page( ...$args ) { return ''; } }
 if ( ! function_exists( 'set_transient' ) ) { function set_transient( $k, $v, $t = 0 ) { return true; } }
-if ( ! function_exists( 'plugin_dir_url' ) ) { function plugin_dir_url( $f ) { return 'https://site.example.test/wp-content/plugins/tzfd/'; } }
+if ( ! function_exists( 'plugin_dir_url' ) ) { function plugin_dir_url( $f ) { return 'https://site.example.test/wp-content/plugins/tzsem/'; } }
 if ( ! function_exists( 'plugin_dir_path' ) ) { function plugin_dir_path( $f ) { return dirname( (string) $f ) . '/'; } }
 if ( ! function_exists( 'plugin_basename' ) ) { function plugin_basename( $f ) { return basename( (string) $f ); } }
 if ( ! function_exists( 'trailingslashit' ) ) { function trailingslashit( $s ) { return rtrim( (string) $s, '/' ) . '/'; } }
 if ( ! function_exists( 'wp_normalize_path' ) ) { function wp_normalize_path( $p ) { return (string) $p; } }
 if ( ! function_exists( 'wp_upload_dir' ) ) { function wp_upload_dir() { return array( 'basedir' => '/nonexistent-uploads', 'baseurl' => 'https://site.example.test/uploads' ); } }
 if ( ! function_exists( 'wp_mkdir_p' ) ) { function wp_mkdir_p( $d ) { return is_dir( $d ); } }
-if ( ! function_exists( 'current_user_can' ) ) { function current_user_can( $cap ) { return (bool) $GLOBALS['tzfd_test_caps']; } }
+if ( ! function_exists( 'current_user_can' ) ) { function current_user_can( $cap ) { return (bool) $GLOBALS['tzsem_test_caps']; } }
 if ( ! function_exists( 'get_option' ) ) {
-	function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['tzfd_test_options'] ) ? $GLOBALS['tzfd_test_options'][ $name ] : $default; }
+	function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['tzsem_test_options'] ) ? $GLOBALS['tzsem_test_options'][ $name ] : $default; }
 }
 if ( ! function_exists( 'update_option' ) ) {
-	function update_option( $name, $value, $autoload = null ) { $GLOBALS['tzfd_test_options'][ $name ] = $value; return true; }
+	function update_option( $name, $value, $autoload = null ) { $GLOBALS['tzsem_test_options'][ $name ] = $value; return true; }
 }
 if ( ! function_exists( 'delete_option' ) ) {
-	function delete_option( $name ) { unset( $GLOBALS['tzfd_test_options'][ $name ] ); return true; }
+	function delete_option( $name ) { unset( $GLOBALS['tzsem_test_options'][ $name ] ); return true; }
 }
 if ( ! function_exists( 'apply_filters' ) ) { function apply_filters( $hook, $value, ...$args ) { return $value; } }
 if ( ! function_exists( 'add_action' ) ) { function add_action( $hook, $cb, $priority = 10, $args = 1 ) { return true; } }
@@ -127,7 +127,7 @@ if ( ! function_exists( 'esc_html' ) ) { function esc_html( $s ) { return htmlsp
 if ( ! function_exists( 'wp_json_encode' ) ) { function wp_json_encode( $v ) { return json_encode( $v ); } }
 
 /**
- * The HTTP layer for wp_safe_remote_get(). $GLOBALS['tzfd_imp_http'] describes the next answer:
+ * The HTTP layer for wp_safe_remote_get(). $GLOBALS['tzsem_imp_http'] describes the next answer:
  *   error     string  transport failure (returned as WP_Error)
  *   status    int     HTTP status code
  *   body      string  full response body the server would send
@@ -135,8 +135,8 @@ if ( ! function_exists( 'wp_json_encode' ) ) { function wp_json_encode( $v ) { r
  */
 if ( ! function_exists( 'wp_safe_remote_get' ) ) {
 	function wp_safe_remote_get( $url, $args = array() ) {
-		$GLOBALS['tzfd_imp_http_calls'][] = array( $url, $args );
-		$c = $GLOBALS['tzfd_imp_http'] ?? array( 'error' => 'no answer configured' );
+		$GLOBALS['tzsem_imp_http_calls'][] = array( $url, $args );
+		$c = $GLOBALS['tzsem_imp_http'] ?? array( 'error' => 'no answer configured' );
 		if ( isset( $c['error'] ) ) {
 			return new WP_Error( 'http_request_failed', $c['error'] );
 		}
@@ -155,65 +155,65 @@ if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
 }
 
 /* ---- Plugin code under test ---- */
-$tzfd_imp_root = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
-require_once $tzfd_imp_root . '/includes/class-tzfd-request-scalar.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-scoped-store.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-tables.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-builtin-verticals.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-vertical-registry.php';
-require_once $tzfd_imp_root . '/addons/core/vertical-packs.addon.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-booking-page.php';
-require_once $tzfd_imp_root . '/includes/class-tzfd-intake-mode.php';
-require_once $tzfd_imp_root . '/addons/messaging/missed-call.addon.php';
-require_once $tzfd_imp_root . '/addons/core/onboarding.addon.php';
+$tzsem_imp_root = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+require_once $tzsem_imp_root . '/includes/class-tzsem-request-scalar.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-scoped-store.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-tables.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-builtin-verticals.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-vertical-registry.php';
+require_once $tzsem_imp_root . '/addons/core/vertical-packs.addon.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-booking-page.php';
+require_once $tzsem_imp_root . '/includes/class-tzsem-intake-mode.php';
+require_once $tzsem_imp_root . '/addons/messaging/missed-call.addon.php';
+require_once $tzsem_imp_root . '/addons/core/onboarding.addon.php';
 
 /** Saved state, put back after every case so the cases do not see each other's options or request data. */
-function tzfd_imp_begin() {
-	$GLOBALS['tzfd_imp_saved'] = array(
-		'options' => $GLOBALS['tzfd_test_options'],
-		'caps'    => $GLOBALS['tzfd_test_caps'],
+function tzsem_imp_begin() {
+	$GLOBALS['tzsem_imp_saved'] = array(
+		'options' => $GLOBALS['tzsem_test_options'],
+		'caps'    => $GLOBALS['tzsem_test_caps'],
 		'server'  => $_SERVER,
 		'post'    => $_POST,
 		'files'   => $_FILES,
 	);
-	$GLOBALS['tzfd_test_options']   = array();
-	$GLOBALS['tzfd_test_caps']      = true; // An administrator who may run setup.
-	$GLOBALS['tzfd_imp_http']       = null;
-	$GLOBALS['tzfd_imp_http_calls'] = array();
+	$GLOBALS['tzsem_test_options']   = array();
+	$GLOBALS['tzsem_test_caps']      = true; // An administrator who may run setup.
+	$GLOBALS['tzsem_imp_http']       = null;
+	$GLOBALS['tzsem_imp_http_calls'] = array();
 }
 
-function tzfd_imp_end() {
-	$saved = $GLOBALS['tzfd_imp_saved'];
-	$GLOBALS['tzfd_test_options'] = $saved['options'];
-	$GLOBALS['tzfd_test_caps']    = $saved['caps'];
+function tzsem_imp_end() {
+	$saved = $GLOBALS['tzsem_imp_saved'];
+	$GLOBALS['tzsem_test_options'] = $saved['options'];
+	$GLOBALS['tzsem_test_caps']    = $saved['caps'];
 	$_SERVER = $saved['server'];
 	$_POST   = $saved['post'];
 	$_FILES  = $saved['files'];
-	$GLOBALS['tzfd_imp_http'] = null;
+	$GLOBALS['tzsem_imp_http'] = null;
 }
 
 /** Stores a wizard draft the way the wizard does, so the case starts from a known state. */
-function tzfd_imp_set_draft( array $draft ) {
-	TZFD_Scoped_Store::update( TZFD_Onboarding::DRAFT, array_merge(
+function tzsem_imp_set_draft( array $draft ) {
+	TZSEM_Scoped_Store::update( TZSEM_Onboarding::DRAFT, array_merge(
 		array( 'vertical' => 'cleaning', 'trades' => array(), 'candidates' => array(), 'services' => array(), 'details' => array() ),
 		$draft
 	) );
 }
 
-function tzfd_imp_draft() {
-	return TZFD_Scoped_Store::get( TZFD_Onboarding::DRAFT, array() );
+function tzsem_imp_draft() {
+	return TZSEM_Scoped_Store::get( TZSEM_Onboarding::DRAFT, array() );
 }
 
 /**
  * Posts one request to the real handler. Returns the step the wizard redirected to, the error text the screen would
  * show (the same decoding the screen applies), the HTTP calls it made, and anything that escaped the handler.
  */
-function tzfd_imp_post( array $fields, array $files = array() ) {
+function tzsem_imp_post( array $fields, array $files = array() ) {
 	$_SERVER['REQUEST_METHOD'] = 'POST';
-	$_POST  = array_merge( array( 'tz_fd_setup_nonce' => 'nonce-447' ), $fields );
+	$_POST  = array_merge( array( 'tz_sem_setup_nonce' => 'nonce-447' ), $fields );
 	$_FILES = $files;
 	$out    = array( 'step' => '', 'error' => '', 'threw' => '', 'http_calls' => 0 );
-	$handler = ( new ReflectionClass( 'TZFD_Onboarding' ) )->newInstanceWithoutConstructor();
+	$handler = ( new ReflectionClass( 'TZSEM_Onboarding' ) )->newInstanceWithoutConstructor();
 	try {
 		$handler->handle_post();
 		$out['threw'] = 'handler returned without redirecting';
@@ -230,7 +230,7 @@ function tzfd_imp_post( array $fields, array $files = array() ) {
 	} catch ( Throwable $e ) {
 		$out['threw'] = get_class( $e ) . ': ' . $e->getMessage();
 	}
-	$out['http_calls'] = count( $GLOBALS['tzfd_imp_http_calls'] );
+	$out['http_calls'] = count( $GLOBALS['tzsem_imp_http_calls'] );
 	$_POST  = array();
 	$_FILES = array();
 	return $out;
@@ -240,21 +240,21 @@ function tzfd_imp_post( array $fields, array $files = array() ) {
  * Negative case: normal setup still works after a failure. A pack import (no outside input) must redirect to the
  * services step with no error and produce the pack's services.
  */
-function tzfd_imp_assert_normal_import_works( $label ) {
-	$r     = tzfd_imp_post( array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'pack' ) ) );
-	$draft = tzfd_imp_draft();
+function tzsem_imp_assert_normal_import_works( $label ) {
+	$r     = tzsem_imp_post( array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'pack' ) ) );
+	$draft = tzsem_imp_draft();
 	$names = array_map( function ( $c ) { return $c['name']; }, (array) $draft['candidates'] );
-	tzfd_assert( '' === $r['threw'] && '3' === $r['step'] && '' === $r['error'],
+	tzsem_assert( '' === $r['threw'] && '3' === $r['step'] && '' === $r['error'],
 		"$label: normal pack import still reaches the services step (step=" . $r['step'] . ' error=' . $r['error'] . ' threw=' . $r['threw'] . ')' );
 	$from_pack = count( $names ) > 0;
 	foreach ( (array) $draft['candidates'] as $c ) {
 		if ( 0 !== strpos( (string) $c['source'], 'pack' ) ) { $from_pack = false; }
 	}
-	tzfd_assert( $from_pack, "$label: normal pack import saves the pack's services to the draft" );
+	tzsem_assert( $from_pack, "$label: normal pack import saves the pack's services to the draft" );
 }
 
 /** Acceptance 1: the fetch fails (transport error, or a status other than 200). */
-function tzfd_test_import_outage_web_fetch_fails() {
+function tzsem_test_import_outage_web_fetch_fails() {
 	$url      = 'https://menu.example.test/services';
 	$message  = 'The service web page could not be fetched safely.';
 	$cases    = array(
@@ -263,25 +263,25 @@ function tzfd_test_import_outage_web_fetch_fails() {
 		'HTTP 404 from the page'     => array( 'status' => 404, 'body' => '' ),
 	);
 	foreach ( $cases as $label => $answer ) {
-		tzfd_imp_begin();
-		tzfd_imp_set_draft( array( 'candidates' => array( array( 'name' => 'Saved before the outage', 'price' => '', 'source' => 'pack' ) ) ) );
-		$GLOBALS['tzfd_imp_http'] = $answer;
-		$r     = tzfd_imp_post( array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
-		$draft = tzfd_imp_draft();
-		tzfd_assert( '' === $r['threw'], "web fetch $label: handler does not throw (" . $r['threw'] . ')' );
-		tzfd_assert( '2' === $r['step'] && $message === $r['error'],
+		tzsem_imp_begin();
+		tzsem_imp_set_draft( array( 'candidates' => array( array( 'name' => 'Saved before the outage', 'price' => '', 'source' => 'pack' ) ) ) );
+		$GLOBALS['tzsem_imp_http'] = $answer;
+		$r     = tzsem_imp_post( array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
+		$draft = tzsem_imp_draft();
+		tzsem_assert( '' === $r['threw'], "web fetch $label: handler does not throw (" . $r['threw'] . ')' );
+		tzsem_assert( '2' === $r['step'] && $message === $r['error'],
 			"web fetch $label: user sees the fetch error on the import step (step=" . $r['step'] . " error=" . $r['error'] . ')' );
-		tzfd_assert( 1 === $r['http_calls'], "web fetch $label: exactly one fetch attempt" );
-		tzfd_assert( array( 'Saved before the outage' ) === array_map( function ( $c ) { return $c['name']; }, (array) $draft['candidates'] ),
+		tzsem_assert( 1 === $r['http_calls'], "web fetch $label: exactly one fetch attempt" );
+		tzsem_assert( array( 'Saved before the outage' ) === array_map( function ( $c ) { return $c['name']; }, (array) $draft['candidates'] ),
 			"web fetch $label: the saved draft is unchanged" );
-		tzfd_imp_assert_normal_import_works( "web fetch $label" );
-		tzfd_imp_end();
+		tzsem_imp_assert_normal_import_works( "web fetch $label" );
+		tzsem_imp_end();
 	}
 }
 
 /** Acceptance 2: the page is larger than the limit. The page is refused, whether the transport truncates it or not. */
-function tzfd_test_import_outage_web_page_oversize() {
-	$max      = TZFD_Onboarding::MAX_HTML;
+function tzsem_test_import_outage_web_page_oversize() {
+	$max      = TZSEM_Onboarding::MAX_HTML;
 	$url      = 'https://menu.example.test/big-price-list';
 	$message  = 'Invalid service web page response.';
 	$draft    = array( 'candidates' => array( array( 'name' => 'Saved before the oversize page', 'price' => '', 'source' => 'pack' ) ) );
@@ -289,40 +289,40 @@ function tzfd_test_import_outage_web_page_oversize() {
 	$big      = str_repeat( $filler, (int) ceil( ( $max + 400000 ) / strlen( $filler ) ) );
 
 	// The transport cuts the body at limit_response_size (WordPress' bounded read).
-	tzfd_imp_begin();
-	tzfd_imp_set_draft( $draft );
-	$GLOBALS['tzfd_imp_http'] = array( 'status' => 200, 'body' => $big, 'truncate' => true );
-	$r = tzfd_imp_post( array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
-	tzfd_assert( '' === $r['threw'], 'oversize page (truncating transport): handler does not throw (' . $r['threw'] . ')' );
-	tzfd_assert( '2' === $r['step'] && $message === $r['error'],
+	tzsem_imp_begin();
+	tzsem_imp_set_draft( $draft );
+	$GLOBALS['tzsem_imp_http'] = array( 'status' => 200, 'body' => $big, 'truncate' => true );
+	$r = tzsem_imp_post( array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
+	tzsem_assert( '' === $r['threw'], 'oversize page (truncating transport): handler does not throw (' . $r['threw'] . ')' );
+	tzsem_assert( '2' === $r['step'] && $message === $r['error'],
 		'oversize page (truncating transport): user sees the refusal, not a silently truncated list (step=' . $r['step'] . ' error=' . $r['error'] . ')' );
-	tzfd_imp_assert_normal_import_works( 'oversize page (truncating transport)' );
-	tzfd_imp_end();
+	tzsem_imp_assert_normal_import_works( 'oversize page (truncating transport)' );
+	tzsem_imp_end();
 
 	// The transport returns the whole body with no truncation.
-	tzfd_imp_begin();
-	tzfd_imp_set_draft( $draft );
-	$GLOBALS['tzfd_imp_http'] = array( 'status' => 200, 'body' => $big, 'truncate' => false );
-	$r = tzfd_imp_post( array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
-	tzfd_assert( '2' === $r['step'] && $message === $r['error'],
+	tzsem_imp_begin();
+	tzsem_imp_set_draft( $draft );
+	$GLOBALS['tzsem_imp_http'] = array( 'status' => 200, 'body' => $big, 'truncate' => false );
+	$r = tzsem_imp_post( array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
+	tzsem_assert( '2' === $r['step'] && $message === $r['error'],
 		'oversize page (full body): user sees the refusal (step=' . $r['step'] . ' error=' . $r['error'] . ')' );
-	tzfd_imp_assert_normal_import_works( 'oversize page (full body)' );
-	tzfd_imp_end();
+	tzsem_imp_assert_normal_import_works( 'oversize page (full body)' );
+	tzsem_imp_end();
 
 	// Boundary: a page of exactly the limit is still accepted, so the refusal starts only above it.
 	$html = '<ul><li>Gutter clean</li><li>Window wash</li></ul>';
 	$exact = $html . str_repeat( ' ', $max - strlen( $html ) );
-	tzfd_imp_begin();
-	tzfd_imp_set_draft( $draft );
-	$GLOBALS['tzfd_imp_http'] = array( 'status' => 200, 'body' => $exact, 'truncate' => true );
-	$r = tzfd_imp_post( array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
-	tzfd_assert( '3' === $r['step'] && '' === $r['error'],
+	tzsem_imp_begin();
+	tzsem_imp_set_draft( $draft );
+	$GLOBALS['tzsem_imp_http'] = array( 'status' => 200, 'body' => $exact, 'truncate' => true );
+	$r = tzsem_imp_post( array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'url' ), 'web_url' => $url ) );
+	tzsem_assert( '3' === $r['step'] && '' === $r['error'],
 		'page of exactly the limit is accepted (step=' . $r['step'] . ' error=' . $r['error'] . ')' );
-	tzfd_imp_end();
+	tzsem_imp_end();
 }
 
 /** Acceptance 3: the CSV upload is bad. Each shape must be refused with the upload message and nothing parsed. */
-function tzfd_test_import_outage_bad_csv_upload() {
+function tzsem_test_import_outage_bad_csv_upload() {
 	$message = 'Invalid CSV upload. Select a CSV file up to 256 KB.';
 	$ok_meta = array( 'error' => 0, 'tmp_name' => '/nonexistent-upload-dir/phpXYZ', 'size' => 120, 'name' => 'services.csv' );
 	$cases   = array(
@@ -330,32 +330,32 @@ function tzfd_test_import_outage_bad_csv_upload() {
 		'upload error code (too large for the server)'         => array_merge( $ok_meta, array( 'error' => 1 ) ),
 		'wrong extension (menu.txt)'                           => array_merge( $ok_meta, array( 'name' => 'menu.txt' ) ),
 		'empty file'                                           => array_merge( $ok_meta, array( 'size' => 0 ) ),
-		'over the 256 KB limit'                                => array_merge( $ok_meta, array( 'size' => TZFD_Onboarding::MAX_CSV + 1 ) ),
+		'over the 256 KB limit'                                => array_merge( $ok_meta, array( 'size' => TZSEM_Onboarding::MAX_CSV + 1 ) ),
 	);
 	foreach ( $cases as $label => $meta ) {
-		tzfd_imp_begin();
-		tzfd_imp_set_draft( array( 'candidates' => array( array( 'name' => 'Saved before the bad upload', 'price' => '', 'source' => 'pack' ) ) ) );
-		$r     = tzfd_imp_post(
-			array( 'tz_fd_setup_action' => 'sources', 'sources' => array( 'csv' ) ),
+		tzsem_imp_begin();
+		tzsem_imp_set_draft( array( 'candidates' => array( array( 'name' => 'Saved before the bad upload', 'price' => '', 'source' => 'pack' ) ) ) );
+		$r     = tzsem_imp_post(
+			array( 'tz_sem_setup_action' => 'sources', 'sources' => array( 'csv' ) ),
 			array( 'services_csv' => $meta )
 		);
-		$draft = tzfd_imp_draft();
-		tzfd_assert( '' === $r['threw'], "bad CSV $label: handler does not throw (" . $r['threw'] . ')' );
-		tzfd_assert( '2' === $r['step'] && $message === $r['error'],
+		$draft = tzsem_imp_draft();
+		tzsem_assert( '' === $r['threw'], "bad CSV $label: handler does not throw (" . $r['threw'] . ')' );
+		tzsem_assert( '2' === $r['step'] && $message === $r['error'],
 			"bad CSV $label: user sees the upload error (step=" . $r['step'] . ' error=' . $r['error'] . ')' );
-		tzfd_assert( array( 'Saved before the bad upload' ) === array_map( function ( $c ) { return $c['name']; }, (array) $draft['candidates'] ),
+		tzsem_assert( array( 'Saved before the bad upload' ) === array_map( function ( $c ) { return $c['name']; }, (array) $draft['candidates'] ),
 			"bad CSV $label: the saved draft is unchanged" );
-		tzfd_imp_assert_normal_import_works( "bad CSV $label" );
-		tzfd_imp_end();
+		tzsem_imp_assert_normal_import_works( "bad CSV $label" );
+		tzsem_imp_end();
 	}
 }
 
 // Direct run: execute the tests here and exit 1 on any failure.
 if ( PHP_SAPI === 'cli' && isset( $_SERVER['SCRIPT_FILENAME'] ) && realpath( $_SERVER['SCRIPT_FILENAME'] ) === __FILE__ ) {
-	foreach ( array( 'tzfd_test_import_outage_web_fetch_fails', 'tzfd_test_import_outage_web_page_oversize', 'tzfd_test_import_outage_bad_csv_upload' ) as $fn ) {
+	foreach ( array( 'tzsem_test_import_outage_web_fetch_fails', 'tzsem_test_import_outage_web_page_oversize', 'tzsem_test_import_outage_bad_csv_upload' ) as $fn ) {
 		$fn();
 	}
-	$t = $GLOBALS['tzfd_tests'];
+	$t = $GLOBALS['tzsem_tests'];
 	foreach ( $t['failures'] as $failure ) {
 		echo 'FAIL ' . $failure . "\n";
 	}

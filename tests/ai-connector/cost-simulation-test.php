@@ -3,14 +3,14 @@
  * Offline 100 / 1k / 10k tenant simulation for the optional hosted AI connector (issue #43).
  *
  * Run: php tests/ai-connector/cost-simulation-test.php
- *      TZFD_SIM_PRICES="0.5,1.5,0.1" php tests/ai-connector/cost-simulation-test.php   (optional, per 1,000 tokens)
+ *      TZSEM_SIM_PRICES="0.5,1.5,0.1" php tests/ai-connector/cost-simulation-test.php   (optional, per 1,000 tokens)
  *
  * Each simulated tenant is a separate site with its own seeded workload, pushed through the real
- * TZFD_AI_Connector request path (budget reservation, signing, reply verification, metering). The hosted
+ * TZSEM_AI_Connector request path (budget reservation, signing, reply verification, metering). The hosted
  * service is a local fake transport; no network and no provider call is made.
  *
  * The workload numbers are ASSUMPTIONS for shaping the simulation, not measurements from pilot sites.
- * No money figure is printed unless TZFD_SIM_PRICES supplies a complete price table, and any figure printed
+ * No money figure is printed unless TZSEM_SIM_PRICES supplies a complete price table, and any figure printed
  * with such a table is an illustration of the arithmetic, not a measured or verified cost per site.
  */
 define( 'ABSPATH', __DIR__ . '/' );
@@ -38,8 +38,8 @@ function apply_filters( $tag, $value, ...$args ) {
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-central-tenant.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
 
 const SIM_SECRET = 'simulation-secret-0123456789abcdef0123456789';
 
@@ -55,7 +55,7 @@ function sim_reply( array $req, $site, array $usage ) {
     $ts    = (string) time();
     $nonce = $req['headers']['X-TZFD-Nonce'];
     $body  = json_encode( array(
-        'contract' => 'tzfd-ai/1', 'site' => $site, 'status' => 'ok',
+        'contract' => 'tzsem-ai/1', 'site' => $site, 'status' => 'ok',
         'data'     => array( 'answer' => 'simulated' ), 'usage' => $usage,
     ) );
     return array(
@@ -63,14 +63,14 @@ function sim_reply( array $req, $site, array $usage ) {
         'headers'     => array(
             'X-TZFD-Timestamp' => $ts,
             'X-TZFD-Nonce'     => $nonce,
-            'X-TZFD-Signature' => TZFD_AI_Connector::sign( SIM_SECRET, $ts, $nonce, $body ),
+            'X-TZFD-Signature' => TZSEM_AI_Connector::sign( SIM_SECRET, $ts, $nonce, $body ),
         ),
         'body' => $body,
     );
 }
 
 // Fake hosted service: counts transport calls and answers with the workload's usage for this request.
-add_filter( 'tzfd_ai_connector_transport', function ( $value, $req ) {
+add_filter( 'tzsem_ai_connector_transport', function ( $value, $req ) {
     $GLOBALS['sim_calls']++;
     return sim_reply( $req, $GLOBALS['sim_site'], $GLOBALS['sim_usage'] );
 }, 10, 2 );
@@ -112,13 +112,13 @@ function sim_run_tenant( $tenant_index ) {
         'operations' => array( 'hosted.request' ), 'nonce' => $nonce, 'issued_at' => $now, 'expires_at' => $now + 600,
         'feature_endpoint' => 'https://central.titanzero.io/api/tzfd/ai',
     ) );
-    TZFD_Central_Tenant::connect( $pbody, array(
+    TZSEM_Central_Tenant::connect( $pbody, array(
         'X-TZFD-Timestamp' => (string) $now, 'X-TZFD-Nonce' => $nonce,
-        'X-TZFD-Signature' => TZFD_Central_Tenant::sign( SIM_SECRET, (string) $now, $nonce, $pbody ),
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( SIM_SECRET, (string) $now, $nonce, $pbody ),
     ), $site, SIM_SECRET, $now );
-    TZFD_AI_Connector::configure( 'https://ai.example.test/v1/request', $site, SIM_SECRET );
-    TZFD_AI_Connector::grant_consent( array( 'faq.read', 'reports.read' ) );
-    TZFD_AI_Connector::set_entitlements( array( 'free_ai' ) );
+    TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', $site, SIM_SECRET );
+    TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read' ) );
+    TZSEM_AI_Connector::set_entitlements( array( 'free_ai' ) );
 
     $outcomes = array();
     foreach ( sim_workload( $tenant_index ) as $job ) {
@@ -129,22 +129,22 @@ function sim_run_tenant( $tenant_index ) {
             'embedding_tokens' => isset( $job['emb'] ) ? $job['emb'] : 0,
             'cache_hit'        => $job['hit'],
         );
-        $r = TZFD_AI_Connector::request( $job['feature'], array( 'q' => 'simulated' ) );
+        $r = TZSEM_AI_Connector::request( $job['feature'], array( 'q' => 'simulated' ) );
         $key = $job['feature'] . ':' . $r['status'];
         $outcomes[ $key ] = ( isset( $outcomes[ $key ] ) ? $outcomes[ $key ] : 0 ) + 1;
     }
     return array(
-        'report'   => TZFD_AI_Connector::cost_report(),
+        'report'   => TZSEM_AI_Connector::cost_report(),
         'outcomes' => $outcomes,
         'sent'     => $GLOBALS['sim_calls'],
-        'usage'    => TZFD_AI_Connector::usage(),
+        'usage'    => TZSEM_AI_Connector::usage(),
     );
 }
 
 // Optional illustrative prices per 1,000 tokens: "input,output,embedding".
 $prices = null;
-if ( false !== getenv( 'TZFD_SIM_PRICES' ) && '' !== getenv( 'TZFD_SIM_PRICES' ) ) {
-    $p = array_map( 'trim', explode( ',', getenv( 'TZFD_SIM_PRICES' ) ) );
+if ( false !== getenv( 'TZSEM_SIM_PRICES' ) && '' !== getenv( 'TZSEM_SIM_PRICES' ) ) {
+    $p = array_map( 'trim', explode( ',', getenv( 'TZSEM_SIM_PRICES' ) ) );
     if ( 3 === count( $p ) ) {
         $prices = array( 'input' => $p[0], 'output' => $p[1], 'embedding' => $p[2] );
     }
@@ -152,7 +152,7 @@ if ( false !== getenv( 'TZFD_SIM_PRICES' ) && '' !== getenv( 'TZFD_SIM_PRICES' )
 
 $sizes = array( 100, 1000, 10000 );
 $rows  = array();
-$limits = TZFD_AI_Connector::budget_limits();
+$limits = TZSEM_AI_Connector::budget_limits();
 
 foreach ( $sizes as $size ) {
     $t0 = microtime( true );
@@ -178,7 +178,7 @@ foreach ( $sizes as $size ) {
         $sum_ok_check += $tot['ok'];
     }
     $elapsed = microtime( true ) - $t0;
-    $cost    = null === $prices ? null : TZFD_AI_Connector::cost_report( $prices )['cost'];
+    $cost    = null === $prices ? null : TZSEM_AI_Connector::cost_report( $prices )['cost'];
 
     $rows[] = array(
         'tenants'            => $size,
@@ -190,7 +190,7 @@ foreach ( $sizes as $size ) {
         'tokens_out'         => $agg['tokens_out'],
         'embedding_tokens'   => $agg['embedding_tokens'],
         'max_answer_ok_per_site' => $agg['max_model_ok'],
-        'ceiling_units'      => TZFD_AI_Connector::tenant_ceiling( $size )['max_units_total'],
+        'ceiling_units'      => TZSEM_AI_Connector::tenant_ceiling( $size )['max_units_total'],
         'cost_per_month'     => $cost,
         'seconds'            => round( $elapsed, 2 ),
         'over_budget'        => $agg['over_budget_tenants'],

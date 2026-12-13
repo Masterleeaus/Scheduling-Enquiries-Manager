@@ -6,21 +6,21 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 
-$plugin_inc = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/';
+$plugin_inc = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/';
 foreach ( array(
-    'class-tzfd-intent-engine.php',
-    'class-tzfd-tenant-storage.php',
-    'class-tzfd-knowledge-store.php',
-    'class-tzfd-answer-cache.php',
-    'class-tzfd-business-facts.php',
-    'class-tzfd-embedding-provider.php',
-    'class-tzfd-faq-search.php',
+    'class-tzsem-intent-engine.php',
+    'class-tzsem-tenant-storage.php',
+    'class-tzsem-knowledge-store.php',
+    'class-tzsem-answer-cache.php',
+    'class-tzsem-business-facts.php',
+    'class-tzsem-embedding-provider.php',
+    'class-tzsem-faq-search.php',
 ) as $file ) {
     require_once $plugin_inc . $file;
 }
 
 /** In-memory tenant storage. Keeps companies apart exactly as the scoped option store does. */
-final class TZFD_Test_Memory_Storage implements TZFD_Tenant_Storage {
+final class TZSEM_Test_Memory_Storage implements TZSEM_Tenant_Storage {
     public $data = array();
     public $fail_writes = false;
     public function read( $key, $company, $default ) {
@@ -34,7 +34,7 @@ final class TZFD_Test_Memory_Storage implements TZFD_Tenant_Storage {
 }
 
 /** In-memory cache backend. */
-final class TZFD_Test_Memory_Cache implements TZFD_Cache_Backend {
+final class TZSEM_Test_Memory_Cache implements TZSEM_Cache_Backend {
     public $items = array();
     public function get( $key ) { return $this->items[ $key ] ?? false; }
     public function set( $key, $value, $ttl ) { $this->items[ $key ] = $value; return true; }
@@ -42,13 +42,13 @@ final class TZFD_Test_Memory_Cache implements TZFD_Cache_Backend {
 }
 
 /** Minimal assertion helpers and result tracking. */
-$GLOBALS['tzfd_t_pass'] = 0;
-$GLOBALS['tzfd_t_fail'] = 0;
-$GLOBALS['tzfd_t_fails'] = array();
+$GLOBALS['tzsem_t_pass'] = 0;
+$GLOBALS['tzsem_t_fail'] = 0;
+$GLOBALS['tzsem_t_fails'] = array();
 function t_ok( $cond, $name ) {
-    if ( $cond ) { $GLOBALS['tzfd_t_pass']++; return; }
-    $GLOBALS['tzfd_t_fail']++;
-    $GLOBALS['tzfd_t_fails'][] = $name;
+    if ( $cond ) { $GLOBALS['tzsem_t_pass']++; return; }
+    $GLOBALS['tzsem_t_fail']++;
+    $GLOBALS['tzsem_t_fails'][] = $name;
     echo "FAIL $name\n";
 }
 function t_eq( $expected, $actual, $name ) {

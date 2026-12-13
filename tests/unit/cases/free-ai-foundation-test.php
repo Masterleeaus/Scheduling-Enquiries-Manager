@@ -2,7 +2,7 @@
 /**
  * Free AI foundation gap tests (#42). Traceability: this file exercises the shared preconditions that #20, #21,
  * #22, #28, #36 and #39 depend on (answer path, knowledge store, cache, facts). It reuses fs_build(), fs_entry()
- * and TZFD_Test_Provider from faq-search-test.php, which the runner loads first (alphabetical glob order).
+ * and TZSEM_Test_Provider from faq-search-test.php, which the runner loads first (alphabetical glob order).
  *
  * Covers: interleaved writers (conflict, no lost update), version monotonicity, vector pruning after delete,
  * partial index progress when the proxy drops, zero model calls on known requests with the proxy down,
@@ -12,7 +12,7 @@
 global $fs_now, $manager;
 
 /** Provider that answers for the first $ok_calls embeds, then reports the proxy as unavailable. */
-final class TZFD_Test_Flaky_Provider implements TZFD_Embedding_Provider {
+final class TZSEM_Test_Flaky_Provider implements TZSEM_Embedding_Provider {
     public $calls = 0;
     private $ok_calls;
     public function __construct( $ok_calls ) { $this->ok_calls = (int) $ok_calls; }
@@ -51,8 +51,8 @@ t_eq( array( 1, 2, 3, 3 ), $seen, 'version rises by one per successful write and
 
 /* ---- vector pruning after delete ---- */
 $pr        = fs_build();
-$prov      = new TZFD_Test_Provider();
-$search_pr = new TZFD_FAQ_Search( $pr['store'], $pr['facts'], $pr['cache'], $pr['mem'], $prov, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
+$prov      = new TZSEM_Test_Provider();
+$search_pr = new TZSEM_FAQ_Search( $pr['store'], $pr['facts'], $pr['cache'], $pr['mem'], $prov, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
 $keep = fs_entry( $pr['store'], 'Do you offer gutter cleaning?', 'Yes.', array( 'gutters' ) );
 $gone = fs_entry( $pr['store'], 'Do you charge a call out fee?', 'Yes, $80.', array( 'call out', 'fee' ) );
 $first_index = $search_pr->index_entries();
@@ -60,30 +60,30 @@ t_eq( 2, $first_index['embedded'], 'both approved entries are embedded on the fi
 $pr['store']->delete_entry( $gone );
 $second_index = $search_pr->index_entries();
 t_eq( 1, $second_index['pruned'], 'the deleted entry vector is pruned from the index' );
-$stored_index = $pr['mem']->read( TZFD_FAQ_Search::VECTOR_KEY, 7, array() );
+$stored_index = $pr['mem']->read( TZSEM_FAQ_Search::VECTOR_KEY, 7, array() );
 t_ok( isset( $stored_index[ $keep ] ) && ! isset( $stored_index[ $gone ] ), 'index keeps the live entry and drops the deleted one' );
 
 /* ---- partial progress when the proxy drops mid-index ---- */
 $pp        = fs_build();
-$flaky     = new TZFD_Test_Flaky_Provider( 1 );
-$search_pp = new TZFD_FAQ_Search( $pp['store'], $pp['facts'], $pp['cache'], $pp['mem'], $flaky, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
+$flaky     = new TZSEM_Test_Flaky_Provider( 1 );
+$search_pp = new TZSEM_FAQ_Search( $pp['store'], $pp['facts'], $pp['cache'], $pp['mem'], $flaky, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
 fs_entry( $pp['store'], 'Do you offer gutter cleaning?', 'Yes.', array( 'gutters' ) );
 fs_entry( $pp['store'], 'Do you charge a call out fee?', 'Yes, $80.', array( 'call out', 'fee' ) );
 $p1 = $search_pp->index_entries();
 t_eq( 'proxy_unavailable', $p1['code'], 'a proxy that drops during indexing is reported' );
 t_eq( 1, $p1['embedded'], 'the one vector built before the drop is counted' );
-t_eq( 1, count( $pp['mem']->read( TZFD_FAQ_Search::VECTOR_KEY, 7, array() ) ), 'the vector built before the drop is kept for the next run' );
+t_eq( 1, count( $pp['mem']->read( TZSEM_FAQ_Search::VECTOR_KEY, 7, array() ) ), 'the vector built before the drop is kept for the next run' );
 $flaky->calls = 0;
-$flaky_back   = new TZFD_Test_Flaky_Provider( 10 );
-$search_back  = new TZFD_FAQ_Search( $pp['store'], $pp['facts'], $pp['cache'], $pp['mem'], $flaky_back, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
+$flaky_back   = new TZSEM_Test_Flaky_Provider( 10 );
+$search_back  = new TZSEM_FAQ_Search( $pp['store'], $pp['facts'], $pp['cache'], $pp['mem'], $flaky_back, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
 $p2 = $search_back->index_entries();
 t_eq( 'indexed', $p2['code'], 'the next run completes once the proxy is back' );
 t_eq( 1, $p2['embedded'], 'the next run embeds only the missing entry' );
 
 /* ---- zero model calls on known requests, with the proxy down ---- */
 $zm        = fs_build();
-$prov_zm   = new TZFD_Test_Provider();
-$search_zm = new TZFD_FAQ_Search( $zm['store'], $zm['facts'], $zm['cache'], $zm['mem'], $prov_zm, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
+$prov_zm   = new TZSEM_Test_Provider();
+$search_zm = new TZSEM_FAQ_Search( $zm['store'], $zm['facts'], $zm['cache'], $zm['mem'], $prov_zm, array( 'now' => $fs_now, 'can_manage' => $manager, 'site' => 1 ) );
 fs_entry( $zm['store'], 'Do you charge a call out fee?', 'Yes, the call out fee is $80.', array( 'call out', 'fee' ) );
 fs_entry( $zm['store'], 'Are you open on Saturdays?', 'We are open Saturdays 8am to 1pm.', array( 'weekend' ) );
 $search_zm->index_entries();
@@ -121,13 +121,13 @@ t_eq( array(), $leaked, 'no negated phrasing receives the affirmative fee answer
 
 /* ---- a published fact edit invalidates the cached answer ---- */
 $fc = fs_build();
-$fc['mem']->write( 'tz_fd_ai_service_area', 7, 'Richmond and Fitzroy' );
+$fc['mem']->write( 'tz_sem_ai_service_area', 7, 'Richmond and Fitzroy' );
 $fc['facts']->publish( 'service_area' );
 $fa1 = $fc['search']->answer( 'which suburbs do you cover' );
 $fa2 = $fc['search']->answer( 'which suburbs do you cover' );
 t_eq( 'miss', $fa1['cache'], 'first fact answer is a cache miss' );
 t_eq( 'hit', $fa2['cache'], 'repeat fact answer is a cache hit' );
-$fc['mem']->write( 'tz_fd_ai_service_area', 7, 'Richmond, Fitzroy and Carlton' );
+$fc['mem']->write( 'tz_sem_ai_service_area', 7, 'Richmond, Fitzroy and Carlton' );
 $fa3 = $fc['search']->answer( 'which suburbs do you cover' );
 t_eq( 'no_answer', $fa3['status'], 'an edited fact is no longer served until it is published again' );
 t_ok( null === $fa3['answer'] && 'manual' === $fa3['fallback'], 'the stale fact gives the manual fallback, not the old value' );
@@ -138,7 +138,7 @@ t_ok( false !== strpos( (string) $fa4['answer'], 'Carlton' ), 'the answer after 
 
 /* ---- FAQ writes run under the tenant lock: a busy lock refuses the write, and every path releases ---- */
 /** Storage with the optional lock seam. $held simulates another request holding the FAQ lock. */
-final class TZFD_Test_Lockable_Storage implements TZFD_Tenant_Storage, TZFD_Tenant_Lock {
+final class TZSEM_Test_Lockable_Storage implements TZSEM_Tenant_Storage, TZSEM_Tenant_Lock {
     public $data        = array();
     public $held        = false;
     public $fail_writes = false;
@@ -160,8 +160,8 @@ final class TZFD_Test_Lockable_Storage implements TZFD_Tenant_Storage, TZFD_Tena
     }
     public function release( $key, $company ) { $this->held = false; $this->releases++; }
 }
-$lk       = new TZFD_Test_Lockable_Storage();
-$lk_store = new TZFD_Knowledge_Store( $lk, 7, $manager );
+$lk       = new TZSEM_Test_Lockable_Storage();
+$lk_store = new TZSEM_Knowledge_Store( $lk, 7, $manager );
 $lk_id    = fs_entry( $lk_store, 'Do you charge a call out fee?', 'It is $80.', array( 'call out', 'fee' ) );
 t_ok( ! $lk->held && $lk->acquires >= 1 && $lk->acquires === $lk->releases, 'every lock taken for a successful FAQ write is released' );
 

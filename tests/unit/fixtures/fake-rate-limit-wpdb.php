@@ -1,8 +1,8 @@
 <?php
 /**
- * In-memory stand-in for the wp_options statements that TZFD_Rate_Limit issues. Not shipped in the plugin.
+ * In-memory stand-in for the wp_options statements that TZSEM_Rate_Limit issues. Not shipped in the plugin.
  *
- * It models the four statement shapes in class-tzfd-rate-limit.php: INSERT IGNORE (unique option_name),
+ * It models the four statement shapes in class-tzsem-rate-limit.php: INSERT IGNORE (unique option_name),
  * the conditional counting UPDATE, the expired-window UPDATE, and the DELETE and LIKE purge. Each branch
  * applies the same WHERE condition the SQL states, so a test that passes here shows the PHP decision logic
  * is right. It does not prove MySQL's concurrency behaviour; that needs a live database.

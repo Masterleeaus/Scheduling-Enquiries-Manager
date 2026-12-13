@@ -14,7 +14,7 @@ WP_CLI="php /path/to/wp-cli.phar" tests/runtime/upgrade-from-3.0.128.sh        #
 ```
 
 Exit codes: `0` every executed check passed (SKIP and GAP lines do not fail a run); `1` a check failed; `3`
-prerequisites missing, nothing executed (every suite is printed as SKIP). Logs are kept in the `/tmp/tzfd-rt.*`
+prerequisites missing, nothing executed (every suite is printed as SKIP). Logs are kept in the `/tmp/tzsem-rt.*`
 folder that the run prints. The site and its database are removed unless `KEEP_SITE=1`.
 
 Each check prints one line: `PASS`, `FAIL`, `SKIP` (not run, reason given) or `GAP` (a product gap observed; reported,
@@ -40,7 +40,7 @@ not counted as a pass).
 ## Results on main with the #370 harness, 2026-11-23 (issue #370; PHP 8.3.6, MariaDB 10.11.14, WP-CLI 2.12.0)
 
 - Single site, WordPress 7.1.4: 377 passed, 0 failed, 0 gap(s), 9 skipped.
-- Single site, WordPress 6.6 (`TZFD_RT_WP_VERSION=6.6`, the plugin's minimum): 377 passed, 0 failed, 0 gap(s), 9 skipped.
+- Single site, WordPress 6.6 (`TZSEM_RT_WP_VERSION=6.6`, the plugin's minimum): 377 passed, 0 failed, 0 gap(s), 9 skipped.
 - Multisite, WordPress 7.1.4: 378 passed, 0 failed, 0 gap(s), 7 skipped. The `ai-answer-box: page_id sent as a hidden
   field` check passes here on main, so the multisite failure recorded on 2026-11-16 does not reproduce on this checkout.
 - Upgrade from the v3.0.128 release ZIP, single site: 31 passed, 0 failed, 0 gap(s).
@@ -97,7 +97,7 @@ Run recorded on `main` (same date; kept alongside the branch run so both records
   `wp-runtime-tests.php`, and over HTTP with the customer outbox in `customer-cancel-http-tests.sh` (issue #389).
   Oversell through the public booking form (A18) is driven over HTTP in `oversell-http-tests.sh` (issue #389). The
   in-process A18 check goes through the booking submit path; the public enquiry form stores enquiries only.
-- Reminder dispatch (C11) is run with a local transport stub (filter `tzfd_booking_deliver_v1`); no provider is called.
+- Reminder dispatch (C11) is run with a local transport stub (filter `tzsem_booking_deliver_v1`); no provider is called.
 - Uninstall with opt-in (F4): covered by `uninstall-wipe-check.php`, which runs as a separate process.
 - Bad nonce on a logged-in request (E6): covered over HTTP in `http-auth-tests.sh`.
 - PHP and WordPress matrix: the CI `wordpress` job (`.github/workflows/tests.yml`) runs PHP 8.1, 8.2, 8.3 and 8.4 on
@@ -109,5 +109,5 @@ Run recorded on `main` (same date; kept alongside the branch run so both records
 
 ## Weak checks, labelled as such
 
-- `http-auth-tests.sh` includes an admin-ajax action name (`tzfd_workspace_customer_sites`). No `wp_ajax_` hook exists
+- `http-auth-tests.sh` includes an admin-ajax action name (`tzsem_workspace_customer_sites`). No `wp_ajax_` hook exists
   in the current source, so that check only shows core's refusal. It does not prove the plugin's own nonce handling.

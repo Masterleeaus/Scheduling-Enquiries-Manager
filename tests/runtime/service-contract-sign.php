@@ -7,7 +7,7 @@
  * Test only: not shipped in the plugin.
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-service-contract.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-service-contract.php';
 
 list( , $key, $op, $tenant, $nonce ) = array_pad( $argv, 5, '' );
 $mode = isset( $argv[5] ) ? $argv[5] : '';
@@ -20,7 +20,7 @@ $env  = array(
 	'payload'   => getenv( 'PAYLOAD_JSON' ) ? json_decode( (string) getenv( 'PAYLOAD_JSON' ), true ) : array( 'probe' => 'http-check' ),
 );
 $sign_key = 'badkey' === $mode ? str_repeat( 'x', 32 ) : $key;
-$env['sig'] = TZFD_Service_Contract::sign( $env, $sign_key );
+$env['sig'] = TZSEM_Service_Contract::sign( $env, $sign_key );
 if ( 'tamper' === $mode ) {
 	$env['payload'] = array( 'probe' => 'changed-after-signing' );
 }

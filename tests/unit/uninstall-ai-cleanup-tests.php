@@ -8,22 +8,22 @@
 define( 'ABSPATH', __DIR__ );
 define( 'WP_UNINSTALL_PLUGIN', true );
 
-$tzfd_mode = 'erase' === getenv( 'TZFD_UNINSTALL_CASE' ) ? 'erase' : 'keep';
-if ( 'erase' === $tzfd_mode ) {
+$tzsem_mode = 'erase' === getenv( 'TZSEM_UNINSTALL_CASE' ) ? 'erase' : 'keep';
+if ( 'erase' === $tzsem_mode ) {
     define( 'TZ_DELETE_DATA_ON_UNINSTALL', true );
 }
 
 $GLOBALS['tz_opts'] = array(
-    'tzfd_ai_connector'            => array( 'endpoint' => 'https://ai.example.test/x' ),
-    'tzfd_ai_connector_secret'     => str_repeat( 's', 40 ),
-    'tzfd_ai_usage_2026-11'        => array( 'features' => array() ),
-    'tzfd_ai_events'               => array(),
-    'tzfd_ai_services_entitlement' => array( 'tier' => 'free_ai' ),
-    'tz_fd_business_profile'       => 'profile',
+    'tzsem_ai_connector'            => array( 'endpoint' => 'https://ai.example.test/x' ),
+    'tzsem_ai_connector_secret'     => str_repeat( 's', 40 ),
+    'tzsem_ai_usage_2026-11'        => array( 'features' => array() ),
+    'tzsem_ai_events'               => array(),
+    'tzsem_ai_services_entitlement' => array( 'tier' => 'free_ai' ),
+    'tz_sem_business_profile'       => 'profile',
     'blogname'                     => 'Site',
     'acme_unrelated_option'        => 'keep',
-    '_transient_tzfd_ai_ans_abc'   => 'cached answer',
-    '_transient_timeout_tzfd_ai_ans_abc' => 999,
+    '_transient_tzsem_ai_ans_abc'   => 'cached answer',
+    '_transient_timeout_tzsem_ai_ans_abc' => 999,
     '_transient_other_plugin_x'    => 1,
 );
 
@@ -32,7 +32,7 @@ if ( ! function_exists( 'get_option' ) ) {
     function update_option( $k, $v, $a = null ) { $GLOBALS['tz_opts'][ $k ] = $v; return true; }
     function delete_option( $k ) { unset( $GLOBALS['tz_opts'][ $k ] ); return true; }
     function wp_unschedule_hook( $h ) { return 0; }
-    function wp_upload_dir() { return array( 'basedir' => sys_get_temp_dir() . '/tzfd-uninstall-none-' . getmypid() ); }
+    function wp_upload_dir() { return array( 'basedir' => sys_get_temp_dir() . '/tzsem-uninstall-none-' . getmypid() ); }
     function wp_delete_file( $f ) { @unlink( $f ); }
 }
 
@@ -56,7 +56,7 @@ function tz_like_to_regex( $p ) {
 }
 
 /** In-memory wpdb: prepare() fills %s and %i, query() deletes wp_options rows matched by LIKE patterns. */
-class TZFD_Uninstall_Test_WPDB {
+class TZSEM_Uninstall_Test_WPDB {
     public $prefix  = 'wp_';
     public $options = 'wp_options';
     public $usermeta = 'wp_usermeta';
@@ -82,49 +82,49 @@ class TZFD_Uninstall_Test_WPDB {
         return $removed;
     }
 }
-$GLOBALS['wpdb'] = new TZFD_Uninstall_Test_WPDB();
+$GLOBALS['wpdb'] = new TZSEM_Uninstall_Test_WPDB();
 
-$tzfd_pass = 0;
-$tzfd_fail = 0;
+$tzsem_pass = 0;
+$tzsem_fail = 0;
 function tz_check( $name, $ok, $detail = '' ) {
-    global $tzfd_pass, $tzfd_fail;
-    if ( $ok ) { $tzfd_pass++; } else { $tzfd_fail++; }
+    global $tzsem_pass, $tzsem_fail;
+    if ( $ok ) { $tzsem_pass++; } else { $tzsem_fail++; }
     echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 }
 
-require dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/uninstall.php';
+require dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/uninstall.php';
 
 $opts = $GLOBALS['tz_opts'];
 
-if ( 'erase' === $tzfd_mode ) {
-    tz_check( 'opt-in: AI connector settings are erased', ! isset( $opts['tzfd_ai_connector'] ) );
-    tz_check( 'opt-in: AI usage counts are erased', ! isset( $opts['tzfd_ai_usage_2026-11'] ) );
-    tz_check( 'opt-in: AI event log is erased', ! isset( $opts['tzfd_ai_events'] ) );
-    tz_check( 'opt-in: AI services entitlement is erased', ! isset( $opts['tzfd_ai_services_entitlement'] ) );
-    tz_check( 'opt-in: plugin settings are erased', ! isset( $opts['tz_fd_business_profile'] ) );
+if ( 'erase' === $tzsem_mode ) {
+    tz_check( 'opt-in: AI connector settings are erased', ! isset( $opts['tzsem_ai_connector'] ) );
+    tz_check( 'opt-in: AI usage counts are erased', ! isset( $opts['tzsem_ai_usage_2026-11'] ) );
+    tz_check( 'opt-in: AI event log is erased', ! isset( $opts['tzsem_ai_events'] ) );
+    tz_check( 'opt-in: AI services entitlement is erased', ! isset( $opts['tzsem_ai_services_entitlement'] ) );
+    tz_check( 'opt-in: plugin settings are erased', ! isset( $opts['tz_sem_business_profile'] ) );
 } else {
-    tz_check( 'without opt-in: AI connector settings are removed (link state, always)', ! isset( $opts['tzfd_ai_connector'] ) );
-    tz_check( 'without opt-in: AI usage counts are kept', isset( $opts['tzfd_ai_usage_2026-11'] ) );
-    tz_check( 'without opt-in: AI event log is kept', isset( $opts['tzfd_ai_events'] ) );
-    tz_check( 'without opt-in: plugin settings are kept', isset( $opts['tz_fd_business_profile'] ) );
+    tz_check( 'without opt-in: AI connector settings are removed (link state, always)', ! isset( $opts['tzsem_ai_connector'] ) );
+    tz_check( 'without opt-in: AI usage counts are kept', isset( $opts['tzsem_ai_usage_2026-11'] ) );
+    tz_check( 'without opt-in: AI event log is kept', isset( $opts['tzsem_ai_events'] ) );
+    tz_check( 'without opt-in: plugin settings are kept', isset( $opts['tz_sem_business_profile'] ) );
 }
 
-tz_check( 'always: hosted AI secret is removed', ! isset( $opts['tzfd_ai_connector_secret'] ) );
-tz_check( 'always: AI answer-box transient is removed', ! isset( $opts['_transient_tzfd_ai_ans_abc'] ) && ! isset( $opts['_transient_timeout_tzfd_ai_ans_abc'] ) );
+tz_check( 'always: hosted AI secret is removed', ! isset( $opts['tzsem_ai_connector_secret'] ) );
+tz_check( 'always: AI answer-box transient is removed', ! isset( $opts['_transient_tzsem_ai_ans_abc'] ) && ! isset( $opts['_transient_timeout_tzsem_ai_ans_abc'] ) );
 tz_check( 'always: other plugins transients are kept', isset( $opts['_transient_other_plugin_x'] ) );
 tz_check( 'always: WordPress core and unrelated options are kept', 'Site' === ( $opts['blogname'] ?? null ) && 'keep' === ( $opts['acme_unrelated_option'] ?? null ) );
 
-if ( 'erase' === $tzfd_mode ) {
-    echo "\nChild summary: $tzfd_pass passed, $tzfd_fail failed\n";
-    exit( $tzfd_fail > 0 ? 1 : 0 );
+if ( 'erase' === $tzsem_mode ) {
+    echo "\nChild summary: $tzsem_pass passed, $tzsem_fail failed\n";
+    exit( $tzsem_fail > 0 ? 1 : 0 );
 }
 
 // Keep case in the parent process: run the opt-in case in a child process and fold its result in.
 $child_out = array();
 $child_rc  = 0;
-exec( 'TZFD_UNINSTALL_CASE=erase ' . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' 2>&1', $child_out, $child_rc );
+exec( 'TZSEM_UNINSTALL_CASE=erase ' . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' 2>&1', $child_out, $child_rc );
 echo implode( "\n", array_map( function ( $l ) { return '  [opt-in] ' . $l; }, $child_out ) ) . "\n";
 tz_check( 'opt-in child process passes every erase check', 0 === $child_rc, 'exit=' . $child_rc );
 
-echo "\nSummary: $tzfd_pass passed, $tzfd_fail failed\n";
-exit( $tzfd_fail > 0 ? 1 : 0 );
+echo "\nSummary: $tzsem_pass passed, $tzsem_fail failed\n";
+exit( $tzsem_fail > 0 ? 1 : 0 );

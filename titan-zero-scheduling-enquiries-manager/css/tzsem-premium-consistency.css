@@ -1,0 +1,24 @@
+/* Pass 200: scoped, contrast-safe Scheduling & Enquiries Manager administration design system. */
+body.tzsem-screen {--tzsem-bg:#06152e;--tzsem-panel:#102b4a;--tzsem-panel-alt:#172f4e;--tzsem-text:#edf7ff;--tzsem-muted:#bfd2e5;--tzsem-edge:#365777;--tzsem-accent:#00cfe8;}
+body.tzsem-screen #wpcontent {background:var(--tzsem-bg);}
+body.tzsem-screen #wpbody-content {padding-top:0!important;}
+body.tzsem-screen #wpbody-content>.wrap,body.tzsem-screen .tzsem-admin-page {margin-top:12px;max-width:100%;box-sizing:border-box;}
+body.tzsem-screen .wrap h1,body.tzsem-screen .wrap h2,body.tzsem-screen .wrap h3,body.tzsem-screen .wrap label,body.tzsem-screen .wrap legend {color:var(--tzsem-text);}
+body.tzsem-screen .wrap p,body.tzsem-screen .wrap li,body.tzsem-screen .wrap dt,body.tzsem-screen .wrap dd,body.tzsem-screen .wrap summary {color:var(--tzsem-muted);}
+body.tzsem-screen .wrap input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=submit]):not([type=button]),body.tzsem-screen .wrap select,body.tzsem-screen .wrap textarea {background:var(--tzsem-panel)!important;color:var(--tzsem-text)!important;border:1px solid var(--tzsem-edge)!important;}
+body.tzsem-screen .wrap input::placeholder,body.tzsem-screen .wrap textarea::placeholder {color:#b5cce0!important;opacity:1;}
+body.tzsem-screen .wrap input:focus-visible,body.tzsem-screen .wrap select:focus-visible,body.tzsem-screen .wrap textarea:focus-visible {outline:2px solid var(--tzsem-accent);outline-offset:2px;}
+body.tzsem-screen .wrap .notice p,body.tzsem-screen .wrap .notice li {color:#15263b;}
+body.tzsem-screen .wrap .notice h2 {color:#15263b;}
+body.tzsem-screen .wrap .widefat,body.tzsem-screen .wrap .wp-list-table {background:var(--tzsem-panel-alt);color:var(--tzsem-text);border-color:var(--tzsem-edge);}
+body.tzsem-screen .wrap .widefat th,body.tzsem-screen .wrap .widefat td,body.tzsem-screen .wrap .widefat td a {color:var(--tzsem-text);border-color:var(--tzsem-edge);}
+body.tzsem-screen .wrap .widefat thead th,body.tzsem-screen .wrap .widefat tfoot th {background:#203c5a;}
+body.tzsem-screen .tzsem-pipeline-stages {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:20px 0;}
+body.tzsem-screen .tzsem-pipeline-stage {display:flex;gap:12px;padding:16px;background:var(--tzsem-panel-alt);border:1px solid var(--tzsem-edge);border-radius:12px;min-width:0;}
+body.tzsem-screen .tzsem-pipeline-stage strong {color:var(--tzsem-text);font-size:14px;}
+body.tzsem-screen .tzsem-pipeline-stage p {margin:6px 0 0;line-height:1.5;}
+body.tzsem-screen .tzsem-stage-number {color:var(--tzsem-accent);font-weight:800;font-size:18px;}
+body.tzsem-screen .tzsem-pipeline-help summary {cursor:pointer;color:var(--tzsem-text)!important;font-weight:600;}
+body.tzsem-screen .tzsem-pipeline-metrics {display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:12px 0 24px;padding:0;}
+body.tzsem-screen .tzsem-pipeline-metrics li {padding:10px 14px;border:1px solid var(--tzsem-edge);background:var(--tzsem-panel-alt);border-radius:8px;}
+@media(max-width:782px){body.tzsem-screen .wrap {margin-left:10px;margin-right:10px;}body.tzsem-screen .tzsem-pipeline-stages {grid-template-columns:1fr;}}

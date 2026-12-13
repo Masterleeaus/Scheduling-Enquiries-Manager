@@ -3,61 +3,61 @@
     "operations": {
         "service.catalogue.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_services",
             false
         ],
         "staff.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_staff",
             false
         ],
         "locations.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_locations",
             false
         ],
         "form_fields.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_forms",
             false
         ],
         "booking.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_bookings",
             false
         ],
         "booking.get": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_bookings",
             false
         ],
         "booking.create": [
             "write",
-            "tz_fd_access",
+            "tz_sem_access",
             "write_bookings",
             true
         ],
         "booking.status.set": [
             "write",
-            "tz_fd_access",
+            "tz_sem_access",
             "write_bookings",
             true
         ],
         "transaction.list": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_transactions",
             false
         ],
         "report.summary": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_reports",
             false
         ],
@@ -69,7 +69,7 @@
         ],
         "capability.check": [
             "read",
-            "tz_fd_access",
+            "tz_sem_access",
             "read_settings",
             false
         ],

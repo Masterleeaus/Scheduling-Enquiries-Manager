@@ -6,8 +6,8 @@
  */
 require_once __DIR__ . '/wp-stubs.php';
 
-function tzfd_rest_ajax_guard_sources() {
-	$root  = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+function tzsem_rest_ajax_guard_sources() {
+	$root  = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 	$files = array();
 	$it    = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) );
 	foreach ( $it as $file ) {
@@ -19,12 +19,12 @@ function tzfd_rest_ajax_guard_sources() {
 	return $files;
 }
 
-function tzfd_test_rest_ajax_entrypoint_guard() {
+function tzsem_test_rest_ajax_entrypoint_guard() {
 	// Reviewed admin-ajax actions. Empty: the plugin registers no wp_ajax_ handlers today.
 	$ajax_allowlist = array();
 
-	$sources     = tzfd_rest_ajax_guard_sources();
-	tzfd_assert( count( $sources ) > 50, 'plugin source is readable for the entrypoint guard' );
+	$sources     = tzsem_rest_ajax_guard_sources();
+	tzsem_assert( count( $sources ) > 50, 'plugin source is readable for the entrypoint guard' );
 
 	$routes = 0;
 	foreach ( $sources as $path => $src ) {
@@ -36,23 +36,23 @@ function tzfd_test_rest_ajax_entrypoint_guard() {
 			$routes++;
 			$pos++;
 			$has_perm = (bool) preg_match( "/['\"]permission_callback['\"]\s*=>/", $block );
-			tzfd_assert( $has_perm, "REST route in {$rel} at offset {$pos} declares a permission_callback" );
-			tzfd_assert( ! preg_match( '/__return_true/', $block ), "REST route in {$rel} does not use __return_true" );
+			tzsem_assert( $has_perm, "REST route in {$rel} at offset {$pos} declares a permission_callback" );
+			tzsem_assert( ! preg_match( '/__return_true/', $block ), "REST route in {$rel} does not use __return_true" );
 		}
 
 		if ( preg_match_all( "/['\"]wp_ajax_(nopriv_)?([A-Za-z0-9_]+)['\"]/", $src, $m ) ) {
 			foreach ( $m[2] as $action ) {
-				tzfd_assert( in_array( $action, $ajax_allowlist, true ), "admin-ajax action {$action} in {$rel} is on the reviewed allowlist" );
+				tzsem_assert( in_array( $action, $ajax_allowlist, true ), "admin-ajax action {$action} in {$rel} is on the reviewed allowlist" );
 			}
 		}
 	}
 
-	tzfd_assert( $routes >= 9, "entrypoint guard found the registered REST routes ({$routes})" );
-	tzfd_assert( array() === $ajax_allowlist, 'no admin-ajax actions are registered beyond the reviewed allowlist' );
+	tzsem_assert( $routes >= 9, "entrypoint guard found the registered REST routes ({$routes})" );
+	tzsem_assert( array() === $ajax_allowlist, 'no admin-ajax actions are registered beyond the reviewed allowlist' );
 }
 
 // Run on its own (php tests/unit/<this file>): one PASS or FAIL line per assertion, exit 1 on failure.
-if ( ! defined( 'TZFD_UNIT_FILE_RUNNER' ) && realpath( (string) ( $_SERVER['SCRIPT_FILENAME'] ?? '' ) ) === __FILE__ ) {
-	require_once __DIR__ . '/tzfd-standalone-runner.php';
-	exit( tzfd_standalone_run( __FILE__ ) );
+if ( ! defined( 'TZSEM_UNIT_FILE_RUNNER' ) && realpath( (string) ( $_SERVER['SCRIPT_FILENAME'] ?? '' ) ) === __FILE__ ) {
+	require_once __DIR__ . '/tzsem-standalone-runner.php';
+	exit( tzsem_standalone_run( __FILE__ ) );
 }

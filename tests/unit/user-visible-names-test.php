@@ -11,7 +11,7 @@
  * Exits 1 if any check fails.
  */
 
-$root   = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+$root   = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 $fails  = 0;
 $passes = 0;
 $check  = function ( $ok, $name, $detail = '' ) use ( &$fails, &$passes ) {
@@ -23,7 +23,7 @@ $check  = function ( $ok, $name, $detail = '' ) use ( &$fails, &$passes ) {
 	echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 };
 
-// Retired names. "Front Desk" with a space is a display name only: identifiers use front-desk, front_desk or FrontDesk.
+// Retired names. "Front Desk" with a space is a display name only; identifiers use the tzsem prefix and the word scheduling.
 $retired = array( 'Titan Front Desk', 'Titan Zero Front Desk', 'Booking Base', 'Titan Zero Trades: Front Desk', 'Front Desk' );
 
 $hits  = array();
@@ -72,12 +72,12 @@ $check( $other > 50, 'plugin non-PHP files scanned', (string) $other );
 $check( array() === $other_hits, 'no retired plugin name in readme, translation template, images, scripts or styles', implode( ', ', array_slice( $other_hits, 0, 10 ) ) );
 
 // The status emails title is set on the admin page and must carry the new name.
-$menu = (string) file_get_contents( $root . '/includes/class-tzfd-admin-menu.php' );
+$menu = (string) file_get_contents( $root . '/includes/class-tzsem-admin-menu.php' );
 $check( false !== strpos( $menu, "'Scheduling & Enquiries Manager Status Emails'" ), 'admin menu status emails title uses the new name' );
 $check( false === strpos( $menu, 'Titan Zero Front Desk Status Emails' ), 'admin menu has no old status emails title' );
 
 // The redirect header value names the plugin; it must use the new name.
-$main = (string) file_get_contents( $root . '/tzfd-main-class.inc.php' );
+$main = (string) file_get_contents( $root . '/tzsem-main-class.inc.php' );
 $check( false !== strpos( $main, "303, 'Scheduling & Enquiries Manager' )" ), 'redirect header names the new plugin' );
 
 echo "Summary: $passes passed, $fails failed\n";

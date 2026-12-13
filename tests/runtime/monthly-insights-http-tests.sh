@@ -3,18 +3,18 @@
 #   1. a signed-out visitor is sent to the login form and gets no report
 #   2. the administrator (rtadmin) logs in and the page answers 200 with its heading and the local-only note
 #   3. the page shows no PHP warning, notice or fatal error
-#   4. the subscriber (rtsub) logs in and is refused with HTTP 403 (no tz_fd_access)
+#   4. the subscriber (rtsub) logs in and is refused with HTTP 403 (no tz_sem_access)
 #   5. the page makes no hosted call: the note says so and the request is a plain GET
-# Env: B (base URL), TZFD_RT_ADMIN_PASS, TZFD_RT_SUB_PASS (from run-wp-runtime.sh). No live service is called.
+# Env: B (base URL), TZSEM_RT_ADMIN_PASS, TZSEM_RT_SUB_PASS (from run-wp-runtime.sh). No live service is called.
 # Exit 0 all checks passed; 1 a check failed; 2 the setup could not run.
 set -u
-B="${B:-${TZFD_RT_URL:-}}"
-[ -n "$B" ] || { echo "FAIL monthly-insights-http -- set B (or TZFD_RT_URL)"; exit 2; }
-[ -n "${TZFD_RT_ADMIN_PASS:-}" ] && [ -n "${TZFD_RT_SUB_PASS:-}" ] || { echo "FAIL monthly-insights-http -- admin and subscriber passwords not set"; exit 2; }
+B="${B:-${TZSEM_RT_URL:-}}"
+[ -n "$B" ] || { echo "FAIL monthly-insights-http -- set B (or TZSEM_RT_URL)"; exit 2; }
+[ -n "${TZSEM_RT_ADMIN_PASS:-}" ] && [ -n "${TZSEM_RT_SUB_PASS:-}" ] || { echo "FAIL monthly-insights-http -- admin and subscriber passwords not set"; exit 2; }
 pass=0; fail=0
 ok()  { echo "PASS $1 -- $2"; pass=$((pass+1)); }
 bad() { echo "FAIL $1 -- $2"; fail=$((fail+1)); }
-PAGE="$B/wp-admin/admin.php?page=tzfd-monthly-insights"
+PAGE="$B/wp-admin/admin.php?page=tzsem-monthly-insights"
 
 login() { # jar, user, password: logs in through the real login form. Prints the HTTP code of the login POST.
   local jar="$1" user="$2" pass="$3"
@@ -35,10 +35,10 @@ else
 fi
 
 # 2. Administrator: the page renders.
-acode="$(login "$ADMIN_JAR" rtadmin "$TZFD_RT_ADMIN_PASS")"
+acode="$(login "$ADMIN_JAR" rtadmin "$TZSEM_RT_ADMIN_PASS")"
 curl -s --max-time 30 -c "$ADMIN_JAR" -b "$ADMIN_JAR" -o "$RESP" -w '%{http_code}' "$PAGE" > "$RESP.code" || true
 pcode="$(cat "$RESP.code")"; rm -f "$RESP.code"
-if [ "$pcode" = "200" ] && grep -q 'tzfd-monthly-insights' "$RESP" && grep -q 'Monthly insights' "$RESP"; then
+if [ "$pcode" = "200" ] && grep -q 'tzsem-monthly-insights' "$RESP" && grep -q 'Monthly insights' "$RESP"; then
   ok "insights: administrator sees the page (HTTP 200, heading present)" "login HTTP $acode, page HTTP $pcode"
 else
   bad "insights: administrator sees the page (HTTP 200, heading present)" "login HTTP ${acode:-empty}, page HTTP ${pcode:-empty}"
@@ -51,10 +51,10 @@ else
   ok "insights: page has no PHP error output" "none found"
 fi
 
-# 4. Subscriber without tz_fd_access is refused.
-scode="$(login "$SUB_JAR" rtsub "$TZFD_RT_SUB_PASS")"
+# 4. Subscriber without tz_sem_access is refused.
+scode="$(login "$SUB_JAR" rtsub "$TZSEM_RT_SUB_PASS")"
 sub_page="$(curl -s --max-time 30 -c "$SUB_JAR" -b "$SUB_JAR" -o "$RESP" -w '%{http_code}' "$PAGE" || true)"
-if [ "$sub_page" = "403" ] && ! grep -q 'tzfd-monthly-insights' "$RESP"; then
+if [ "$sub_page" = "403" ] && ! grep -q 'tzsem-monthly-insights' "$RESP"; then
   ok "insights: subscriber is refused (HTTP 403, no report)" "login HTTP $scode, page HTTP $sub_page"
 else
   bad "insights: subscriber is refused (HTTP 403, no report)" "login HTTP ${scode:-empty}, page HTTP ${sub_page:-empty}"

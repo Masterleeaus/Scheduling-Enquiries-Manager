@@ -21,7 +21,7 @@ for i in $(seq 1 "$N"); do
       -H 'Content-Type: application/json' \
       -H "X-TZFD-Timestamp: $TS" \
       -H "X-TZFD-Signature: $SIG" \
-      -d "$BODY" "$B/?rest_route=/titan-zero-front-desk/v1/missed-call" > "$DIR/$i" ) &
+      -d "$BODY" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/missed-call" > "$DIR/$i" ) &
 done
 wait
 

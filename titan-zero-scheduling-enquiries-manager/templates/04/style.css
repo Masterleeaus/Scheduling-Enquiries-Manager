@@ -1,0 +1,22 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+.tz_sem_cff_elegant{padding:10px;}
+.tz_sem_cff_elegant #tzsemform{color: rgb(81, 62, 43);font-family: Cambria, Georgia, 'Times New Roman', Times, serif;}
+.tz_sem_cff_elegant #tzsemform h1{color: rgb(81, 62, 43);font-family:p22-underground, arial, sans-serif;margin-bottom:0;font-size:200%;font-weight:normal;text-align: center;text-transform: uppercase;}
+.tz_sem_cff_elegant #tzsemform .fields.section_breaks,
+.tz_sem_cff_elegant #tzsemform .fform span{color:rgb(164, 147, 132);text-align:center;font-variant:small-caps;border-top:1px dotted rgb(164, 147, 132);border-bottom:1px dotted rgb(164, 147, 132);display:block;padding:0;}
+.tz_sem_cff_elegant #tzsemform .fields .section_break{display:none;}
+.tz_sem_cff_elegant #tzsemform select,
+.tz_sem_cff_elegant #tzsemform textarea,
+.tz_sem_cff_elegant #tzsemform input[type=text],
+.tz_sem_cff_elegant #tzsemform input[type=file]{border:1px solid  rgb(148, 132, 116);padding:5px 0;font-size:14px;background:#FFF;color:rgb(81, 62, 43);-webkit-box-shadow:inset 0px 2px 7px 0px rgba(0, 0, 0, 0.09);-moz-box-shadow:inset 0px 2px 7px 0px rgba(0, 0, 0, 0.09);box-shadow:inset 0px 2px 7px 0px rgba(0, 0, 0, 0.09);}
+.tz_sem_cff_elegant #tzsemform .uh{color:rgb(164, 147, 132);}
+
+.tz_sem_cff_elegant #tzsemform legend{color:rgb(164, 147, 132);font-weight:normal;text-align:center;border:0;font-family:p22-underground, arial, sans-serif;}
+.tz_sem_cff_elegant #tzsemform legend:before,
+.tz_sem_cff_elegant #tzsemform legend:after{content:"\007E";}
+
+.tz_sem_cff_elegant #tzsemform fieldset{border:0;padding:0;}
+.tz_sem_cff_elegant #tzsemform .pbSubmit,
+.tz_sem_cff_elegant #tzsemform .pbPrevious,
+.tz_sem_cff_elegant #tzsemform .pbNext{color:#fff;font-variant:small-caps;font-size:14px;font-weight:bold;background:rgb(115, 185, 214);-webkit-border-top-right-radius: 10px;-webkit-border-bottom-left-radius: 10px;-moz-border-radius-topright: 10px;-moz-border-radius-bottomleft: 10px;border-top-right-radius: 10px;border-bottom-left-radius: 10px;}
+.tz_sem_cff_elegant #tzsemform .r{color:rgb(115, 185, 214);}

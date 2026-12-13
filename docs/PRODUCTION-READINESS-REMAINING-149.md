@@ -7,7 +7,7 @@ This is an evidence record, not a sign-off. Nothing is ticked in #149 unless the
 
 ## What this pass checked
 
-- Repository inventory: 291 PHP files under `titan-zero-trades-front-desk/`. Upstream provenance is in `UPSTREAM.txt`
+- Repository inventory: 291 PHP files under `titan-zero-scheduling-enquiries-manager/`. Upstream provenance is in `UPSTREAM.txt`
   and licences in `THIRD-PARTY-NOTICES.txt`.
 - Database schema: 16 `CREATE TABLE` statements across the plugin and its add-ons. A field-by-field map of which
   tables hold customer personal data was not written in this pass.

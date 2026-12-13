@@ -1,12 +1,12 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 /**
- * Unit checks for TZFD_Human_Handoff (issue #27). Pure PHP, no WordPress needed.
+ * Unit checks for TZSEM_Human_Handoff (issue #27). Pure PHP, no WordPress needed.
  * Run: php -I /home/claude/wt/issue-27/tests/runtime/handoff-unit-tests.php
  * Requires the class from the plugin folder beside this repo checkout.
  */
-$root = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
-require_once $root . '/includes/class-tzfd-human-handoff.php';
+$root = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+require_once $root . '/includes/class-tzsem-human-handoff.php';
 
 $fail = 0;
 $pass = 0;
@@ -15,7 +15,7 @@ function hh_check( $name, $ok ) {
     if ( $ok ) { $pass++; echo "PASS $name\n"; } else { $fail++; echo "FAIL $name\n"; }
 }
 
-$H = 'TZFD_Human_Handoff';
+$H = 'TZSEM_Human_Handoff';
 
 // Low confidence on an AI-needed turn escalates; high confidence does not.
 $d = $H::decide( array( 'needs_ai' => true, 'ai_available' => true, 'confidence' => 0.2, 'text' => 'do you do gutters' ) );

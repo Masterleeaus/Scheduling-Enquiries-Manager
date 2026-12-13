@@ -2,7 +2,7 @@
 # QA test-site deploys: one owner at a time, and every deploy records its commit.
 #
 # Usage:
-#   qa-deploy.sh deploy <clone-dir>   copy <clone-dir>/titan-zero-trades-front-desk into the shared site,
+#   qa-deploy.sh deploy <clone-dir>   copy <clone-dir>/titan-zero-scheduling-enquiries-manager into the shared site,
 #                                     reactivate it, write the record, and print the record
 #   qa-deploy.sh show                 print the recorded deploy and whether the installed folder still matches it
 #
@@ -13,7 +13,7 @@
 #                QA_WP_CLI (default /tmp/wpsite/wp-cli.phar), QA_DEPLOY_OWNER (default Jason; set it empty to refuse).
 set -euo pipefail
 
-PLUGIN=titan-zero-trades-front-desk
+PLUGIN=titan-zero-scheduling-enquiries-manager
 SITE="${QA_SITE:-/tmp/wpsite/wordpress}"
 LOCK="${QA_LOCK:-/tmp/wpsite/deploy.lock}"
 WP_CLI="${QA_WP_CLI:-/tmp/wpsite/wp-cli.phar}"

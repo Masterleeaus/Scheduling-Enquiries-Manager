@@ -11,7 +11,7 @@
  * Not shipped in the plugin package.
  */
 
-$root = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+$root = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 
 /** Lines of a wp_die( ... ); statement that starts at $start. Stops at the first line that ends with ';'. */
 function refusal_statement( array $lines, $start ) {
@@ -52,8 +52,8 @@ function capability_refusals_without_403( string $source, string $label ) {
 }
 
 // ---- negative control: the scanner must flag the old form and must pass the fixed form -----------------------
-$old = "if ( ! current_user_can( 'tz_fd_access' ) ) {\n    wp_die( esc_html__( 'You are not allowed.', 'x' ), 403 );\n}\n";
-$new = "if ( ! current_user_can( 'tz_fd_access' ) ) {\n    wp_die( esc_html__( 'You are not allowed.', 'x' ), '', array( 'response' => 403 ) );\n}\n";
+$old = "if ( ! current_user_can( 'tz_sem_access' ) ) {\n    wp_die( esc_html__( 'You are not allowed.', 'x' ), 403 );\n}\n";
+$new = "if ( ! current_user_can( 'tz_sem_access' ) ) {\n    wp_die( esc_html__( 'You are not allowed.', 'x' ), '', array( 'response' => 403 ) );\n}\n";
 $ctl_bare = bare_status_calls( $old, 'control-old' );
 $ctl_cap  = capability_refusals_without_403( $old, 'control-old' );
 $ctl_ok   = capability_refusals_without_403( $new, 'control-new' );

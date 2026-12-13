@@ -8,24 +8,24 @@ if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 if ( ! function_exists( 'wp_json_encode' ) ) {
     function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
 }
-$tzfd_includes = getenv( 'TZFD_INCLUDES' ) ? getenv( 'TZFD_INCLUDES' ) : dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes';
-require_once $tzfd_includes . '/class-tzfd-guided-booking.php';
-require_once $tzfd_includes . '/class-tzfd-cancel-reschedule-assistant.php';
-require_once $tzfd_includes . '/class-tzfd-guided-booking-runtime.php';
+$tzsem_includes = getenv( 'TZSEM_INCLUDES' ) ? getenv( 'TZSEM_INCLUDES' ) : dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes';
+require_once $tzsem_includes . '/class-tzsem-guided-booking.php';
+require_once $tzsem_includes . '/class-tzsem-cancel-reschedule-assistant.php';
+require_once $tzsem_includes . '/class-tzsem-guided-booking-runtime.php';
 
-$GLOBALS['tzfd_gbf_pass'] = 0;
-$GLOBALS['tzfd_gbf_fail'] = 0;
+$GLOBALS['tzsem_gbf_pass'] = 0;
+$GLOBALS['tzsem_gbf_fail'] = 0;
 function gbf_check( $label, $ok ) {
-    if ( $ok ) { $GLOBALS['tzfd_gbf_pass']++; return; }
-    $GLOBALS['tzfd_gbf_fail']++;
+    if ( $ok ) { $GLOBALS['tzsem_gbf_pass']++; return; }
+    $GLOBALS['tzsem_gbf_fail']++;
     echo "FAIL: $label\n";
 }
 function gbf_throws( $callable ) {
     try { $callable(); return false; } catch ( Throwable $e ) { return true; }
 }
 
-$G = 'TZFD_Guided_Booking';
-$A = 'TZFD_Cancel_Reschedule_Assistant';
+$G = 'TZSEM_Guided_Booking';
+$A = 'TZSEM_Cancel_Reschedule_Assistant';
 
 $services = $G::normalise_services( array(
     array( 'id' => 'deep', 'name' => 'Deep Clean', 'duration_minutes' => 60 ),
@@ -98,7 +98,7 @@ $plan = $A::plan( 'Please cancel my booking', array_merge( $facts, array( 'owner
 gbf_check( 'bad policy numbers fall back to contact wording', false !== strpos( $plan['policy'], 'Please contact us' ) );
 
 // Runtime entry points (issue #336): pure helpers behind the read-only REST routes. No WordPress needed.
-$R = 'TZFD_Guided_Booking_Runtime';
+$R = 'TZSEM_Guided_Booking_Runtime';
 if ( ! function_exists( 'wp_verify_nonce' ) ) {
     function wp_verify_nonce( $nonce, $action ) { return 'good-nonce' === $nonce && 'wp_rest' === $action ? 1 : false; }
 }
@@ -181,5 +181,5 @@ gbf_check( 'runtime cancel: no input yields a send_* change action', $never_chan
 gbf_check( 'runtime cancel: missing policy gives contact wording', false !== strpos( $R::cancel_plan( 'cancel', null )['policy'], 'Please contact us' ) );
 gbf_check( 'runtime cancel: policy text uses only validated numbers', false !== strpos( $R::cancel_plan( 'cancel', $policy_ok )['policy'], '24 hours' ) );
 
-echo $GLOBALS['tzfd_gbf_pass'] . " passed, " . $GLOBALS['tzfd_gbf_fail'] . " failed\n";
-exit( $GLOBALS['tzfd_gbf_fail'] ? 1 : 0 );
+echo $GLOBALS['tzsem_gbf_pass'] . " passed, " . $GLOBALS['tzsem_gbf_fail'] . " failed\n";
+exit( $GLOBALS['tzsem_gbf_fail'] ? 1 : 0 );

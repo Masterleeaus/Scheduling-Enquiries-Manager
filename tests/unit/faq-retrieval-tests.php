@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests for TZFD_FAQ_Retrieval (issue #21). Runs without WordPress by stubbing the few WP functions used.
+ * Unit tests for TZSEM_FAQ_Retrieval (issue #21). Runs without WordPress by stubbing the few WP functions used.
  * Run: php -I tests/unit/faq-retrieval-tests.php  (from the worktree root)
  * Not shipped in the plugin.
  */
@@ -23,9 +23,9 @@ function apply_filters( $tag, $value, ...$args ) {
 function add_filter( $tag, $cb ) { $GLOBALS['filters'][ $tag ][] = $cb; }
 function reset_filters() { $GLOBALS['filters'] = array(); }
 
-require dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-scoped-store.php';
-require dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php';
-require dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-faq-retrieval.php';
+require dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-scoped-store.php';
+require dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
+require dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-faq-retrieval.php';
 
 $GLOBALS['pass'] = 0; $GLOBALS['fail'] = 0;
 function check( $name, $ok, $detail = '' ) {
@@ -34,7 +34,7 @@ function check( $name, $ok, $detail = '' ) {
 }
 function reset_all() { $GLOBALS['opts'] = array(); $GLOBALS['tr'] = array(); reset_filters(); }
 
-$R = 'TZFD_FAQ_Retrieval';
+$R = 'TZSEM_FAQ_Retrieval';
 $A = 1; // Tenant A
 $B = 2; // Tenant B
 
@@ -134,14 +134,14 @@ check( 'tenant B consent is separate from tenant A', false === $R::has_embedding
 /* ---------- Embedding stage: consent, entitlement, redaction, cap, provider failure ---------- */
 /** Connects the single AI connector with free_ai entitlement and faq.read consent (placeholder host only). */
 function hosted_on() {
-    TZFD_AI_Connector::configure( 'https://proxy.example.invalid/faq', 'site-a', str_repeat( 's', 48 ) );
-    TZFD_AI_Connector::grant_consent( array( 'faq.read' ) );
-    TZFD_AI_Connector::set_entitlements( array( 'free_ai' ) );
+    TZSEM_AI_Connector::configure( 'https://proxy.example.invalid/faq', 'site-a', str_repeat( 's', 48 ) );
+    TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
+    TZSEM_AI_Connector::set_entitlements( array( 'free_ai' ) );
 }
 /** Records every argument the provider receives. Used to prove what leaves the site. */
 $GLOBALS['sent'] = array();
 function spy_provider( $vecs_fn ) {
-    add_filter( 'tzfd_faq_embedding_provider', function ( $v, $q, $questions ) use ( $vecs_fn ) {
+    add_filter( 'tzsem_faq_embedding_provider', function ( $v, $q, $questions ) use ( $vecs_fn ) {
         $GLOBALS['sent'][] = array( 'query' => $q, 'questions' => $questions );
         return $vecs_fn( $q, $questions );
     } );
@@ -154,7 +154,7 @@ function leaks_private( $s ) {
 reset_all();
 $R::save_entries( $A, $faq );
 $calls = 0;
-add_filter( 'tzfd_faq_embedding_provider', function ( $v, $q, $questions ) use ( &$calls ) {
+add_filter( 'tzsem_faq_embedding_provider', function ( $v, $q, $questions ) use ( &$calls ) {
     $calls++;
     // Query embeds close to the hours entry; entries listed in input order.
     $vecs = array_map( function ( $qq ) use ( $q ) { return stripos( $qq, 'hours' ) !== false ? array( 1.0, 0.0 ) : array( 0.0, 1.0 ); }, $questions );
@@ -226,8 +226,8 @@ check( 'contains_private_detail is true only when redaction changes the text', $
 reset_all();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
-TZFD_AI_Connector::configure( 'https://proxy.example.invalid/faq', 'site-a', str_repeat( 's', 48 ) );
-TZFD_AI_Connector::grant_consent( array() ); // Connected and consented, but faq.read was not granted.
+TZSEM_AI_Connector::configure( 'https://proxy.example.invalid/faq', 'site-a', str_repeat( 's', 48 ) );
+TZSEM_AI_Connector::grant_consent( array() ); // Connected and consented, but faq.read was not granted.
 $GLOBALS['sent'] = array();
 spy_provider( function ( $q, $questions ) { return array( 'query' => array( 1, 0 ), 'entries' => array_map( function () { return array( 1, 0 ); }, $questions ) ); } );
 foreach ( array( 'when do you trade', 'mail a@b.co 12345678' ) as $text ) { $R::answer( $A, $text ); }
@@ -238,7 +238,7 @@ reset_all();
 hosted_on();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
-add_filter( 'tzfd_faq_embedding_provider', function ( $v, $q, $questions ) {
+add_filter( 'tzsem_faq_embedding_provider', function ( $v, $q, $questions ) {
     return array( 'query' => array( 0.0, 1.0 ), 'entries' => array_map( function () { return array( 1.0, 0.0 ); }, $questions ) );
 } );
 $capHit = null;
@@ -253,7 +253,7 @@ reset_all();
 hosted_on();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
-add_filter( 'tzfd_faq_embedding_provider', function () { return null; } );
+add_filter( 'tzsem_faq_embedding_provider', function () { return null; } );
 $r = $R::answer( $A, 'when do you trade' );
 check( 'proxy returns null: clarification, no crash', 'proxy_unavailable' === $r['reason'] && 'clarify' === $r['status'] );
 
@@ -261,7 +261,7 @@ reset_all();
 hosted_on();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
-add_filter( 'tzfd_faq_embedding_provider', function () { throw new \RuntimeException( 'timeout' ); } );
+add_filter( 'tzsem_faq_embedding_provider', function () { throw new \RuntimeException( 'timeout' ); } );
 $r = $R::answer( $A, 'when do you trade' );
 check( 'proxy throws: clarification, keyword path still works for confident queries', 'proxy_unavailable' === $r['reason'] && 'answer' === $R::answer( $A, 'emergency plumbing weekend' )['status'] );
 
@@ -269,7 +269,7 @@ reset_all();
 hosted_on();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
-add_filter( 'tzfd_faq_embedding_provider', function () { return array( 'query' => array( 1, 0 ), 'entries' => array( 'bad' ) ); } );
+add_filter( 'tzsem_faq_embedding_provider', function () { return array( 'query' => array( 1, 0 ), 'entries' => array( 'bad' ) ); } );
 $r = $R::answer( $A, 'when do you trade' );
 check( 'malformed provider output is rejected', 'proxy_unavailable' === $r['reason'] );
 
@@ -279,7 +279,7 @@ hosted_on();
 $R::save_entries( $A, $faq );
 $R::set_embedding_consent( $A, true );
 $hit = 0;
-add_filter( 'tzfd_faq_embedding_provider', function ( $v ) use ( &$hit ) { $hit++; return $v; } );
+add_filter( 'tzsem_faq_embedding_provider', function ( $v ) use ( &$hit ) { $hit++; return $v; } );
 $R::answer( $A, 'Do you offer emergency plumbing on weekends?' );
 check( 'confident keyword answer does not call the embedding provider', 0 === $hit );
 

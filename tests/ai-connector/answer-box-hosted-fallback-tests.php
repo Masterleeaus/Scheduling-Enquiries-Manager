@@ -1,7 +1,7 @@
 <?php
 /**
  * Offline tests for the hosted model fallback path (issue #437, part 2): the answer box's
- * tzfd_ai_generative_fallback hook (TZFD_AI_Answer_Box::hosted_fallback) routed through the connector's
+ * tzsem_ai_generative_fallback hook (TZSEM_AI_Answer_Box::hosted_fallback) routed through the connector's
  * faq.answer feature and its shared model_fallback monthly budget.
  *
  * Run: php -d error_reporting=-1 tests/ai-connector/answer-box-hosted-fallback-tests.php
@@ -43,10 +43,10 @@ function get_current_blog_id() { return 1; }
 require_once __DIR__ . '/../unit/fixtures/fake-rate-limit-wpdb.php';
 $GLOBALS['wpdb'] = new TZ_Fake_Rate_Limit_Wpdb();
 
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-central-tenant.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-rate-limit.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-answer-box.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-rate-limit.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-answer-box.php';
 
 define( 'SECRET', bin2hex( random_bytes( 32 ) ) ); // generated at run time, never a literal
 const SITE = 'site-a';
@@ -63,12 +63,12 @@ function fake_reply( array $req, array $o = array() ) {
     $ts     = (string) time();
     $nonce  = $req['headers']['X-TZFD-Nonce'];
     $json   = isset( $o['json'] ) ? $o['json'] : array(
-        'contract' => 'tzfd-ai/1', 'site' => SITE,
+        'contract' => 'tzsem-ai/1', 'site' => SITE,
         'status'   => 'ok', 'data' => array( 'answer' => 'We open at 8am.' ),
         'usage'    => array( 'tokens_in' => 10, 'tokens_out' => 20, 'cache_hit' => false ),
     );
     $body   = json_encode( $json );
-    $sig    = TZFD_AI_Connector::sign( SECRET, $ts, $nonce, $body );
+    $sig    = TZSEM_AI_Connector::sign( SECRET, $ts, $nonce, $body );
     return array(
         'status_code' => 200,
         'headers'     => array( 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Nonce' => $nonce, 'X-TZFD-Signature' => $sig ),
@@ -76,24 +76,24 @@ function fake_reply( array $req, array $o = array() ) {
     );
 }
 
-add_filter( 'tzfd_ai_connector_transport', function ( $value, $req ) {
+add_filter( 'tzsem_ai_connector_transport', function ( $value, $req ) {
     $GLOBALS['tz_calls'][] = $req;
     $reply = $GLOBALS['tz_reply'];
     if ( null === $reply ) { return array( 'error' => 'offline' ); }
     return is_callable( $reply ) ? $reply( $req ) : $reply;
 }, 10, 2 );
 
-/** Same registration as TZFD_AI_Widget::boot() (class-tzfd-ai-widget.php line 30). */
-add_filter( 'tzfd_ai_generative_fallback', array( 'TZFD_AI_Answer_Box', 'hosted_fallback' ), 10, 3 );
-add_filter( 'tzfd_ai_fallback_enabled', function () { return true; } );
-add_filter( 'tzfd_ai_approved_answers', function () { return array(); } );
+/** Same registration as TZSEM_AI_Widget::boot() (class-tzsem-ai-widget.php line 30). */
+add_filter( 'tzsem_ai_generative_fallback', array( 'TZSEM_AI_Answer_Box', 'hosted_fallback' ), 10, 3 );
+add_filter( 'tzsem_ai_fallback_enabled', function () { return true; } );
+add_filter( 'tzsem_ai_approved_answers', function () { return array(); } );
 
 function reset_state() {
     $GLOBALS['tz_opts']    = array();
     $GLOBALS['tz_calls']   = array();
     $GLOBALS['tz_reply']   = null;
-    $GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array();
-    $GLOBALS['tz_filters']['tzfd_ai_connector_transport'] = $GLOBALS['tz_filters']['tzfd_ai_connector_transport'] ?? array();
+    $GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array();
+    $GLOBALS['tz_filters']['tzsem_ai_connector_transport'] = $GLOBALS['tz_filters']['tzsem_ai_connector_transport'] ?? array();
     $GLOBALS['wpdb']->rows = array();
 }
 /** Pairs the site with a Central company (issue #376), then configures the connector with consent. */
@@ -109,26 +109,26 @@ function connect_all() {
     $headers = array(
         'X-TZFD-Timestamp' => (string) $now,
         'X-TZFD-Nonce'     => $nonce,
-        'X-TZFD-Signature' => TZFD_Central_Tenant::sign( SECRET, (string) $now, $nonce, $body ),
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( SECRET, (string) $now, $nonce, $body ),
     );
-    TZFD_Central_Tenant::connect( $body, $headers, SITE, SECRET, $now );
-    TZFD_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
-    TZFD_AI_Connector::grant_consent( array( 'faq.read' ) );
+    TZSEM_Central_Tenant::connect( $body, $headers, SITE, SECRET, $now );
+    TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
+    TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
 }
 function calls() { return count( $GLOBALS['tz_calls'] ); }
 function with_limits( array $limits ) {
-    $GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array(
+    $GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array(
         function ( $l ) use ( $limits ) { return $limits + $l; },
     );
 }
 function model_used() {
-    $u = TZFD_AI_Connector::usage();
+    $u = TZSEM_AI_Connector::usage();
     return (int) ( $u['budget']['model_fallback'] ?? 0 );
 }
 /** Clears the per-visitor rate-limit row between asks, so only the budget decides the outcome. */
 function ask( $visitor, $question = 'can you help with a loose gutter' ) {
-    $r = TZFD_AI_Answer_Box::answer( $question, $visitor, 'en', str_repeat( 'a', 32 ) );
-    TZFD_Rate_Limit::release( TZFD_AI_Answer_Box::RATE_PREFIX . md5( $visitor ) );
+    $r = TZSEM_AI_Answer_Box::answer( $question, $visitor, 'en', str_repeat( 'a', 32 ) );
+    TZSEM_Rate_Limit::release( TZSEM_AI_Answer_Box::RATE_PREFIX . md5( $visitor ) );
     return $r;
 }
 
@@ -175,7 +175,7 @@ check( 'service error gives a refusal with handoff', 'refused' === $r['status'] 
 // is contained by the answer box and becomes a handoff (fail closed).
 reset_state();
 connect_all();
-$GLOBALS['tz_filters']['tzfd_ai_connector_budget_limits'] = array(
+$GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array(
     function () { throw new RuntimeException( 'budget store unavailable' ); },
 );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
@@ -185,36 +185,36 @@ check( 'a failure inside the connector does not escape the answer box', ! $threw
 
 // 6. Not paired or not consented: refused with no transport call and no budget used.
 reset_state();
-TZFD_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
-TZFD_AI_Connector::grant_consent( array( 'faq.read' ) );
+TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 $r = ask( 'v-unpaired' );
 check( 'unpaired site is refused with no transport call', 'refused' === $r['status'] && 0 === calls() && 0 === model_used(), json_encode( $r ) );
 
 reset_state();
 connect_all();
-TZFD_AI_Connector::revoke_consent();
+TZSEM_AI_Connector::revoke_consent();
 $r = ask( 'v-revoked' );
 check( 'revoked consent is refused with no transport call', 'refused' === $r['status'] && 0 === calls(), json_encode( $r ) );
 
 // 7. Hosted AI switched off in settings: refused with no transport call.
 reset_state();
 connect_all();
-TZFD_AI_Connector::set_enabled( false );
+TZSEM_AI_Connector::set_enabled( false );
 $r = ask( 'v-disabled' );
 check( 'AI switched off is refused with no transport call', 'refused' === $r['status'] && 0 === calls(), json_encode( $r ) );
 
 // 8. Fallback off (the default): the hook is never reached, so no hosted call is made.
 reset_state();
 connect_all();
-$GLOBALS['tz_filters']['tzfd_ai_fallback_enabled'] = array( function () { return false; } );
+$GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array( function () { return false; } );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 $r = ask( 'v-default-off' );
 check( 'fallback off by default: refused, no hosted call', 'refused' === $r['status'] && 0 === calls(), json_encode( $r ) );
-$GLOBALS['tz_filters']['tzfd_ai_fallback_enabled'] = array( function () { return true; } );
+$GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array( function () { return true; } );
 
 // 9. Text already supplied by another provider passes through without touching the connector.
-check( 'a text from an earlier provider is passed through', 'other' === TZFD_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
+check( 'a text from an earlier provider is passed through', 'other' === TZSEM_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
 
 echo "\nPassed: {$GLOBALS['tz_pass']}  Failed: {$GLOBALS['tz_fail']}\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

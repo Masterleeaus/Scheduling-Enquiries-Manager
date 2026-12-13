@@ -3,13 +3,20 @@
  * Pairing with the hosted AI service (issue #347).
  *
  * Owner decisions recorded on #347: the pairing endpoint is https://titanzero.pro/api/tzfd/pair (Central's
- * sign-in address, owner decision of 2026-12-13 on #533, replacing central.titanzero.io from #456),
+ * sign-in address, owner decision of 2026-12-13 on #533, replacing central.titanzero.io from #456). The Central
+ * address (default https://titanzero.pro) is set with the constant TZSEM_CENTRAL_URL or the filter tzsem_central_url;
+ * the pairing and plan (entitlements) routes are under it.
  * the site owner enters a pairing code shown by Supercharged, and the per-site secret is delivered out of
  * band through the secret store, provisioned by the Central operator. It is never in the pairing response.
  *
  * Rules:
- * - The endpoint comes only from the constant TZSEM_AI_PAIRING_ENDPOINT or the filter tzsem_ai_pairing_endpoint.
- *   It is off by default: with neither set, nothing is sent. Only https URLs with a host and no userinfo are used.
+ * - The endpoint is the constant TZSEM_AI_PAIRING_ENDPOINT, else the filter tzsem_ai_pairing_endpoint, else
+ *   central_url() . '/api/tzfd/pair'. A filter may return '' to turn pairing off. Only https URLs with a host and no
+ *   userinfo are used. Nothing is sent until an administrator enters a pairing code.
+ * - Request headers match Central's POST /api/tzfd/pair (contract central-pairing/1): X-TZFD-Contract, X-TZFD-Site,
+ *   X-TZFD-Timestamp (Unix seconds) and X-TZFD-Nonce (the same 32 hex as the body), Content-Type application/json.
+ * - Central's refusals are mapped to plain statuses: 400 and 403 rejected, 409 company_change_required or rejected
+ *   (replayed), 429 rate_limited, 503 unavailable. Only Central's short error token is kept, never the body.
  * - The per-site secret is read from the secret store (TZSEM_Central_Tenant::provisioned_secret()) and is never
  *   sent, returned or logged. Without it, nothing is sent.
  * - The pairing code is single use. It is sent once, in the JSON body over HTTPS, and is never stored,
@@ -43,33 +50,65 @@ final class TZSEM_AI_Pairing {
     const TIMEOUT         = 8;      // seconds
     const MAX_REQUEST_BYTES  = 1024;
     const MAX_RESPONSE_BYTES = 16384;
-    const CODE_PATTERN    = '/^[A-Za-z0-9-]{6,64}$/D';
+    /** Same as Central's CODE_RE (front-desk-pairing.mjs): its codes are base64url, so '_' and '-' both occur. */
+    const CODE_PATTERN    = '/^[A-Za-z0-9_-]{16,128}$/D';
     const SECRET_PATTERN  = '/^[0-9a-f]{64}$/D';
     const SITE_PATTERN    = '/^[A-Za-z0-9_.-]{1,64}$/D';
     const FEATURE_HOSTS_FILTER = 'tzsem_ai_feature_hosts';
     const FEATURE_HOST_DEFAULT = 'superchargedat.work';
+    /** SuperchargedAt.Work's app host (owner decision 2026-12-13). Also allowed by default. */
+    const FEATURE_HOST_APP     = 'app.superchargedat.work';
+    const SITE_CONST      = 'TZSEM_CENTRAL_SITE_ID';
+    const CENTRAL_URL_CONST  = 'TZSEM_CENTRAL_URL';
+    const CENTRAL_URL_FILTER = 'tzsem_central_url';
+    /** Central's sign-in address (owner decision 2026-12-13). */
+    const DEFAULT_CENTRAL_URL = 'https://titanzero.pro';
+    const PAIR_PATH       = '/api/tzfd/pair';
 
     /** Owner decision (issue #456, recorded 2026-12-09): the pairing endpoint on Central. */
     const DEFAULT_ENDPOINT = 'https://titanzero.pro/api/tzfd/pair';
 
     /**
-     * The https pairing endpoint, or '' when pairing is off. Constant first, then filter, then the
-     * owner-recorded default.
+     * Titan Central's address, without a trailing slash: the constant TZSEM_CENTRAL_URL, else the filter
+     * tzsem_central_url, else https://titanzero.pro. It must be https with a host, and no userinfo, query or fragment.
+     * Returns '' when the configured value is not valid, so nothing is sent to it.
+     */
+    public static function central_url() {
+        $raw = self::DEFAULT_CENTRAL_URL;
+        if ( defined( self::CENTRAL_URL_CONST ) ) {
+            $raw = constant( self::CENTRAL_URL_CONST );
+        } elseif ( function_exists( 'apply_filters' ) ) {
+            $raw = apply_filters( 'tzsem_central_url', self::DEFAULT_CENTRAL_URL );
+        }
+        if ( ! self::valid_https_url( $raw ) ) { return ''; }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- see valid_https_url().
+        $parts = parse_url( $raw );
+        if ( isset( $parts['query'] ) || isset( $parts['fragment'] ) ) { return ''; }
+        return rtrim( (string) $raw, '/' );
+    }
+
+    /**
+     * The https pairing endpoint, or '' when pairing is off. The constant TZSEM_AI_PAIRING_ENDPOINT first, then the
+     * filter tzsem_ai_pairing_endpoint, then central_url() . '/api/tzfd/pair' (https://titanzero.pro/api/tzfd/pair).
      */
     public static function endpoint() {
-        $raw = self::DEFAULT_ENDPOINT;
+        $central = self::central_url();
+        $default = '' === $central ? '' : $central . self::PAIR_PATH;
+        $raw     = $default;
         if ( defined( self::ENDPOINT_CONST ) ) {
             $raw = constant( self::ENDPOINT_CONST );
         } elseif ( function_exists( 'apply_filters' ) ) {
-            $raw = apply_filters( 'tzsem_ai_pairing_endpoint', self::DEFAULT_ENDPOINT );
+            $raw = apply_filters( 'tzsem_ai_pairing_endpoint', $default );
         }
         return self::valid_https_url( $raw ) ? (string) $raw : '';
     }
 
     /**
-     * Exchanges a single-use pairing code for a per-site secret.
+     * Exchanges a single-use pairing code for Central's signed pairing assertion. The per-site secret is never in
+     * the exchange: it comes from the secret store and only signs and checks.
      *
-     * @return array { status: paired|pairing_off|invalid_code|secret_missing|busy|offline|rejected|invalid_response, ... }
+     * @return array { status: paired|pairing_off|invalid_code|site_invalid|secret_missing|busy|offline|rejected|
+     *               company_change_required|rate_limited|unavailable|invalid_response, ... }
      *               Never contains the code, the secret, the response body or the signature.
      */
     public static function pair( $code ) {
@@ -87,7 +126,7 @@ final class TZSEM_AI_Pairing {
 
     private static function exchange( $endpoint, $code ) {
         $site_id = self::site_id();
-        if ( '' === $site_id ) { return self::result( 'invalid_response' ); }
+        if ( '' === $site_id ) { return self::result( 'site_invalid' ); }
 
         $secret = TZSEM_Central_Tenant::provisioned_secret();
         if ( '' === $secret ) { return self::result( 'secret_missing' ); }
@@ -101,10 +140,17 @@ final class TZSEM_AI_Pairing {
         ) );
         if ( ! is_string( $body ) || strlen( $body ) > self::MAX_REQUEST_BYTES ) { return self::result( 'invalid_code' ); }
 
+        // Central checks these headers before it reads the body (checkSignedHeaders in front-desk-pairing.mjs).
         $request = array(
             'url'         => $endpoint,
             'method'      => 'POST',
-            'headers'     => array( 'Content-Type' => 'application/json', 'X-TZFD-Contract' => self::CONTRACT ),
+            'headers'     => array(
+                'Content-Type'     => 'application/json',
+                'X-TZFD-Contract'  => self::CONTRACT,
+                'X-TZFD-Site'      => $site_id,
+                'X-TZFD-Timestamp' => (string) time(),
+                'X-TZFD-Nonce'     => $nonce,
+            ),
             'body'        => $body,
             'timeout'     => self::TIMEOUT,
             'redirection' => 0,
@@ -116,7 +162,8 @@ final class TZSEM_AI_Pairing {
             return self::result( 'offline' );
         }
         if ( ! is_array( $raw ) || isset( $raw['error'] ) ) { return self::result( 'offline' ); }
-        if ( 200 !== (int) ( $raw['status_code'] ?? 0 ) ) { return self::result( 'rejected', array( 'http_status' => (int) ( $raw['status_code'] ?? 0 ) ) ); }
+        $http = (int) ( $raw['status_code'] ?? 0 );
+        if ( 200 !== $http ) { return self::refusal( $http, $raw ); }
 
         $response_body = isset( $raw['body'] ) && is_string( $raw['body'] ) ? $raw['body'] : '';
         if ( strlen( $response_body ) > self::MAX_RESPONSE_BYTES ) { return self::result( 'invalid_response' ); }
@@ -158,16 +205,32 @@ final class TZSEM_AI_Pairing {
             return self::result( 'invalid_response', array( 'reason' => 'endpoint_rejected' ) );
         }
         TZSEM_AI_Connector::revoke_consent(); // a new pairing needs consent again
+        // Read the site's plan from Central now, so the AI Services screen shows it at once. A failure here keeps the
+        // pairing: the hourly check tries again, and until then the site stays on the free level.
+        if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::refresh(); }
         return self::result( 'paired', array( 'reason' => (string) $v['reason'] ) );
     }
 
-    /** Stable per-site id, created once and kept across re-pairing. */
+    /**
+     * Stable per-site id, created once and kept across re-pairing. The Central operator provisions this id with the
+     * site secret before pairing, so the AI Services screen shows it. The constant TZSEM_CENTRAL_SITE_ID, when
+     * defined (for example by Central's provisioning tool), wins; an invalid constant gives '' and nothing is sent.
+     */
     public static function site_id() {
+        if ( defined( self::SITE_CONST ) ) {
+            $id = constant( self::SITE_CONST );
+            return self::valid_site_id( $id ) ? $id : '';
+        }
         $id = get_option( self::SITE_OPTION, '' );
-        if ( is_string( $id ) && 1 === preg_match( self::SITE_PATTERN, $id ) ) { return $id; }
+        if ( self::valid_site_id( $id ) ) { return $id; }
         $id = bin2hex( random_bytes( 16 ) );
         update_option( self::SITE_OPTION, $id, false );
         return $id;
+    }
+
+    /** Central's site id rule: 1 to 64 of A-Z a-z 0-9 _ . - and not made only of dots. */
+    public static function valid_site_id( $id ) {
+        return is_string( $id ) && 1 === preg_match( self::SITE_PATTERN, $id ) && 1 !== preg_match( '/^\.+$/D', $id );
     }
 
     /** https, with a host, and no userinfo. */
@@ -183,13 +246,14 @@ final class TZSEM_AI_Pairing {
     }
 
     /**
-     * The hosts the AI feature endpoint may be on. Default: superchargedat.work. The filter tzsem_ai_feature_hosts
-     * replaces the list. A non-array result allows nothing; non-string entries are dropped.
+     * The hosts the AI feature endpoint may be on. Default: superchargedat.work and app.superchargedat.work. The
+     * filter tzsem_ai_feature_hosts replaces the list. A non-array result allows nothing; non-string entries are dropped.
      */
     public static function feature_hosts() {
-        $hosts = function_exists( 'apply_filters' )
-            ? apply_filters( 'tzsem_ai_feature_hosts', array( self::FEATURE_HOST_DEFAULT ) )
-            : array( self::FEATURE_HOST_DEFAULT );
+        $default = array( self::FEATURE_HOST_DEFAULT, self::FEATURE_HOST_APP );
+        $hosts   = function_exists( 'apply_filters' )
+            ? apply_filters( 'tzsem_ai_feature_hosts', $default )
+            : $default;
         if ( ! is_array( $hosts ) ) { return array(); }
         $clean = array();
         foreach ( $hosts as $host ) {
@@ -245,6 +309,24 @@ final class TZSEM_AI_Pairing {
     /** JSON encoding that works with or without WordPress loaded. */
     private static function encode( $value ) {
         return function_exists( 'wp_json_encode' ) ? wp_json_encode( $value ) : json_encode( $value );
+    }
+
+    /**
+     * Maps a non-200 answer from Central's POST /api/tzfd/pair to a status. Only Central's short error token
+     * ({"error":"..."}) is read; the body is otherwise dropped and never returned or logged.
+     */
+    private static function refusal( $http, array $raw ) {
+        $error = '';
+        $body  = isset( $raw['body'] ) && is_string( $raw['body'] ) && strlen( $raw['body'] ) <= 1024 ? json_decode( $raw['body'], true ) : null;
+        if ( is_array( $body ) && isset( $body['error'] ) && is_string( $body['error'] ) && 1 === preg_match( '/^[a-z_]{1,40}$/D', $body['error'] ) ) {
+            $error = $body['error'];
+        }
+        $extra = array( 'http_status' => (int) $http );
+        if ( '' !== $error ) { $extra['reason'] = $error; }
+        if ( 409 === $http && 'company_change_required' === $error ) { return self::result( 'company_change_required', $extra ); }
+        if ( 429 === $http ) { return self::result( 'rate_limited', $extra ); }
+        if ( 503 === $http ) { return self::result( 'unavailable', $extra ); }
+        return self::result( 'rejected', $extra ); // 400, 403 pairing_refused, 409 replayed, 405, 413, 415 and anything else
     }
 
     private static function result( $status, array $extra = array() ) {

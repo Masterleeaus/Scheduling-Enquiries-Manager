@@ -25,6 +25,8 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+require_once __DIR__ . '/class-tzsem-ai-services.php';
+
 final class TZSEM_AI_Connector {
     const CONTRACT         = 'tzsem-ai/1';
     const CONSENT_VERSION  = 'tzsem-ai-consent-1';
@@ -46,14 +48,18 @@ final class TZSEM_AI_Connector {
     const RETENTION_DEFAULT = 30;    // days an event is kept
     const RETENTION_MAX    = 365;    // days
 
-    // Entitlement names reported by the hosted service. Informational only: they never gate a feature.
+    // Entitlement names reported for this site (TZSEM_Central_Entitlements writes them from Central's plan level).
+    // Shown on the status screen. The plan gate itself reads the cached entitlement through TZSEM_AI_Services.
     const TIER_FREE     = 'free_ai';
     const TIER_ASSIST   = 'assistant';
     const TIER_AGENT    = 'agent_team';
 
     /**
      * Feature registry. A feature needs every listed scope granted by the site administrator and,
-     * when budget is non-empty, budget left this month. No paid tier gates a feature.
+     * when budget is non-empty, budget left this month. A feature with a 'level' also needs that hosted plan on
+     * the cached entitlement (Central's plan_level, see TZSEM_Central_Entitlements): assistant.turn needs the AI
+     * Assistant, agent.run needs the AI Agent Team. The free hosted features have no level. This gate saves a
+     * refused call; the hosted service still enforces the plan on its side.
      * Scopes are granted only through grant_consent(), never by model output.
      */
     public static function features() {
@@ -62,8 +68,8 @@ final class TZSEM_AI_Connector {
             'faq.embed_query'   => array( 'scopes' => array( 'faq.read' ), 'budget' => 'embedding' ),
             'faq.suggest_batch' => array( 'scopes' => array( 'faq.read' ), 'budget' => 'faq_batch' ),
             'insight.monthly'   => array( 'scopes' => array( 'reports.read' ), 'budget' => 'insight' ),
-            'assistant.turn'    => array( 'scopes' => array( 'faq.read', 'customer.read' ), 'budget' => '' ),
-            'agent.run'         => array( 'scopes' => array( 'booking.read', 'booking.write', 'customer.read' ), 'budget' => '' ),
+            'assistant.turn'    => array( 'scopes' => array( 'faq.read', 'customer.read' ), 'budget' => '', 'level' => self::TIER_ASSIST ),
+            'agent.run'         => array( 'scopes' => array( 'booking.read', 'booking.write', 'customer.read' ), 'budget' => '', 'level' => self::TIER_AGENT ),
         );
     }
 
@@ -132,6 +138,8 @@ final class TZSEM_AI_Connector {
         if ( ! class_exists( 'TZSEM_Central_Tenant' ) ) { return self::result( 'not_configured' ); }
         $pair = TZSEM_Central_Tenant::resolve( $cfg['site_id'], TZSEM_Central_Tenant::OPERATION_HOSTED );
         if ( empty( $pair['ok'] ) ) { return self::result( 'not_configured' ); }
+        // Hosted AI Assistant and AI Agent Team follow the site's plan from Central. Without it nothing is sent.
+        if ( isset( $def['level'] ) && ! self::plan_allows( $def['level'] ) ) { return self::result( 'plan_required' ); }
 
         $body = wp_json_encode( array(
             'contract' => self::CONTRACT,
@@ -418,6 +426,8 @@ final class TZSEM_AI_Connector {
      * later pairing can choose a different company. Usage history is kept.
      */
     public static function disconnect() {
+        // The cached plan from Central belongs to the pairing: it goes with it.
+        if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
         delete_option( self::SECRET_OPTION );
         update_option( self::OPTION, array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
         if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::disconnect(); }
@@ -437,6 +447,17 @@ final class TZSEM_AI_Connector {
     }
 
     // ---- internals -------------------------------------------------------
+
+    /**
+     * True when the cached entitlement gives this hosted level: 'assistant' (AI Assistant or AI Agent Team) or
+     * 'agent_team'. A missing, expired or unverified cache is the free level, so the call is refused.
+     */
+    private static function plan_allows( $level ) {
+        if ( ! class_exists( 'TZSEM_AI_Services' ) ) { return false; }
+        $company  = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : null;
+        $resolved = TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), $company );
+        return self::TIER_AGENT === $level ? ! empty( $resolved['agent_team'] ) : ! empty( $resolved['assistant'] );
+    }
 
     /** True when every string in the payload, at any depth, holds at most MAX_CONTENT_CHARS characters. */
     private static function text_within_limit( $value ) {

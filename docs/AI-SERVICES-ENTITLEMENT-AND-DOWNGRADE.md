@@ -14,6 +14,21 @@ Transport, signing, identity and proxy contract: owned by #16, #4 and #43. This 
 | Dashboard view | `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php` | Submenu `AI Services` under Scheduling & Enquiries Manager, capability `tz_sem_access`. Shows status, comparison and a local downgrade. |
 | Bootstrap hook | `titan-zero-scheduling-enquiries-manager/tzsem-bootstrap.inc.php` | Two lines that load and register the page. |
 | Contract tests | `tests/ai-services/run-contract-tests.php` with `tests/ai-services/fixtures/*.json` | 12 entitlement fixtures plus matrix and descriptor checks. Run with `php tests/ai-services/run-contract-tests.php`. |
+| Plan from Titan Central | `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-entitlements.php` | Reads the paired site's `plan_level` from Central (`GET /api/tzfd/entitlements`, contract `tzfd-entitlements/1`) and writes the cached payload below. Tests: `tests/central-tenant/run-central-entitlements-tests.php`. |
+
+## Where the level comes from: Titan Central
+
+Titan Central is the plan authority. Its answer for a paired site is `plan_level`: `free`, `assistant` or `agent_team`, set from the company's PayPal subscription to a Front Desk plan. `TZSEM_Central_Entitlements` writes it as the cached payload: `schema_version` 1, the site-local `company_id`, `state` `active`, `entitlements` `[]`, `["assistant"]` or `["agent_team"]`, and `expires_at` 12 hours ahead (plus `source` `central` and `plan_level`, which `resolve()` ignores). So `free` resolves to `free_ai` (`no_known_entitlement`), `assistant` to `assistant` and `agent_team` to `agent_team`.
+
+| Event | Cached payload | Level |
+|---|---|---|
+| Central answers a level | replaced, 12-hour expiry | that level |
+| Central offline, 429, 503 or an invalid answer | unchanged | last confirmed level until `expires_at`, then `free_ai` (`cache_expired`) |
+| Central answers 401 (site revoked or secret not accepted) | deleted | `free_ai` at once |
+| Disconnect on the AI Services page | deleted | `free_ai` |
+| Local "Switch this site to Free" | deleted, consent revoked | `free_ai` until the next Central check; hosted requests stay off until consent is granted again |
+
+The hosted Assistant (`assistant.turn`) and Agent Team (`agent.run`) requests in `TZSEM_AI_Connector`, and the Agent Team tools in `TZSEM_Agent_Executor`, read this level and refuse without it (`plan_required`). The hosted service still enforces the plan on its side.
 
 Not in this repo, on purpose: checkout, billing, card or payment data, subscription management, the hosted server, signature verification, and the consent store. Billing is out of scope for this lane.
 
@@ -66,7 +81,7 @@ Decisions made here, for review:
 | `assistant` (conversation, drafts, summaries) | no | yes | yes |
 | `agent_team` (autonomous agents, approvals, receipts) | no | no | yes |
 
-Remote calls are requested only through `TZSEM_AI_Services::remote_service_allowed()`. Consent for each data category is a separate control that is not built in this lane (see the open items below).
+Remote calls are requested only through `TZSEM_AI_Services::remote_service_allowed()`, which follows this matrix (decision of 2026-12-13: the plan from Central now switches the Assistant and the Agent Team; before, every service was allowed because no verified plan source existed). `TZSEM_AI_Connector` applies the same gate to `assistant.turn` and `agent.run`. Consent for each data category is a separate control that is not built in this lane (see the open items below).
 
 ## Downgrade contract
 
@@ -100,7 +115,7 @@ Decisions made here, for review:
 
 ## Open items (not done in this lane)
 
-- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43.
+- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43. The plan source is now Titan Central (`tzfd-entitlements/1`); the entitlements reply is not signed by Central and is trusted on the strength of https and the per-site bearer secret.
 - Consent store per data category, with an audit trail and revocation: #46 (consent items).
 - Owner approve/deny and Agent Team pause/resume controls: #48.
 - Audit log entry for downgrade: needs the local audit API (see `class-tzsem-local-audit.php`, not wired here).

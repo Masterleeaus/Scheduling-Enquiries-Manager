@@ -165,15 +165,26 @@ final class TZSEM_AI_Services {
     }
 
     /**
-     * Whether a remote service may be requested. No paid level gates a service: every known service is allowed,
-     * and each hosted request still needs its own consent, scopes and budget in TZSEM_AI_Connector.
+     * Whether a remote service may be requested, by the remote service matrix in
+     * docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md: basic AI at every level, the Assistant from the AI Assistant
+     * plan up, the Agent Team only on the AI Agent Team plan. The plan comes from Central (TZSEM_Central_Entitlements).
+     * Each hosted request still needs its own consent, scopes and budget in TZSEM_AI_Connector. Local features are
+     * never affected.
      *
      * @param string $service  One of the SERVICE_* constants.
-     * @param array  $resolved Output of resolve() (unused; kept for the call signature).
+     * @param array  $resolved Output of resolve().
      */
     public static function remote_service_allowed( $service, $resolved ) {
-        unset( $resolved );
-        return in_array( (string) $service, array( self::SERVICE_BASIC_AI, self::SERVICE_ASSISTANT, self::SERVICE_AGENT_TEAM ), true );
+        $resolved = is_array( $resolved ) ? $resolved : array();
+        switch ( (string) $service ) {
+            case self::SERVICE_BASIC_AI:
+                return true;
+            case self::SERVICE_ASSISTANT:
+                return ! empty( $resolved['assistant'] );
+            case self::SERVICE_AGENT_TEAM:
+                return ! empty( $resolved['agent_team'] );
+        }
+        return false;
     }
 
     /**

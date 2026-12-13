@@ -21,6 +21,7 @@ return array(
     'tzsem_addon_autocancel_run',
     'tzsem_deliver_webhook',
     'tzsem_sync_run',
+    'tzsem_central_entitlements_refresh',
     'tz_sem_acct_refresh',
     'tz_sem_ai_cascade_tick',
     'tz_sem_ai_prune_cron',

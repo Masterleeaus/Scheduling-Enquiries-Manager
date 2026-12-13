@@ -202,6 +202,7 @@ final class TZSEM_Central_Tenant {
             'company_uuid' => null === $current ? '' : $current['company_uuid'],
             'site_id'      => null === $current ? '' : $current['site_id'],
             'expires_at'   => null === $current ? 0 : (int) $current['expires_at'],
+            'operations'   => null === $current || ! is_array( $current['operations'] ?? null ) ? array() : array_values( array_filter( $current['operations'], 'is_string' ) ),
             'has_credential' => '' !== (string) get_option( self::SECRET_OPTION, '' ),
             'record_version' => self::RECORD_VERSION,
             'audit'        => self::audit_log(),

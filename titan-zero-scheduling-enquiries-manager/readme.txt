@@ -18,13 +18,13 @@ Bookings, calendars, booking pages and missed-call text-back for service busines
 
 
 
-Scheduling & Enquiries Manager has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
+Titan Zero Scheduling & Enquiries Manager has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
 
 
 
 
 
-Scheduling & Enquiries Manager gives reception staff a place to take and manage bookings in WordPress. Scheduling & Enquiries Manager includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
+Titan Zero Scheduling & Enquiries Manager gives reception staff a place to take and manage bookings in WordPress. Scheduling & Enquiries Manager includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
 
 
 

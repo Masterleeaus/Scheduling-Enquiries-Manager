@@ -1,6 +1,6 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-/** Front Desk completion reporter. Workspace is authoritative for all suite totals. */
+/** Scheduling & Enquiries Manager completion reporter. Workspace is authoritative for all suite totals. */
 final class TZFD_Smart_Tasks {
     const VERSION = 1;
     /**

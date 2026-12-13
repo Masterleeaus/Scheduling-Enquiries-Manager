@@ -21,7 +21,7 @@ const { minify } = require('terser');
 
 const JS_DIR = path.resolve(__dirname, '..');
 const BANNER =
-	'/*! Titan Zero Front Desk public form bundle. Generated from js/src/tzfdform-public.src.js ' +
+	'/*! Scheduling & Enquiries Manager public form bundle. Generated from js/src/tzfdform-public.src.js ' +
 	'by js/src/build-tzfdform-public.js. See js/src/README.md. */\n';
 
 const checkOnly = process.argv.includes('--check');

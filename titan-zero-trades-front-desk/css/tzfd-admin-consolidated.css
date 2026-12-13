@@ -2,8 +2,8 @@
 
 /* BEGIN tzfd-unified-admin */
 
-/* Titan Zero Front Desk unified administration system — Pass 188.
-   Scoped to Front Desk admin routes only; never affects public booking templates. */
+/* Scheduling & Enquiries Manager unified administration system — Pass 188.
+   Scoped to Scheduling & Enquiries Manager admin routes only; never affects public booking templates. */
 body.tzfd-screen { --tz-bg:#06152e; --tz-panel:#0c2040; --tz-field:#10294b; --tz-text:#edf7ff; --tz-muted:#b5c8dc; --tz-border:#284867; --tz-accent:#00cfe8; --tzfd-border:var(--tz-border,#284867); --tzfd-blue:var(--tz-accent,#00cfe8); --tzfd-text-muted:var(--tz-muted,#b5c8dc); color:var(--tz-text,#edf7ff); }
 body.tzfd-screen #wpcontent,body.tzfd-screen #wpbody,body.tzfd-screen #wpbody-content {background:var(--tz-bg);color:var(--tz-text,#edf7ff)}
 body.tzfd-screen #wpbody-content {box-sizing:border-box;min-width:0;}
@@ -59,7 +59,7 @@ body.tzfd-screen .tzfd-pwizard .tzfd-section {background:transparent;}
 
 /* BEGIN tzfd-contrast-repair */
 
-/* Pass 195: Front Desk admin contrast and layout correction.
+/* Pass 195: Scheduling & Enquiries Manager admin contrast and layout correction.
    Load after all legacy styles. Scoped to plugin screens. */
 body.tzfd-screen { --tz-accent:#00cfe8; --tz-accent-hover:#087eea; --tz-on-accent:#06152e; }
 /* Keep native WP admin positioning intact: no fixed heights or translated shells. */
@@ -122,7 +122,7 @@ body.tzfd-screen .tzfd-pipeline-guide h2,body.tzfd-screen .tzfd-enquiry-publish 
 
 /* BEGIN tzfd-premium-consistency */
 
-/* Pass 200: scoped, contrast-safe Front Desk administration design system. */
+/* Pass 200: scoped, contrast-safe Scheduling & Enquiries Manager administration design system. */
 body.tzfd-screen {--tzfd-bg:#06152e;--tzfd-panel:#102b4a;--tzfd-panel-alt:#172f4e;--tzfd-text:#edf7ff;--tzfd-muted:#bfd2e5;--tzfd-edge:#365777;--tzfd-accent:#00cfe8;}
 body.tzfd-screen #wpcontent {background:var(--tzfd-bg);}
 body.tzfd-screen #wpbody-content {padding-top:0!important;}
@@ -197,7 +197,7 @@ body.tzfd-screen #wpbody-content .tzfd-page-head {margin-top:4px!important;}
 body.tzfd-screen #wpbody-content .tzfd-page-head + .tzfd-page-head {display:none;}
 @media(max-width:782px){body.tzfd-screen #wpbody-content :is(.tzfd-admin-page,.tz-app){width:100%;max-width:100%;overflow-x:auto;}body.tzfd-screen #wpbody-content .tzfd-official-brand img{max-height:50px!important;}body.tzfd-screen #wpbody-content .tzfd-page-head{gap:10px;}}
 
-/* Pass 203: WordPress-native and legacy form controls on Front Desk screens.
+/* Pass 203: WordPress-native and legacy form controls on Scheduling & Enquiries Manager screens.
    Exclude public booking previews and calendar day cells. */
 body.tzfd-screen #wpbody-content :is(.wrap,.tzfd-admin-page,.tz-app) :is(input[type="text"],input[type="email"],input[type="number"],input[type="tel"],input[type="url"],input[type="search"],input[type="date"],input[type="time"],input[type="datetime-local"],input[type="password"],select,textarea):not(.tzfd-public-preview *) {background:#142c49!important;color:#f5fbff!important;-webkit-text-fill-color:#f5fbff!important;border:1px solid #55718c!important;border-radius:8px;box-shadow:none;}
 body.tzfd-screen #wpbody-content :is(.wrap,.tzfd-admin-page,.tz-app) :is(input,textarea)::placeholder {color:#c5d7e7!important;opacity:1;}
@@ -214,7 +214,7 @@ body.tzfd-screen #wpbody-content .tzfd-pipeline-guide {max-width:100%;}
 @media(max-width:782px){body.tzfd-screen #wpbody-content :is(.tzfd-pipeline-guide,.tzfd-pipeline-stages,.tzfd-pipeline-metrics){max-width:100%;min-width:0;}body.tzfd-screen #wpbody-content .wrap{padding-right:8px;}}
 
 /* Pass 208: reconcile remaining light-on-light review and legacy calendar surfaces.
-   These rules are restricted to Front Desk administration screens. */
+   These rules are restricted to Scheduling & Enquiries Manager administration screens. */
 body.tzfd-screen #wpbody-content :is(.tzfd-wizard-review,.tzfd-review,.tzfd-review-panel,.tzfd-summary,.tzfd-step-review) :is(dt,dd,th,td,label,span,strong,p,small) {color:#edf7ff!important;opacity:1!important;-webkit-text-fill-color:currentColor!important;}
 body.tzfd-screen #wpbody-content :is(.tzfd-wizard-review,.tzfd-review,.tzfd-review-panel,.tzfd-summary,.tzfd-step-review) {background-color:#172f4e;color:#edf7ff;}
 body.tzfd-screen #wpbody-content :is(.ui-datepicker,.fc-daygrid,.fc-scrollgrid,.fc-view) {color:#172334;}
@@ -268,7 +268,7 @@ body.tzfd-screen .tzfd-pipeline-page .tzfd-pipeline-settings p { color:var(--tz-
 
 @media (min-width:960px){ body.tzfd-screen .tzfd-pipeline-page .tzfd-pipeline-flow { grid-template-columns:repeat(5,minmax(0,1fr)); } }
 
-/* WordPress footer strip follows the Front Desk theme. */
+/* WordPress footer strip follows the Scheduling & Enquiries Manager theme. */
 body.tzfd-screen #wpfooter { background:var(--tz-bg,#06152e); color:var(--tz-muted,#b5c8dc); border-top:1px solid var(--tz-border,#284867); }
 body.tzfd-screen #wpfooter a { color:var(--tz-accent,#00cfe8); }
 

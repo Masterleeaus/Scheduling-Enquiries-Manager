@@ -59,7 +59,7 @@ $draft_block = '';
 if ( preg_match( '/<div class="tzfd-quote-draft">.*?<\/div>/s', $html, $dm ) ) { $draft_block = $dm[0]; }
 qr_check( 'draft block carries no price', '' !== $draft_block && false === strpos( $draft_block, '$' ) );
 
-// 6. Negative: a user without the Front Desk capability cannot see the page or the draft.
+// 6. Negative: a user without the Scheduling & Enquiries Manager capability cannot see the page or the draft.
 $uid = wp_create_user( 'qr_' . $tag, wp_generate_password( 20 ), $tag . '-nocap@example.test' );
 if ( is_int( $uid ) ) {
     $user = new WP_User( $uid );

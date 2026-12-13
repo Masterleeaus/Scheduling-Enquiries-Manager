@@ -1,4 +1,4 @@
-/* Changed for Titan Zero Trades: Front Desk from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
 :root {
 	--tzfd-border: var(--tz-border, #e6e6e6);
 	--tzfd-blue: var(--tz-accent, #2271b1);
@@ -578,7 +578,7 @@ body.tz-screen.tz-module-frontdesk .tzfd-orders-list tbody tr:not(:last-child){b
 body.tz-screen.tz-module-frontdesk :is(.tzfd-section-container,.tzfd-statssection-container,.tzfd-orders-list,.tzfd-breadcrumb,.tzfd-graphs) a{color:var(--tz-link)}
 
 
-/* Pass 186: Front Desk responsive legacy panels; scoped to this plugin only. */
+/* Pass 186: Scheduling & Enquiries Manager responsive legacy panels; scoped to this plugin only. */
 .tzfd-screen .form-builder { min-width:0; max-width:100%; height:auto !important; min-height:0; overflow:visible; background:var(--tz-panel,#fff) !important; }
 .tzfd-screen .form-builder #tabs { height:auto !important; min-height:0; max-width:100%; }
 .tzfd-screen #tzfdform { height:auto; min-height:300px; max-height:min(75vh,900px); overflow:auto; }
@@ -592,7 +592,7 @@ body.tz-screen.tz-module-frontdesk :is(.tzfd-section-container,.tzfd-statssectio
 @media(max-width:782px) { .tzfd-screen .form-builder #tabs { width:100%; } .tzfd-screen .form-builder { overflow-x:auto; } .tzfd-screen .tzfd-page-head { gap:12px; } }
 
 /* Pass 187: Titan Zero official cyan-to-royal-blue brand system.
-   Scoped to Front Desk; never recolour WordPress or customer booking themes. */
+   Scoped to Scheduling & Enquiries Manager; never recolour WordPress or customer booking themes. */
 body.tz-module-frontdesk, .tzfd-screen {
   --tzfd-navy:#06152e; --tzfd-navy-deep:#020d22;
   --tzfd-cyan:#00d6e9; --tzfd-sky:#0ba8f6; --tzfd-royal:#0750d7;

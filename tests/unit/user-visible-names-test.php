@@ -23,8 +23,8 @@ $check  = function ( $ok, $name, $detail = '' ) use ( &$fails, &$passes ) {
 	echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 };
 
-// Retired names. Readme.txt is not scanned: its FAQ lines are a decision still open (issue #180).
-$retired = array( 'Titan Front Desk', 'Titan Zero Front Desk', 'Booking Base', 'Titan Zero Trades: Front Desk' );
+// Retired names. "Front Desk" with a space is a display name only: identifiers use front-desk, front_desk or FrontDesk.
+$retired = array( 'Titan Front Desk', 'Titan Zero Front Desk', 'Booking Base', 'Titan Zero Trades: Front Desk', 'Front Desk' );
 
 $hits  = array();
 $files = 0;
@@ -46,6 +46,30 @@ foreach ( $it as $file ) {
 }
 $check( $files > 50, 'plugin PHP files scanned', (string) $files );
 $check( array() === $hits, 'no retired plugin name in PHP string literals or inline HTML', implode( ', ', array_slice( $hits, 0, 10 ) ) );
+
+// Non-PHP files: readme (above its changelog), the translation template, images, scripts, styles and notices.
+// changelog.txt and the readme changelog are history: entries that record an earlier rename keep the name used then.
+$other_hits = array();
+$other      = 0;
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+	$ext = strtolower( $file->getExtension() );
+	if ( ! in_array( $ext, array( 'txt', 'pot', 'svg', 'js', 'css', 'json', 'html' ), true ) ) { continue; }
+	$rel = substr( $file->getPathname(), strlen( $root ) + 1 );
+	if ( 'changelog.txt' === $rel ) { continue; }
+	$text = (string) file_get_contents( $file->getPathname() );
+	if ( 'readme.txt' === $rel ) {
+		$cut  = strpos( $text, '== Changelog ==' );
+		$text = false === $cut ? $text : substr( $text, 0, $cut );
+	}
+	$other++;
+	foreach ( $retired as $old ) {
+		if ( false !== stripos( $text, $old ) ) {
+			$other_hits[] = $rel . ' "' . $old . '"';
+		}
+	}
+}
+$check( $other > 50, 'plugin non-PHP files scanned', (string) $other );
+$check( array() === $other_hits, 'no retired plugin name in readme, translation template, images, scripts or styles', implode( ', ', array_slice( $other_hits, 0, 10 ) ) );
 
 // The status emails title is set on the admin page and must carry the new name.
 $menu = (string) file_get_contents( $root . '/includes/class-tzfd-admin-menu.php' );

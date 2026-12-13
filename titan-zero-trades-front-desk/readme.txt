@@ -29,13 +29,13 @@ Bookings, calendar, booking pages and phone answering that operates standalone w
 
 
 
-Front Desk has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
+Scheduling & Enquiries Manager has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
 
 
 
 
 
-Scheduling & Enquiries Manager gives front-desk staff a place to take and manage bookings in WordPress. Front Desk includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
+Scheduling & Enquiries Manager gives reception staff a place to take and manage bookings in WordPress. Scheduling & Enquiries Manager includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
 
 
 
@@ -73,7 +73,7 @@ Scheduling & Enquiries Manager is a free, GPL-licensed plugin. Nothing in it is 
 
 
 
-The plugin has no paid upgrade requirement. Reminders, when enabled, appear only to administrators on Front Desk screens. The booking availability reminder can be set aside for 30 days.
+The plugin has no paid upgrade requirement. Reminders, when enabled, appear only to administrators on Scheduling & Enquiries Manager screens. The booking availability reminder can be set aside for 30 days.
 
 
 
@@ -87,11 +87,11 @@ Optional external industry presets are examples; native service setup does not r
 
 1. Upload the titan-zero-trades-front-desk folder from the submission ZIP to /wp-content/plugins/, or install the plugin from the Plugins screen in WordPress.
 
-   This is a new plugin, not an upgrade. Do not install it over Appointment Hour Booking or Titan Front Desk; see the FAQ below.
+   This is a new plugin, not an upgrade. Do not install it over Appointment Hour Booking or an earlier Titan Zero booking plugin; see the FAQ below.
 
 2. Activate Scheduling & Enquiries Manager on a supported WordPress installation. No other Titan Zero plugin is needed. Optional external SMS services are needed only for configured SMS features. Local bookings, customer data and deterministic rules must work without AI or a hosted subscription; hosted AI integrations are optional and require separate consent, configuration and release verification.
 
-3. Open Front Desk in the WordPress admin menu and enter your business details and services. You can configure its local customers, calendars, service durations and capacity without Workspace.
+3. Open Scheduling & Enquiries Manager in the WordPress admin menu and enter your business details and services. You can configure its local customers, calendars, service durations and capacity without Workspace.
 
 4. Create a calendar, then publish its booking form on a page or post. The publishing interface explains the options.
 
@@ -106,7 +106,7 @@ Optional external industry presets are examples; native service setup does not r
 
 = Does this plugin require another Titan Zero plugin? =
 
-No. Front Desk has native business, customer and service storage. Workspace is an optional integration, not an installation dependency.
+No. Scheduling & Enquiries Manager has native business, customer and service storage. Workspace is an optional integration, not an installation dependency.
 
 
 
@@ -154,7 +154,7 @@ No. Uninstalling clears the plugin's scheduled tasks and keeps your bookings and
 
 
 
-= Can I upgrade from Appointment Hour Booking or Titan Front Desk? =
+= Can I upgrade from Appointment Hour Booking or an earlier Titan Zero booking plugin? =
 
 
 
@@ -278,7 +278,7 @@ Bookings, customer details and settings are stored in your WordPress database. S
 
 
 
-The personal data exporter is registered with the WordPress Export Personal Data tool. It covers booking records and staff contacts. Front Desk maintains its own local customer records; additional plugins may have their own data stores and privacy handling. The WordPress erase tool deletes the booking records that match the requested email address, and removes client-portal sign-in links and sessions for that address. Local customer records are not erased by that tool; delete them in Front Desk. Booking data remains when the plugin is deactivated or deleted, unless you add the constant described in the FAQ. 
+The personal data exporter is registered with the WordPress Export Personal Data tool. It covers booking records and staff contacts. Scheduling & Enquiries Manager maintains its own local customer records; additional plugins may have their own data stores and privacy handling. The WordPress erase tool deletes the booking records that match the requested email address, and removes client-portal sign-in links and sessions for that address. Local customer records are not erased by that tool; delete them in Scheduling & Enquiries Manager. Booking data remains when the plugin is deactivated or deleted, unless you add the constant described in the FAQ. 
 
 
 The client portal stores a one-time sign-in link and a 2-hour session in WordPress temporary storage (transients), which expire automatically. Only the keys are hashed. While those records exist, the client's email address is kept with them as entered. The sign-in email is sent through your site's mail setup, not an outside service.
@@ -352,6 +352,7 @@ Support: support@titanzero.io
 == Changelog ==
 
 = 3.1.0 =
+* Branding: every admin screen, message, help page, image, email and the translation template now use the name Scheduling & Enquiries Manager. The plugin folder, text domain, shortcodes, REST routes, option names and database tables are unchanged, so existing sites keep their data and settings.
 * Missed-call webhook: a repeated signed request is refused atomically. The signature claim is a single INSERT IGNORE on the unique option name, so two identical requests arriving together cannot both be accepted. Expired claims are removed as they are found.
 * Minor version bump from 3.0.128 (owner release decision, issue #163). The version now differs from the previous release, so upgrade checks prove a real version change.
 
@@ -454,10 +455,10 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 2.1.3 =
 
-* Webhook routes (Twilio status and telephony call events) check their signature in the permission step, before the callback runs. They are registered by Front Desk itself; Workspace is optional.
+* Webhook routes (Twilio status and telephony call events) check their signature in the permission step, before the callback runs. They are registered by Scheduling & Enquiries Manager itself; Workspace is optional.
 * Fixed: online bookings were saved without their company, so their reminders and follow-ups were never scheduled. They now take the company of the calendar's booking form.
 
-* Use Titan Zero Trades: Front Desk as the only shipped source for built-in vertical packs. Custom registered and company-scoped uploaded packs remain supported.
+* Use Scheduling & Enquiries Manager as the only shipped source for built-in vertical packs. Custom registered and company-scoped uploaded packs remain supported.
 
 * Readme and help text: corrected the plugin folder name, the uninstall constant (TZ_DELETE_DATA_ON_UNINSTALL) and the product names used for booking features. Compatibility modules are now described accurately.
 
@@ -479,11 +480,11 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 2.1.0 =
 
-* Historical note (superseded in 3.0.52): Front Desk formerly required Workspace; local infrastructure is now introduced.
+* Historical note (superseded in 3.0.52): Scheduling & Enquiries Manager formerly required Workspace; local infrastructure is now introduced.
 
-* Quotes, invoices, payments, coupons and the customer list moved out to Titan Zero Quotes, Titan Zero Invoicing and Titan Zero Trades: Front Desk.
+* Quotes, invoices, payments, coupons and the customer list moved out to Titan Zero Quotes, Titan Zero Invoicing and Scheduling & Enquiries Manager.
 
-* Booking status changes for paid bookings go through TZ_FrontDesk::set_booking_status(), called by Titan Zero Invoicing. Front Desk no longer stores a paid flag.
+* Booking status changes for paid bookings go through TZ_FrontDesk::set_booking_status(), called by Titan Zero Invoicing. Scheduling & Enquiries Manager no longer stores a paid flag.
 
 * Read-only TZ_FrontDesk API: bookings_for_customer, booking_exists and booking_form.
 
@@ -509,7 +510,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Sync the selected time into the required booking field before the form builder's jQuery validation runs.
 
-* Increase contrast for muted text across Front Desk screens.
+* Increase contrast for muted text across Scheduling & Enquiries Manager screens.
 
 
 
@@ -527,15 +528,15 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 2.0.51 =
 
-* Keep grouped navigation in the Front Desk workspace and remove duplicate top-level WordPress admin menu groups.
+* Keep grouped navigation in the Scheduling & Enquiries Manager workspace and remove duplicate top-level WordPress admin menu groups.
 
-* Remove the separate WordPress menu list from the Front Desk sidebar.
+* Remove the separate WordPress menu list from the Scheduling & Enquiries Manager sidebar.
 
 
 
 = 2.0.50 =
 
-* Group the Front Desk sidebar into Dashboard, Customers, Schedule, Money, Business Resources, AI, Add-ons and Settings.
+* Group the Scheduling & Enquiries Manager sidebar into Dashboard, Customers, Schedule, Money, Business Resources, AI, Add-ons and Settings.
 
 * Link each section parent to its primary screen, show that section's pages when it is active, and route the Schedule parent to the calendar.
 
@@ -557,7 +558,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Keep text truncation and admin initials working when the optional PHP mbstring extension is unavailable.
 
-* Raise label, helper, field and disabled-control contrast across Front Desk admin screens.
+* Raise label, helper, field and disabled-control contrast across Scheduling & Enquiries Manager admin screens.
 
 * Label legacy admin booking appointment fields as service selection and permit multiple service/time entries on that form.
 
@@ -569,7 +570,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Keep text truncation and admin initials working when the optional PHP mbstring extension is unavailable.
 
-* Raise label, helper, field and disabled-control contrast across Front Desk admin screens.
+* Raise label, helper, field and disabled-control contrast across Scheduling & Enquiries Manager admin screens.
 
 * Label legacy admin booking appointment fields as service selection and permit multiple service/time entries on that form.
 
@@ -579,7 +580,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 2.0.46 =
 
-* Improve label, helper, field and disabled-control contrast throughout Front Desk admin screens.
+* Improve label, helper, field and disabled-control contrast throughout Scheduling & Enquiries Manager admin screens.
 
 * Rename legacy admin booking appointment labels to “Choose service” and allow multiple service/time entries on the admin booking form.
 
@@ -617,7 +618,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 2.0.4 =
 
-* Fixed the Front Desk sidebar icon data URI so WordPress admin reliably displays the receptionist SVG icon.
+* Fixed the Scheduling & Enquiries Manager sidebar icon data URI so WordPress admin reliably displays the receptionist SVG icon.
 
 
 
@@ -667,7 +668,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Calendar feed: each date range is cached separately, so a different range no longer shows an earlier one.
 
-* Front Desk admin pages check the edit_pages capability before they open.
+* Scheduling & Enquiries Manager admin pages check the edit_pages capability before they open.
 
 * Updated jQuery Validation to 1.22.1.
 
@@ -697,7 +698,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Renamed to Titan Zero Front Desk.
 
-* Major release. Adds a client portal (one-time sign-in links, view, change or cancel bookings and quotes), a booking page created as normal WordPress pages, a restructured Front Desk menu, a booking pipeline run by agents with staff approval, and calendar event editing in a new browser tab.
+* Major release. Adds a client portal (one-time sign-in links, view, change or cancel bookings and quotes), a booking page created as normal WordPress pages, a restructured Scheduling & Enquiries Manager menu, a booking pipeline run by agents with staff approval, and calendar event editing in a new browser tab.
 
 * Safer scripts and Plugin Check fixes, including escaped output on the pipeline screen.
 
@@ -743,7 +744,7 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 1.0.1 =
 
-* New Pipeline screen under Front Desk. Bookings from the AI assistant are saved to the calendar as pending requests and checked before staff approve them.
+* New Pipeline screen under Scheduling & Enquiries Manager. Bookings from the AI assistant are saved to the calendar as pending requests and checked before staff approve them.
 
 * Booking manager checks each request: a valid date and time, not in the past, a service, a name, a contact, and a slot length that stays within one day.
 

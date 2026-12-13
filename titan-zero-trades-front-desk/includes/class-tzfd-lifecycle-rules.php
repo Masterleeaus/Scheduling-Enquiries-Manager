@@ -1,7 +1,7 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
- * Validates booking status values submitted through the Titan Zero Trades: Front Desk admin UI.
+ * Validates booking status values submitted through the Scheduling & Enquiries Manager admin UI.
  *
  * This remains independent of WordPress so the accepted status contract can be
  * tested without bootstrapping the plugin or a database.

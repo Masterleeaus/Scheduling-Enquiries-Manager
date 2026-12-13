@@ -1,6 +1,6 @@
 <?php
 /**
- * Front Desk local infrastructure. Loads the plugin's own standalone classes; no other plugin is required.
+ * Scheduling & Enquiries Manager local infrastructure. Loads the plugin's own standalone classes; no other plugin is required.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZFD_Standalone_Runtime {

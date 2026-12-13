@@ -1,6 +1,6 @@
 <?php
 /**
- * Runtime checks for Front Desk 3.0.128 r21 on the disposable test site.
+ * Runtime checks for Scheduling & Enquiries Manager 3.0.128 r21 on the disposable test site.
  * Run: wp --allow-root eval-file runtime-tests.php   (not shipped in the plugin)
  */
 // Resolves against the active WordPress install (WP_PLUGIN_DIR), not a fixed server path.

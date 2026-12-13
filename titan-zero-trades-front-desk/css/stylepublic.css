@@ -1,4 +1,4 @@
-/* Changed for Titan Zero Trades: Front Desk from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
 @supports (-webkit-touch-callout: none) {#tzfdform select, #tzfdform textarea, #tzfdform input[type="text"], #tzfdform input[type="password"]{ font-size: 16px !important; }}
 #tzfdform .ui-datepicker-calendar th{white-space:nowrap}
 .clearer{clear:both;}

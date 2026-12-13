@@ -11,7 +11,7 @@ Transport, signing, identity and proxy contract: owned by #16, #4 and #43. This 
 |---|---|---|
 | Level logic | `titan-zero-trades-front-desk/includes/class-tzfd-ai-services.php` | Pure PHP. Resolves a cached, already verified entitlement payload into `free_ai`, `assistant` or `agent_team`. No network, no storage writes. |
 | Capability descriptors | `titan-zero-trades-front-desk/data/ai-services/capabilities-v1.json` | Describes each level, what it includes, its remote services and disclosure text. Prices are `null`. |
-| Dashboard view | `titan-zero-trades-front-desk/includes/class-tzfd-ai-services-page.php` | Submenu `AI Services` under Front Desk, capability `tz_fd_access`. Shows status, comparison and a local downgrade. |
+| Dashboard view | `titan-zero-trades-front-desk/includes/class-tzfd-ai-services-page.php` | Submenu `AI Services` under Scheduling & Enquiries Manager, capability `tz_fd_access`. Shows status, comparison and a local downgrade. |
 | Bootstrap hook | `titan-zero-trades-front-desk/tzfd-bootstrap.inc.php` | Two lines that load and register the page. |
 | Contract tests | `tests/ai-services/run-contract-tests.php` with `tests/ai-services/fixtures/*.json` | 12 entitlement fixtures plus matrix and descriptor checks. Run with `php tests/ai-services/run-contract-tests.php`. |
 

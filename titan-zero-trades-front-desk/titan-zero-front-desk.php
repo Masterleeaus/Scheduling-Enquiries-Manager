@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// Front Desk owns its WordPress admin navigation. Do not boot the suite Workspace shell.
+// Scheduling & Enquiries Manager owns its WordPress admin navigation. Do not boot the suite Workspace shell.
 require_once __DIR__ . '/includes/class-tzfd-customer-admin.php';
 // phpcs:disable WordPress.DB.DirectDatabaseQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned custom tables. Direct queries are intentional: caching these results would serve stale bookings. Values are bound with prepare() or %i placeholders; queries built from fragments are reviewed where marked.
 
@@ -287,7 +287,7 @@ if ( ! function_exists( 'tzfd_seed_form_for_member' ) ) {
     }
 }
 
-/** Boots Front Desk once, after Workspace. */
+/** Boots Scheduling & Enquiries Manager once, after Workspace. */
 if ( ! function_exists( 'tzfd_boot' ) ) {
     function tzfd_boot() {
         static $booted = false;

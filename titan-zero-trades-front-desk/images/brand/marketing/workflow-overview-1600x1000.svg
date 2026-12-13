@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
-<title id="title">Titan Zero Trades: Front Desk workflow</title>
-<desc id="desc">Front desk, back-office and operations teams share one customer workflow, from enquiry to quote to confirmed booking.</desc>
+<title id="title">Scheduling &amp; Enquiries Manager workflow</title>
+<desc id="desc">Reception, back-office and operations teams share one customer workflow, from enquiry to quote to confirmed booking.</desc>
 <defs>
   <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fcfcfd"/></linearGradient>
   <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#16202b" flood-opacity=".08"/></filter>
 </defs>
 <rect width="1600" height="1000" fill="#F7F8FA"/>
-<text x="92" y="104" fill="#D71920" font-family="Arial,sans-serif" font-size="24" font-weight="800" letter-spacing="5">TITAN ZERO TRADES: FRONT DESK</text>
+<text x="92" y="104" fill="#D71920" font-family="Arial,sans-serif" font-size="24" font-weight="800" letter-spacing="5">SCHEDULING &amp; ENQUIRIES MANAGER</text>
 <text x="90" y="198" fill="#202832" font-family="Arial,sans-serif" font-size="58" font-weight="800">One workspace for the whole business.</text>
-<text x="92" y="251" fill="#66717A" font-family="Arial,sans-serif" font-size="27">Front desk, back-office and operations teams share one customer workflow.</text>
+<text x="92" y="251" fill="#66717A" font-family="Arial,sans-serif" font-size="27">Reception, back-office and operations teams share one customer workflow.</text>
 <g filter="url(#shadow)">
   <rect x="90" y="330" width="440" height="520" rx="26" fill="url(#card)"/>
   <rect x="580" y="330" width="440" height="520" rx="26" fill="url(#card)"/>
@@ -16,7 +16,7 @@
 </g>
 <g font-family="Arial,sans-serif">
   <circle cx="152" cy="401" r="31" fill="#FCE8E9"/><path d="M140 400a12 12 0 0 1 24 0v9a4 4 0 0 1-4 4h-3v-12h3a4 4 0 0 1 4 4m-28-5v9a4 4 0 0 0 4 4h3v-12h-3a4 4 0 0 0-4 4" fill="none" stroke="#D71920" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="202" y="409" fill="#D71920" font-size="20" font-weight="800" letter-spacing="2">FRONT DESK</text>
+  <text x="202" y="409" fill="#D71920" font-size="20" font-weight="800" letter-spacing="2">RECEPTION</text>
   <text x="134" y="496" fill="#202832" font-size="34" font-weight="800">Capture an enquiry</text>
   <rect x="134" y="540" width="352" height="190" rx="18" fill="#F3F5F7"/>
   <text x="164" y="586" fill="#28313A" font-size="20" font-weight="700">New customer enquiry</text>
@@ -45,5 +45,5 @@
   <rect x="1114" y="762" width="185" height="48" rx="13" fill="#202832"/><text x="1142" y="793" fill="#fff" font-size="17" font-weight="700">Confirm booking</text>
 </g>
 <path d="M92 903h1416" stroke="#E1E5E9" stroke-width="2"/>
-<text x="92" y="948" fill="#78838D" font-family="Arial,sans-serif" font-size="18">Shared customer records · connected work · one Titan Zero Trades: Front Desk</text>
+<text x="92" y="948" fill="#78838D" font-family="Arial,sans-serif" font-size="18">Shared customer records · connected work · one Scheduling &amp; Enquiries Manager</text>
 </svg>

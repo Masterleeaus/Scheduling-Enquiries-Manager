@@ -1,4 +1,4 @@
-/* Titan Zero Trades: Front Desk. Public enquiry and callback forms only (.tzfd-public-enquiry, .tzfd-callback-form).
+/* Scheduling & Enquiries Manager. Public enquiry and callback forms only (.tzfd-public-enquiry, .tzfd-callback-form).
    Loaded by includes/class-tzfd-public-form-assets.php when one of these shortcodes is rendered. Nothing here targets the page or the theme.
    Labels inherit the theme's text colour. Inputs carry their own background and text colour so they stay readable on light and dark themes.
    Hybrid palette (issue #181): field surfaces and borders stay neutral for readability; the brand navy #06152e and cyan #00cfe8

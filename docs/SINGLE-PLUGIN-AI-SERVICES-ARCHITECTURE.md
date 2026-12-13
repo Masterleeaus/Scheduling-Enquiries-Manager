@@ -6,7 +6,7 @@
 
 **Titan Zero Scheduling & Enquiries Manager** is the official user-facing WordPress plugin display name. **Titan Zero** is the vendor/service brand, and **Titan Zero AI Assistant** / **Titan Zero AI Agent Team** are its optional hosted service upgrades. Do not rebrand the AI services as plugins.
 
-Legacy "Front Desk" descriptions, repository names, previously distributed slugs, PHP namespaces, DB options, shortcodes and API identifiers may remain for backward compatibility; audit and migrate only with verified WordPress upgrade safety. Follow the WordPress.org-approved plugin display name/slug, do not assume its slug from this document. Never rename a repository or published WordPress plugin slug merely to match display-name wording.
+Earlier product names in descriptions, repository names, previously distributed slugs, PHP namespaces, DB options, shortcodes and API identifiers may remain for backward compatibility; audit and migrate only with verified WordPress upgrade safety. Follow the WordPress.org-approved plugin display name/slug, do not assume its slug from this document. Never rename a repository or published WordPress plugin slug merely to match display-name wording.
 
 ## The single-install promise
 
@@ -46,7 +46,7 @@ The previous Pro repository is a **historical planning input** and should not be
 ```text
 Client website + WordPress Admin
         |
-Single Front Desk WordPress plugin
+Single Scheduling & Enquiries Manager WordPress plugin
   - Local booking/service/customer DB (authority)
   - Rules-first FAQ/triage/cache
   - Secure signed REST/tool connector
@@ -91,7 +91,7 @@ Source: https://github.com/Masterleeaus/Titan-zero-front-desk-pro
 
 ## Technical acceptance and release gates
 
-- Clean install Free and safe upgrade from original Front Desk v3.0.128 and reconciled latest cumulative candidate. Preserve customer bookings, calendars, reminders, call logs and privacy records.
+- Clean install Free and safe upgrade from the original v3.0.128 release and reconciled latest cumulative candidate. Preserve customer bookings, calendars, reminders, call logs and privacy records.
 - Offline or proxy-down: local booking, schedule, rules, customer access and any locally shipped advanced UI continue to work.
 - Hosted consent: no secret leakage, signed tenant-bound data scopes, revocation, export/delete, retention and no opportunistic telemetry.
 - Every level switch: Free→Assistant→Agent Team→Assistant→Free, cancellation, chargeback, grace period, pause, revoked site pairing, agent stop and multiple-site ownership transfers.

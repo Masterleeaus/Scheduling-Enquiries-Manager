@@ -1,6 +1,6 @@
 <?php
 /**
- * WordPress personal-data exporter and eraser for booking assistant chats saved by earlier Front Desk versions
+ * WordPress personal-data exporter and eraser for booking assistant chats saved by earlier Scheduling & Enquiries Manager versions
  * (table tz_ai_conversations).
  *
  * Nothing here runs AI, reads or changes settings, or deletes anything on its own. Rows are read or deleted only when
@@ -39,7 +39,7 @@ final class TZFD_Legacy_Privacy {
 
     public static function register_exporter( $exporters ) {
         $exporters[ self::GROUP ] = array(
-            'exporter_friendly_name' => __( 'Booking assistant chats from earlier Front Desk versions', 'titan-zero-trades-front-desk' ),
+            'exporter_friendly_name' => __( 'Booking assistant chats from earlier Scheduling & Enquiries Manager versions', 'titan-zero-trades-front-desk' ),
             'callback'               => array( __CLASS__, 'privacy_export' ),
         );
         return $exporters;
@@ -47,7 +47,7 @@ final class TZFD_Legacy_Privacy {
 
     public static function register_eraser( $erasers ) {
         $erasers[ self::GROUP ] = array(
-            'eraser_friendly_name' => __( 'Booking assistant chats from earlier Front Desk versions', 'titan-zero-trades-front-desk' ),
+            'eraser_friendly_name' => __( 'Booking assistant chats from earlier Scheduling & Enquiries Manager versions', 'titan-zero-trades-front-desk' ),
             'callback'             => array( __CLASS__, 'privacy_erase' ),
         );
         return $erasers;

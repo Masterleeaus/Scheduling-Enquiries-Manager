@@ -11,7 +11,7 @@ final class TZFD_Post_Commit_Dispatch {
         $allowed = array( 'workspace_attachment', 'booking_created_hooks', 'booking_created_listener' );
         $label = in_array( $operation, $allowed, true ) ? $operation : 'post_commit';
         // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional diagnostic log for a failed post-commit integration.
-        error_log( sprintf( 'Front Desk: post-commit %s failed for booking %d (%s)', $label, $booking_id, get_class( $exception ) ) );
+        error_log( sprintf( 'Scheduling & Enquiries Manager: post-commit %s failed for booking %d (%s)', $label, $booking_id, get_class( $exception ) ) );
     }
 
     public static function run( $callback, $booking_id, $operation ) {

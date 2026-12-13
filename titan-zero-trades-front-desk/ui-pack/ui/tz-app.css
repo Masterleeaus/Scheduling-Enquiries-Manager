@@ -1,5 +1,5 @@
 /*
- * Titan Zero UI pack: Front Desk. File: ui/tz-app.css
+ * Titan Zero UI pack: Scheduling & Enquiries Manager. File: ui/tz-app.css
  * Every rule is scoped to .tz-app, the wrapper the pack prints around this app's admin screens.
  * Loaded only on this app's own admin pages. No external fonts or scripts.
  * Contrast (WCAG 2.2): text on white and on the dark surface is checked per token; see INTEGRATION.md.
@@ -335,7 +335,7 @@
   .tz-app .tz-app-nav a { padding: 10px 14px; }
 }
 
-/* Front Desk theme: the pack surfaces follow the plugin's dark theme on its own admin screens. */
+/* Scheduling & Enquiries Manager theme: the pack surfaces follow the plugin's dark theme on its own admin screens. */
 body.tzfd-screen .tz-app {
   --tz-app-page: var(--tz-bg,#06152e);
   --tz-app-surface: var(--tz-panel,#0c2040);

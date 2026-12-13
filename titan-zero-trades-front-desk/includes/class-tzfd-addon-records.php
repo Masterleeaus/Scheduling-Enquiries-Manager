@@ -3,7 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Record store shared by the Titan Zero Trades: Front Desk add-ons.
+ * Record store shared by the Scheduling & Enquiries Manager add-ons.
  *
  * One table holds add-on records (payments, outbound messages, redemptions,
  * sync jobs). A record is identified by add-on, kind and reference, and that

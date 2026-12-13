@@ -1,4 +1,4 @@
-/* Front Desk add-on changes: submit by POST; never change settings through URLs. */
+/* Scheduling & Enquiries Manager add-on changes: submit by POST; never change settings through URLs. */
 (function () {
     'use strict';
     function saveAddons() {

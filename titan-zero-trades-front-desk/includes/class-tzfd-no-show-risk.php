@@ -1,6 +1,6 @@
 <?php
 /**
- * Titan Zero Front Desk - explainable no-show triage. GPL-2.0-only.
+ * Scheduling & Enquiries Manager - explainable no-show triage. GPL-2.0-only.
  * Read-only recommendations; this class does not deny bookings, request deposits,
  * send reminders or write customer data. Caller must supply trusted aggregates.
  */

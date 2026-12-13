@@ -1,4 +1,4 @@
-/* Changed for Titan Zero Trades: Front Desk from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
 function tz_fd_renderForm(id) {
     var $iframe = jQuery('iframe[name="editor-canvas"]');
     var inIframe = $iframe.length > 0;
@@ -37,7 +37,7 @@ function tz_fd_renderForm(id) {
             var f = jQuery("#tz_fd_form_" + id).tzfdform(jQuery.parseJSON(tz_fd_frontdesk_tz_fd_form_myconfig.obj));
             f.fBuild.loadData("form_structure" + id);
         } catch(e) {
-            console.error("Titan Zero Trades: Front Desk Builder Error:", e);
+            console.error("Scheduling & Enquiries Manager Builder Error:", e);
         }
 
         if (inIframe) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * Clean-install check for issue #2: a freshly activated Front Desk free edition makes no AI
+ * Clean-install check for issue #2: a freshly activated Scheduling & Enquiries Manager free edition makes no AI
  * call and shows no AI credential prompt.
  *
  * Run on a disposable WordPress site straight after plugin activation, before any add-on or

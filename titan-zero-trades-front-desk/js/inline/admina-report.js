@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, stats report (admin only).
+ * Scheduling & Enquiries Manager, stats report (admin only).
  * Moved out of the inline <script> blocks in tzfd-admin-int-report.inc.php (review item R2).
  * Needs Chart.js (tzfdstatschart) and jQuery UI datepicker, enqueued by the admin screen.
  */

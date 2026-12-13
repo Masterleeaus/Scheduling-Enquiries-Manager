@@ -3,11 +3,11 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Front Desk schema step, run by TZFD_Business_Schema::run() on activation.
+ * Scheduling & Enquiries Manager schema step, run by TZFD_Business_Schema::run() on activation.
  *
- * Step 600 is Front Desk's version block (Workspace reserves 1 to 99 for the
+ * Step 600 is Scheduling & Enquiries Manager's version block (Workspace reserves 1 to 99 for the
  * shell and 100 to 599 for other plugins; see shell/data/NOTES.md). It is
- * idempotent. It creates tz_enquiries and adds company_id to each Front Desk table
+ * idempotent. It creates tz_enquiries and adds company_id to each Scheduling & Enquiries Manager table
  * that predates it. Fresh installs already get company_id from the CREATE statements.
  * Quote and invoice tables moved to Titan Zero Quotes and Titan Zero Invoicing (19 Oct split);
  * this step no longer creates or alters them.
@@ -24,7 +24,7 @@ final class TZFD_Business_Schema {
         );
     }
 
-    /** Front Desk operational tables outside the contract list. They also carry company_id (19 Oct). */
+    /** Scheduling & Enquiries Manager operational tables outside the contract list. They also carry company_id (19 Oct). */
     public static function operational_tables() {
         return array(
             TZFD_Tables::FORMS,

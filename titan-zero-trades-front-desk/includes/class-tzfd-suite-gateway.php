@@ -1,7 +1,7 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
- * Front Desk to suite-owner API boundary, v1.
+ * Scheduling & Enquiries Manager to suite-owner API boundary, v1.
  * Owners supply callbacks via the registered filter; this class never touches
  * owner tables or claims that an unavailable owner completed an operation.
  */

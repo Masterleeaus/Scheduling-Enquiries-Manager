@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, single-day selection (calendarless) interface.
+ * Scheduling & Enquiries Manager, single-day selection (calendarless) interface.
  * Loaded per booking form by addons/bookings/calendarless-interface.addon.php.
  * The six settings come from wp_localize_script() as window.tzfdCalendarless:
  * numberOfDays, numberOfSlots, calendarCSSClass, formatDate, str_more_slots, str_more_days.

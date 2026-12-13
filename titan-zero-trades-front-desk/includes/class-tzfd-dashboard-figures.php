@@ -8,7 +8,7 @@ require_once __DIR__ . '/class-tzfd-company-read-context.php';
 /**
  * The headline figures across the top of the Dashboard: money booked today, bookings today, and
  * enquiries and bookings needing attention. Payments and quotes now belong to Titan Zero Invoicing and
- * Titan Zero Quotes (19 Oct split), so Front Desk shows no figures for them. The dashboard add-on skips its own
+ * Titan Zero Quotes (19 Oct split), so Scheduling & Enquiries Manager shows no figures for them. The dashboard add-on skips its own
  * count cells when these are shown, so each figure appears once.
  */
 final class TZFD_Dashboard_Figures {

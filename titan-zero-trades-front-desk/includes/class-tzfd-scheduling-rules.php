@@ -1,7 +1,7 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
- * Vertical-neutral scheduling invariants for Titan Zero Trades: Front Desk.
+ * Vertical-neutral scheduling invariants for Scheduling & Enquiries Manager.
  *
  * These helpers are deliberately independent of WordPress state so the
  * capacity/overlap contract can be regression-tested without bootstrapping WP.

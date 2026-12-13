@@ -1,6 +1,6 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
-/** Front Desk-owned transactional audit journal: independent of Workspace. */
+/** Scheduling & Enquiries Manager-owned transactional audit journal: independent of Workspace. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZFD_Local_Audit {
     const TABLE = 'tz_fd_audit_log';

@@ -1,6 +1,6 @@
 <?php
 /**
- * Deterministic scheduling primitives, independently implemented for Titan Zero Trades: Front Desk.
+ * Deterministic scheduling primitives, independently implemented for Scheduling & Enquiries Manager.
  *
  * @license GPL-2.0-only
  * @package TZFD

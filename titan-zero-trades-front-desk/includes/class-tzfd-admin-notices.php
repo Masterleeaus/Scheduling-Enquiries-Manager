@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-tzfd-request-value.php';
 
 
 /**
- * One reminder for administrators on Front Desk screens:
+ * One reminder for administrators on Scheduling & Enquiries Manager screens:
  *  - the booking speed reminder, while the Cache Booking Availability add-on is off.
  * The free build has no AI provider connection, so no AI key reminder exists.
  * Each can be dismissed for 30 days, per user. Nothing is shown to other users.

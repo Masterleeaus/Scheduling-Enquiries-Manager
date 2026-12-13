@@ -1,7 +1,7 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
 /**
- * Titan Zero Leads -> Front Desk qualified enquiry intake.
+ * Titan Zero Leads -> Scheduling & Enquiries Manager qualified enquiry intake.
  * Runs only after Leads resolves company scope on the server. Never reads
  * submitted tenant IDs or creates a competing CRM/lead record.
  */

@@ -2,7 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Styling and required-field marker for the public Front Desk forms (enquiry and callback shortcodes).
+ * Styling and required-field marker for the public Scheduling & Enquiries Manager forms (enquiry and callback shortcodes).
  * The forms load the plugin's public stylesheet and a form stylesheet only when one of them is rendered,
  * and only once per page. Field names, IDs, nonces and validation are owned by the form classes, not here.
  */

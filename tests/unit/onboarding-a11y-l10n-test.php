@@ -138,7 +138,7 @@ $check( array() === $literal_text, 'no visible English text is written without a
 
 // ---- Admin notices: escaped, capability-gated, and not added as a nag on the wizard's own screen ----
 $check( false === strpos( $src, "'admin_notices'" ), 'the wizard does not add a global admin notice' );
-$check( (bool) preg_match( "/function render\(\)\s*\{\s*if \( ! current_user_can\( 'tz_fd_access' \) \) return;/", $src ), 'the wizard renders only for users with the Front Desk capability' );
+$check( (bool) preg_match( "/function render\(\)\s*\{\s*if \( ! current_user_can\( 'tz_fd_access' \) \) return;/", $src ), 'the wizard renders only for users with the Scheduling & Enquiries Manager capability' );
 $error_line = '';
 foreach ( $lines as $line ) {
 	if ( false !== strpos( $line, 'class="notice notice-error"' ) ) {

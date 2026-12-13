@@ -1,6 +1,6 @@
 # Release 3.1.0: rollback and migrations
 
-Scope: Titan Zero Trades: Front Desk 3.1.0 (`titan-zero-front-desk.php`, `TZFD_VERSION`), upgraded from 3.0.128.
+Scope: Scheduling & Enquiries Manager 3.1.0 (`titan-zero-front-desk.php`, `TZFD_VERSION`), upgraded from 3.0.128.
 Issue #462 (open item: "Document rollback and migrations for this release"). This document records what the code does.
 It is not evidence that a live upgrade or rollback has been run. The runtime checks named below were not executed for
 this document.

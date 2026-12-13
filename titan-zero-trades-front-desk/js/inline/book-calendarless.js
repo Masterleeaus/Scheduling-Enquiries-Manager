@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, single-day selection settings (admin screens).
+ * Scheduling & Enquiries Manager, single-day selection settings (admin screens).
  * Shows the display options only when the alternative interface is set to Yes.
  */
 (function () {

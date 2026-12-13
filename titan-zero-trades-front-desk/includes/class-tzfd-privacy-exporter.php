@@ -4,7 +4,7 @@
  * WordPress personal-data export and erase support for the plugin's own tables that hold personal data: bookings,
  * website enquiries and their triage notes, local customers, missed-call and text-reply records, queued reminders and
  * customer emails, booking-assistant chats from earlier versions, and client-portal sign-in records. Customer, quote and
- * payment records belong to Titan Zero Trades: Front Desk, Quotes and Invoicing (19 Oct split).
+ * payment records belong to Scheduling & Enquiries Manager, Quotes and Invoicing (19 Oct split).
  *
  * Coverage is listed in email_tables(). Every table that holds personal data is either listed there or is documented
  * in no_personal_data_tables() with the reason it holds none.

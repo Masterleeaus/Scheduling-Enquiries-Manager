@@ -1,6 +1,6 @@
 <?php
 /**
- * Vertical registry for Front Desk. The built-in packs (includes/class-tzfd-builtin-verticals.php, data/verticals/)
+ * Vertical registry for Scheduling & Enquiries Manager. The built-in packs (includes/class-tzfd-builtin-verticals.php, data/verticals/)
  * supply the vertical list and each pack (service types, staff skills, urgency signals, reference answers, receptionist text).
  * The company's selection is kept in a local option (tz_fd_vertical_selection, company scoped).
  * Custom packs registered or uploaded by the site are still added on top.
@@ -22,7 +22,7 @@ final class TZFD_Vertical_Registry {
         return TZFD_Builtin_Verticals::ids();
     }
 
-    /** The Front Desk pack for one vertical, or null. The built-in pack. */
+    /** The Scheduling & Enquiries Manager pack for one vertical, or null. The built-in pack. */
     public static function pack( $id ) {
         return TZFD_Builtin_Verticals::pack( $id );
     }
@@ -50,7 +50,7 @@ final class TZFD_Vertical_Registry {
     }
 
     /**
-     * Maps a format 3 registry pack to the shape Front Desk's pack code uses.
+     * Maps a format 3 registry pack to the shape Scheduling & Enquiries Manager's pack code uses.
      * Text is cleaned here; the registry is trusted for structure only.
      */
     public static function to_pack( array $p ) {

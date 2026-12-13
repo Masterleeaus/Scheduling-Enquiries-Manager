@@ -1,6 +1,6 @@
 <?php
 /**
- * Front Desk non-destructive, versioned migration coordinator.
+ * Scheduling & Enquiries Manager non-destructive, versioned migration coordinator.
  * No schema migration is implicitly registered in this release.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }

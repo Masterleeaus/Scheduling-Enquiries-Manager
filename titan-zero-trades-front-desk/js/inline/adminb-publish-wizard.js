@@ -1,5 +1,5 @@
 /*
- * Front Desk, Publish a booking form (tzfd-publish-wizzard.inc.php).
+ * Scheduling & Enquiries Manager, Publish a booking form (tzfd-publish-wizzard.inc.php).
  * Buttons carry their address in data-tzfd-open; the selects are bound here instead of inline handlers.
  */
 (function () {

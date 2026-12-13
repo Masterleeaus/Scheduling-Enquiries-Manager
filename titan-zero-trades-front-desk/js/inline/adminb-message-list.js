@@ -1,5 +1,5 @@
 /*
- * Front Desk, Bookings list (tzfd-admin-int-message-list.inc.php).
+ * Scheduling & Enquiries Manager, Bookings list (tzfd-admin-int-message-list.inc.php).
  * Settings and translated strings come from window.tzfdAdminBList (wp_localize_script).
  * Actions are bound through data-tzfd-action attributes, not inline event handlers.
  */

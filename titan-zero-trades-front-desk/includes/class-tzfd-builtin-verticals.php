@@ -1,11 +1,11 @@
 <?php
 /**
- * Built-in vertical packs for Front Desk.
+ * Built-in vertical packs for Scheduling & Enquiries Manager.
  *
  * Ships the vertical registry (format 2) and the 65 vertical packs (format 3) inside this plugin, under
- * data/verticals/. Standalone installs use them when Titan Zero Trades: Front Desk is absent, so the setup wizard can offer
+ * data/verticals/. Standalone installs use them when Scheduling & Enquiries Manager is absent, so the setup wizard can offer
  * a vertical. Read only: nothing here writes to the database, makes a network request or runs pack code.
- * TZFD_Vertical_Registry::to_pack() maps each pack to the Front Desk shape and drops automation_rules.
+ * TZFD_Vertical_Registry::to_pack() maps each pack to the Scheduling & Enquiries Manager shape and drops automation_rules.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -21,7 +21,7 @@ final class TZFD_Builtin_Verticals {
     /** @var array|null Sorted ids that have a pack file, read once per request. */
     private static $ids_cache = null;
 
-    /** @var array<string, array|null> Front Desk packs by id, read once per request. */
+    /** @var array<string, array|null> Scheduling & Enquiries Manager packs by id, read once per request. */
     private static $pack_cache = array();
 
     /** True when the registry and at least one pack load. */
@@ -91,7 +91,7 @@ final class TZFD_Builtin_Verticals {
         return $out;
     }
 
-    /** The Front Desk pack for one vertical, or null when it is missing, invalid or not format 3. */
+    /** The Scheduling & Enquiries Manager pack for one vertical, or null when it is missing, invalid or not format 3. */
     public static function pack( $id ) {
         $key = sanitize_key( (string) $id );
         if ( '' === $key || ! in_array( $key, self::ids(), true ) ) { return null; }
@@ -110,7 +110,7 @@ final class TZFD_Builtin_Verticals {
 
     /* ---------- internals ---------- */
 
-    /** Front Desk plugin folder with a trailing slash, data/verticals/ below it. */
+    /** Scheduling & Enquiries Manager plugin folder with a trailing slash, data/verticals/ below it. */
     private static function data_dir() {
         return plugin_dir_path( dirname( __DIR__ ) . '/titan-zero-front-desk.php' ) . 'data/verticals/';
     }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Titan Zero Front Desk - Pass 19 Booking Pattern Engine.
+ * Scheduling & Enquiries Manager - Pass 19 Booking Pattern Engine.
  * Read-only, explainable booking suggestions from server-verified historical decisions.
  * It does not train an LLM, alter appointments, or activate policies automatically.
  * GPL-2.0-only.

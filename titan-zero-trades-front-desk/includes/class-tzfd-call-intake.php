@@ -1,6 +1,6 @@
 <?php
 /**
- * Titan Zero Front Desk: structured call intake and attribution decision engine.
+ * Scheduling & Enquiries Manager: structured call intake and attribution decision engine.
  * No persistent writes or PII emissions. The authenticated adapter must verify
  * company ownership and persist accepted results through an approved owner API.
  */

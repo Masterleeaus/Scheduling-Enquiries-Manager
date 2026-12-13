@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: removed-api-diff.sh [base-rev] [head-rev]
 # Lists the public-surface names (hooks and AJAX actions, classes, functions and methods, constants)
-# and the plugin files that exist at base-rev (default 22dc106 = Trades Front Desk 3.0.128)
+# and the plugin files that exist at base-rev (default 22dc106 = release 3.0.128)
 # but not at head-rev (default HEAD). Used for issue #434: removals must appear in the changelog.
 # Output lines are "KIND name" (KIND = FILE, CLASS, FUNC, HOOK or CONST), sorted and unique.
 set -uo pipefail

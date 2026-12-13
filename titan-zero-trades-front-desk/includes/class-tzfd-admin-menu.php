@@ -6,9 +6,9 @@ if ( defined( 'ABSPATH' ) ) { require_once __DIR__ . '/class-tzfd-request-scalar
 require_once __DIR__ . '/class-tzfd-request-value.php';
 
 /**
- * Standalone Front Desk administration routes.
+ * Standalone Scheduling & Enquiries Manager administration routes.
  *
- * All primary pages live under Front Desk in the native WordPress sidebar.
+ * All primary pages live under Scheduling & Enquiries Manager in the native WordPress sidebar.
  */
 final class TZFD_Admin_Menu {
     const PARENT   = 'tzfd';
@@ -29,7 +29,7 @@ final class TZFD_Admin_Menu {
     const EQUIPMENT = 'tzfd-equipment';
     const LOCATIONS = 'tzfd-locations';
     const PIPELINE = TZFD_Tables::PIPELINE;
-    /** Standalone Front Desk navigation order. */
+    /** Standalone Scheduling & Enquiries Manager navigation order. */
     public static function main_menu_order() {
         $tzfd_order = array(
             self::PARENT, self::BOOKINGS, self::CALENDAR, self::ENQUIRIES, self::CUSTOMERS, self::SERVICES, self::PIPELINE, self::WORKERS, self::EQUIPMENT,
@@ -126,17 +126,17 @@ final class TZFD_Admin_Menu {
         wp_die( esc_html__( 'The portal builder is unavailable.', 'titan-zero-trades-front-desk' ) );
     }
 
-    /** Wraps an existing screen callback with the Front Desk UI pack when it is present. Returns $callback otherwise. */
+    /** Wraps an existing screen callback with the Scheduling & Enquiries Manager UI pack when it is present. Returns $callback otherwise. */
     public static function ui_wrap( $callback, $page ) {
         return class_exists( 'TZFD_UI_Front_Desk', false ) ? TZFD_UI_Front_Desk::wrap( $callback, $page ) : $callback;
     }
 
     /** Pages that are reached from the Settings tab bar or from other pages, not from the main menu. */
     public static function add_pages() {
-        // Own the Front Desk menu; retain all existing page slugs and callbacks.
+        // Own the Scheduling & Enquiries Manager menu; retain all existing page slugs and callbacks.
         add_menu_page(
             __( 'Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ),
-            __( 'Front Desk', 'titan-zero-trades-front-desk' ),
+            __( 'Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ),
             'tz_fd_access', self::PARENT,
             array( __CLASS__, 'route_front_desk' ),
             class_exists( 'TZFD_UI_Graphics' ) && '' !== TZFD_UI_Graphics::brand_icon( 'dashboard' ) ? TZFD_UI_Graphics::brand_icon( 'dashboard' ) : 'dashicons-calendar-alt', 59
@@ -146,7 +146,7 @@ final class TZFD_Admin_Menu {
         add_submenu_page( self::PARENT, __( 'Bookings', 'titan-zero-trades-front-desk' ), __( 'Bookings', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::BOOKINGS, self::ui_wrap( array( __CLASS__, 'page_bookings' ), self::BOOKINGS ) );
         add_submenu_page( self::PARENT, __( 'Customers', 'titan-zero-trades-front-desk' ), __( 'Customers', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::CUSTOMERS, self::ui_wrap( array( 'TZFD_Customer_Admin', 'page' ), self::CUSTOMERS ) );
         add_submenu_page( self::PARENT, __( 'Services', 'titan-zero-trades-front-desk' ), __( 'Services', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::SERVICES, self::ui_wrap( array( __CLASS__, 'page_services' ), self::SERVICES ) );
-        // Enquiries belongs to the independent Front Desk menu.
+        // Enquiries belongs to the independent Scheduling & Enquiries Manager menu.
         add_submenu_page( self::PARENT, __( 'Enquiries', 'titan-zero-trades-front-desk' ), __( 'Enquiries', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::ENQUIRIES, self::ui_wrap( array( 'TZFD_Enquiry_Review', 'page' ), self::ENQUIRIES ) );
         add_submenu_page( self::PARENT, __( 'Add-ons', 'titan-zero-trades-front-desk' ), __( 'Add-ons', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::ADDONS, self::ui_wrap( array( 'TZFD_Admin_Menu', 'route_front_desk' ), self::ADDONS ) );
         add_submenu_page( self::PARENT, __( 'Settings', 'titan-zero-trades-front-desk' ), __( 'Settings', 'titan-zero-trades-front-desk' ), 'tz_fd_access', self::SETTINGS, self::ui_wrap( array( 'TZFD_Admin_Menu', 'route_front_desk' ), self::SETTINGS ) );
@@ -163,7 +163,7 @@ final class TZFD_Admin_Menu {
         );
     }
 
-    /** Highlight the independent Front Desk menu on its own pages. */
+    /** Highlight the independent Scheduling & Enquiries Manager menu on its own pages. */
     /**
      * The preset setup page is a hidden page under no parent. WordPress only finds titles for top-level or child pages,
      * so the title is set here; otherwise admin-header.php passes null to strip_tags() on every visit.
@@ -205,14 +205,14 @@ final class TZFD_Admin_Menu {
         return $parent_file;
     }
 
-    /** True for a Front Desk admin slug ('tzfd', 'tzfd-*', 'tz_fd_*'). Workspace and CRM slugs are not Front Desk's. */
+    /** True for a Scheduling & Enquiries Manager admin slug ('tzfd', 'tzfd-*', 'tz_fd_*'). Workspace and CRM slugs are not Scheduling & Enquiries Manager's. */
     public static function is_front_desk_slug( $slug ) {
         $slug = (string) $slug;
         return self::CUSTOMERS === $slug || 0 === strpos( $slug, 'tzfd' ) || 0 === strpos( $slug, 'tz_fd_' );
     }
 
     /**
-     * Sends old Front Desk routes to their current slug, keeping the other query arguments:
+     * Sends old Scheduling & Enquiries Manager routes to their current slug, keeping the other query arguments:
      * admin.php?page=tzfd_settings and similar, and options-general.php?page=tzfd (the removed Settings entry).
      */
     public static function redirect_legacy_routes() {
@@ -241,7 +241,7 @@ final class TZFD_Admin_Menu {
         exit;
     }
 
-    /** Orders Front Desk’s native WordPress submenu. */
+    /** Orders Scheduling & Enquiries Manager’s native WordPress submenu. */
     public static function reorder_menu() {
         global $submenu;
         if ( empty( $submenu[ self::PARENT ] ) || ! is_array( $submenu[ self::PARENT ] ) ) { return; }
@@ -256,9 +256,9 @@ final class TZFD_Admin_Menu {
         $submenu[ self::PARENT ] = array_merge( array_values( $items ), $extension_items );
     }
 
-    /** Native Front Desk page router; the primary slug opens Dashboard. */
+    /** Native Scheduling & Enquiries Manager page router; the primary slug opens Dashboard. */
     public static function route_front_desk() {
-        // The top-level menu is registered with the Front Desk capability, so only its roles see it. Every route under this
+        // The top-level menu is registered with the Scheduling & Enquiries Manager capability, so only its roles see it. Every route under this
         // slug (calendar, bookings, settings, addons, help) needs edit_pages, the same as the submenu screens.
         if ( ! current_user_can( 'tz_fd_access' ) ) { wp_die( esc_html__( 'You do not have permission to open this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) ); }
         $plugin = self::plugin();
@@ -396,7 +396,7 @@ final class TZFD_Admin_Menu {
         echo '<div class="tzfd-card tzfd-welcome"><div class="tzfd-welcome-main">';
         /* translators: %s: first name of the signed-in user. */
         echo '<h2>' . esc_html( sprintf( __( 'Welcome back, %s', 'titan-zero-trades-front-desk' ), $first ) ) . '</h2>';
-        echo '<p class="tzfd-muted">' . esc_html( $ready ? __( 'Front Desk is set up. The figures below show what needs you today.', 'titan-zero-trades-front-desk' ) : __( 'Front Desk is ready. Finish setup to open bookings.', 'titan-zero-trades-front-desk' ) ) . '</p>';
+        echo '<p class="tzfd-muted">' . esc_html( $ready ? __( 'Scheduling & Enquiries Manager is set up. The figures below show what needs you today.', 'titan-zero-trades-front-desk' ) : __( 'Scheduling & Enquiries Manager is ready. Finish setup to open bookings.', 'titan-zero-trades-front-desk' ) ) . '</p>';
         echo '<div class="tzfd-bar"><span style="width:' . (int) $percent . '%"></span></div>';
         /* translators: 1: steps done, 2: total steps. */
         echo '<p class="tzfd-muted tzfd-progress-text">' . esc_html( sprintf( __( '%1$d of %2$d steps complete', 'titan-zero-trades-front-desk' ), $done_n, $total ) ) . '</p>';
@@ -448,7 +448,7 @@ final class TZFD_Admin_Menu {
 
         // Right column: activity, then quick actions.
         echo '<div class="tzfd-side-col">';
-        echo '<div class="tzfd-card"><div class="tzfd-card-head"><h2>' . esc_html__( 'Front desk activity', 'titan-zero-trades-front-desk' ) . '</h2><span class="tzfd-live">' . esc_html__( 'LIVE', 'titan-zero-trades-front-desk' ) . '</span></div>';
+        echo '<div class="tzfd-card"><div class="tzfd-card-head"><h2>' . esc_html__( 'Booking and enquiry activity', 'titan-zero-trades-front-desk' ) . '</h2><span class="tzfd-live">' . esc_html__( 'LIVE', 'titan-zero-trades-front-desk' ) . '</span></div>';
         echo '<ul class="tzfd-activity">';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own tables; values are bound with prepare().
         $recent_company = TZFD_Company_Read_Context::id();

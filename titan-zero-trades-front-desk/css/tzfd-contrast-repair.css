@@ -1,4 +1,4 @@
-/* Pass 195: Front Desk admin contrast and layout correction.
+/* Pass 195: Scheduling & Enquiries Manager admin contrast and layout correction.
    Load after all legacy styles. Scoped to plugin screens. */
 body.tzfd-screen { --tz-accent:#00cfe8; --tz-accent-hover:#087eea; --tz-on-accent:#06152e; }
 /* Keep native WP admin positioning intact: no fixed heights or translated shells. */

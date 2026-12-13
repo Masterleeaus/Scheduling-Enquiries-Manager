@@ -1,5 +1,5 @@
 <?php
-/** Native standalone customer administration; scoped to Front Desk's own local customer table. */
+/** Native standalone customer administration; scoped to Scheduling & Enquiries Manager's own local customer table. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZFD_Customer_Admin {
     public static function boot() { add_action( 'admin_post_tzfd_customer_save', array( __CLASS__, 'save' ) ); }

@@ -2,11 +2,11 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Front Desk's rule-based automation handlers (19 Oct).
+ * Scheduling & Enquiries Manager's rule-based automation handlers (19 Oct).
  * Quote, invoice and payment intents moved to Titan Zero Quotes and Titan Zero Invoicing (19 Oct split).
- * Front Desk registers only the enquiry-to-booking intent.
+ * Scheduling & Enquiries Manager registers only the enquiry-to-booking intent.
  *
- * Each handler is deterministic: it checks the input with plain rules, makes one write through Front Desk's own
+ * Each handler is deterministic: it checks the input with plain rules, makes one write through Scheduling & Enquiries Manager's own
  * code, and returns an array. No handler calls an AI model. Fallback is 'none' for every intent, so a request the
  * rule cannot finish is refused and logged, and a person takes it.
  *
@@ -22,7 +22,7 @@ final class TZFD_Automation {
 
     const PLUGIN = 'titan-zero-front-desk';
 
-    /** The intent Front Desk defines. No external router is loaded, so nothing registers it. */
+    /** The intent Scheduling & Enquiries Manager defines. No external router is loaded, so nothing registers it. */
     public static function intents() {
         return array(
             array(
@@ -67,7 +67,7 @@ final class TZFD_Automation {
      * Handlers. Each receives the router's $context and returns an array or a WP_Error.
      * ------------------------------------------------------------- */
 
-    /** Creates a booking from a complete enquiry through Front Desk's intake pipeline. */
+    /** Creates a booking from a complete enquiry through Scheduling & Enquiries Manager's intake pipeline. */
     public static function booking_from_enquiry( $context ) {
         $p = self::input( $context );
         $gap = self::enquiry_gap( $p );
@@ -80,7 +80,7 @@ final class TZFD_Automation {
              TZFD_Scoped_Store::company_for_form( (int) $p['formid'] ) !== $company ) {
             return new WP_Error( 'tz_forbidden', __( 'The enquiry does not belong to this company.', 'titan-zero-trades-front-desk' ), array( 'status' => 403 ) );
         }
-        if ( ! class_exists( 'TZFD_Pipeline' ) ) { return new WP_Error( 'tz_unavailable', __( 'Front Desk bookings are not available.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) ); }
+        if ( ! class_exists( 'TZFD_Pipeline' ) ) { return new WP_Error( 'tz_unavailable', __( 'Scheduling & Enquiries Manager bookings are not available.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) ); }
         $draft = array(
             'slot'        => trim( (string) $p['slot'] ),
             'name'        => (string) $p['name'],

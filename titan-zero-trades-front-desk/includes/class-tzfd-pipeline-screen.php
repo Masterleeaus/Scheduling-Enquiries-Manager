@@ -7,7 +7,7 @@ require_once __DIR__ . '/class-tzfd-request-value.php';
 require_once __DIR__ . '/class-tzfd-pipeline.php';
 
 /**
- * Front Desk > Pipeline: the staff queue for bookings the checks have not approved, and 30-day telemetry.
+ * Scheduling & Enquiries Manager > Pipeline: the staff queue for bookings the checks have not approved, and 30-day telemetry.
  * Each action is a POST to admin-post.php with its own nonce, and needs the same capability as Bookings.
  */
 final class TZFD_Pipeline_Screen {
@@ -123,7 +123,7 @@ final class TZFD_Pipeline_Screen {
         echo '<details class="tzfd-pipeline-settings"><summary>' . esc_html__( 'Stage names and settings', 'titan-zero-trades-front-desk' ) . '</summary>';
         echo '<p>' . esc_html__( 'This is the booking approval workflow. Its states drive validation, approvals and notifications, so they cannot be reordered here. You can change the names staff see.', 'titan-zero-trades-front-desk' ) . '</p>';
         self::label_form();
-        echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzfd-settings' ) ) . '">' . esc_html__( 'Configure Front Desk', 'titan-zero-trades-front-desk' ) . '</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=tz_fd_bookings' ) ) . '">' . esc_html__( 'Open booking management', 'titan-zero-trades-front-desk' ) . '</a></p>';
+        echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzfd-settings' ) ) . '">' . esc_html__( 'Configure Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ) . '</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=tz_fd_bookings' ) ) . '">' . esc_html__( 'Open booking management', 'titan-zero-trades-front-desk' ) . '</a></p>';
         echo '</details>';
         echo '</div>';
     }

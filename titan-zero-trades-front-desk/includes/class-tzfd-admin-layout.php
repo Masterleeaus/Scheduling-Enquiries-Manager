@@ -4,7 +4,7 @@ require_once __DIR__ . '/class-tzfd-request-value.php';
 
 
 /**
- * Standalone Front Desk administration presentation.
+ * Standalone Scheduling & Enquiries Manager administration presentation.
  * Native WordPress menus and page rendering need no other plugin.
  */
 final class TZFD_Admin_Layout {
@@ -15,11 +15,11 @@ final class TZFD_Admin_Layout {
         add_filter( 'admin_body_class', array( __CLASS__, 'body_class' ) );
         add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
         add_action( 'all_admin_notices', array( __CLASS__, 'official_brand_header' ), 0 );
-        // Independent Front Desk navigation is registered by TZFD_Admin_Menu.
+        // Independent Scheduling & Enquiries Manager navigation is registered by TZFD_Admin_Menu.
         // Do not duplicate its links in Workspace's module menu.
     }
 
-    /** One official brand banner for all Front Desk administration routes. */
+    /** One official brand banner for all Scheduling & Enquiries Manager administration routes. */
     public static function official_brand_header() {
         static $rendered = false;
         if ( $rendered || ! self::is_front_desk_screen() || ! current_user_can( 'tz_fd_access' ) ) { return; }
@@ -28,13 +28,13 @@ final class TZFD_Admin_Layout {
         echo '<div class="tzfd-global-brand" role="banner"><img src="' . esc_url( $url ) . '" alt="' . esc_attr__( 'Titan Zero — Business Operating System', 'titan-zero-trades-front-desk' ) . '" width="290" height="97" decoding="async"></div>';
     }
 
-    /** True on any Front Desk admin screen (the menu slug starts with tzfd, or is the Front Desk slug). */
+    /** True on any Scheduling & Enquiries Manager admin screen (the menu slug starts with tzfd, or is the Scheduling & Enquiries Manager slug). */
     public static function is_front_desk_screen() {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
         $page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
         if ( '' === $page ) { return false; }
         // The native Customers route is intentionally not prefixed tzfd.
-        // Keep this explicit: do not apply Front Desk branding to other plugins.
+        // Keep this explicit: do not apply Scheduling & Enquiries Manager branding to other plugins.
         if ( 'tz-customers' === $page ) { return true; }
         if ( 'tz_pipeline' === $page ) { return true; }
         return 0 === strpos( $page, 'tzfd' ) || 0 === strpos( $page, 'tz_fd_' ) || 0 === strpos( $page, 'titan-zero-trades-front-desk' );
@@ -54,7 +54,7 @@ final class TZFD_Admin_Layout {
 
     /** The sidebar section for the current screen. */
     /**
-     * Page header for Front Desk screens. Drawn by the shell: title, a one-line lead and the page actions.
+     * Page header for Scheduling & Enquiries Manager screens. Drawn by the shell: title, a one-line lead and the page actions.
      * $actions is trusted HTML built with esc_* functions by the caller, and is filtered here.
      */
     public static function header( $title, $lead = '', $actions = '', $brand = '' ) {
@@ -99,7 +99,7 @@ final class TZFD_Admin_Layout {
      * Shared stylesheet
      * ------------------------------------------------------------- */
 
-    /** Front Desk screen styles. Colours are the shared tokens from the shell (--tz-*); fallbacks are the dark palette. */
+    /** Scheduling & Enquiries Manager screen styles. Colours are the shared tokens from the shell (--tz-*); fallbacks are the dark palette. */
     public static function css() {
         return '/* Page header */
 .tzfd-screen .tzfd-page { max-width:1180px; }
@@ -138,7 +138,7 @@ final class TZFD_Admin_Layout {
 .tzfd-screen .tzfd-form-grid .description { color:var(--tz-muted,#e0e6ef); margin:4px 0 0; }
 @media screen and (max-width:782px) { .tzfd-screen .tzfd-form-grid { grid-template-columns:1fr; } }
 
-/* Legacy and native controls need explicit high-contrast colors on the dark Front Desk canvas. */
+/* Legacy and native controls need explicit high-contrast colors on the dark Scheduling & Enquiries Manager canvas. */
 .tzfd-screen #wpbody-content .wrap { color:var(--tz-text,#f2f4f8); }
 .tzfd-screen #wpbody-content .wrap label, .tzfd-screen #wpbody-content .wrap legend { color:var(--tz-text,#f2f4f8) !important; opacity:1 !important; }
 .tzfd-screen #wpbody-content .wrap p, .tzfd-screen #wpbody-content .wrap .description { color:#d4d9e2 !important; opacity:1 !important; }
@@ -313,7 +313,7 @@ final class TZFD_Admin_Layout {
 .tzfd-screen .tzfd-round { background:var(--tz-panel,#232834); color:var(--tz-text,#f2f4f8); border-color:var(--tz-border,#333a48); }
 .tzfd-screen .tzfd-table thead th { background:var(--tz-field,#1f232d); color:var(--tz-muted,#e0e6ef); border-bottom-color:var(--tz-border,#333a48); }
 .tzfd-screen .tzfd-table td, .tzfd-screen .tzfd-table th { border-color:var(--tz-border,#333a48); }
-/* Add-ons, Help and the publish wizard: the same dark surfaces as the rest of Front Desk */
+/* Add-ons, Help and the publish wizard: the same dark surfaces as the rest of Scheduling & Enquiries Manager */
 .tzfd-screen .tzfdad-ad-page { color:var(--tz-text,#f2f4f8); }
 .tzfd-screen .tzfdad-ad-sub, .tzfd-screen .tzfdad-ad-sechead p, .tzfd-screen .tzfdad-ad-tile p, .tzfd-screen .tzfdad-ad-row p, .tzfd-screen .tzfdad-ad-foot, .tzfd-screen .tzfdad-ad-subnote { color:var(--tz-muted,#e0e6ef); }
 .tzfd-screen .tzfdad-ad-head h1, .tzfd-screen .tzfdad-ad-sechead h2, .tzfd-screen .tzfdad-ad-tile h3, .tzfd-screen .tzfdad-ad-row h3 { color:var(--tz-text,#f2f4f8); }

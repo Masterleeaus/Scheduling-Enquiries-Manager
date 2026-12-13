@@ -2,10 +2,10 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Single source of truth for Front Desk table names.
+ * Single source of truth for Scheduling & Enquiries Manager table names.
  *
  * Every table keeps its suffix and moves from the tz_fd_ prefix to tz_. The
- * Front Desk never creates or drops tz_customers; standalone customers are
+ * Scheduling & Enquiries Manager never creates or drops tz_customers; standalone customers are
  * stored in TZFD_Local_Customers. See TABLES.md.
  *
  * Constants hold the bare name. Code adds $wpdb->prefix, or uses name().
@@ -33,11 +33,11 @@ final class TZFD_Tables {
     const ADDON_RECORDS      = 'tz_addon_records';
     const CONTACT_ACTIONS    = 'tz_contact_actions';
     const SMS_CONVERSATIONS  = 'tz_sms_conversations';
-    /** Not created or dropped by Front Desk. Standalone customers use TZFD_Local_Customers. */
+    /** Not created or dropped by Scheduling & Enquiries Manager. Standalone customers use TZFD_Local_Customers. */
     const CUSTOMERS          = 'tz_customers';
 
     /**
-     * Migration map: previous tzfd_ name => current name, for Front Desk's own tables only. Audit reference.
+     * Migration map: previous tzfd_ name => current name, for Scheduling & Enquiries Manager's own tables only. Audit reference.
      * Quote, invoice and payment tables are not here: they belong to Titan Zero Quotes and Invoicing.
      */
     const MIGRATION = array(
@@ -77,7 +77,7 @@ final class TZFD_Tables {
         return self::is_canonical( $bare ) && in_array( $bare, self::owned(), true );
     }
 
-    /** Front Desk must not mutate Workspace-owned shared tables. */
+    /** Scheduling & Enquiries Manager must not mutate Workspace-owned shared tables. */
     public static function is_external_owner( $bare ) {
         return in_array( $bare, array( 'tz_customers', 'tz_sites', 'tz_services', 'tz_staff', 'tz_audit' ), true );
     }
@@ -85,15 +85,15 @@ final class TZFD_Tables {
     /** Checked resolution for new table or migration code. */
     public static function checked_name( $bare ) {
         if ( ! self::is_canonical( $bare ) || ! self::is_owned( $bare ) ) {
-            return new WP_Error( 'tzfd_invalid_owned_table', __( 'Not a canonical Front Desk-owned table.', 'titan-zero-trades-front-desk' ) );
+            return new WP_Error( 'tzfd_invalid_owned_table', __( 'Not a table owned by Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ) );
         }
         return self::name( $bare );
     }
 
-    /** Full name of a canonical Front Desk-owned table only. */
+    /** Full name of a canonical table owned by Scheduling & Enquiries Manager only. */
     public static function name( $bare ) {
         if ( ! self::is_owned( $bare ) ) {
-            return new WP_Error( 'tzfd_invalid_owned_table', __( 'Not a canonical Front Desk-owned table.', 'titan-zero-trades-front-desk' ) );
+            return new WP_Error( 'tzfd_invalid_owned_table', __( 'Not a table owned by Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ) );
         }
         global $wpdb;
         return $wpdb->prefix . $bare;

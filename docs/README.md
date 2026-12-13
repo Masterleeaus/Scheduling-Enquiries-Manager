@@ -4,7 +4,7 @@
 
 ## Product responsibility
 
-Single WordPress Front Desk plugin; local free booking remains functional, hosted integrations require explicit authority cutover.
+Single WordPress Scheduling & Enquiries Manager plugin; local free booking remains functional, hosted integrations require explicit authority cutover.
 
 ## Key references
 

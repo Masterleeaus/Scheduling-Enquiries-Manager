@@ -1,6 +1,6 @@
 <?php
 /**
- * Read-only data for the Front Desk UI pack. Uses the plugin's own read functions for headline figures,
+ * Read-only data for the Scheduling & Enquiries Manager UI pack. Uses the plugin's own read functions for headline figures,
  * bookings in a date window, and enquiries for the current company. Missing sources show as unavailable.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }

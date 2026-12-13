@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk - booking list "Update Status" button.
+ * Scheduling & Enquiries Manager - booking list "Update Status" button.
  * Replaces the inline onclick handler that used to be printed by
  * TZFD_Main_Class::filter_list(). Settings come from wp_localize_script()
  * as the tzfdUpsItem object (page, anonce, cal).

@@ -1,6 +1,6 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-/** Minimal safe Front Desk brand rendering when no shared brand library exists. */
+/** Minimal safe Scheduling & Enquiries Manager brand rendering when no shared brand library exists. */
 final class TZFD_Local_Brand {
     public static function allowed_html() { return array( 'span' => array( 'class' => true, 'aria-label' => true ), 'strong' => array(), 'em' => array(), 'div' => array( 'class' => true ), 'p' => array(), 'img' => array( 'src' => true, 'alt' => true, 'loading' => true ) ); }
     public static function status_tag( $icon, $label = '' ) { return '<span class="tzfd-status">' . esc_html( (string) $label ) . '</span>'; }
@@ -19,7 +19,7 @@ final class TZFD_Local_Brand {
         $step = (int) $step;
         if ( 1 === $step ) { return self::visual_html( 'images/brand/onboarding/front-desk-setup-flow.svg' ); }
         $url = plugin_dir_url( dirname( __FILE__ ) ) . 'images/ui-graphics/03-Onboarding/step-01.webp';
-        return '<div class="tzfd-visual-banner"><img loading="lazy" alt="" src="' . esc_url( $url ) . '"><div><strong>' . esc_html__( 'Set up your Front Desk', 'titan-zero-trades-front-desk' ) . '</strong><p>' . esc_html__( 'Configure services, availability and booking preferences.', 'titan-zero-trades-front-desk' ) . '</p></div></div>';
+        return '<div class="tzfd-visual-banner"><img loading="lazy" alt="" src="' . esc_url( $url ) . '"><div><strong>' . esc_html__( 'Set up Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ) . '</strong><p>' . esc_html__( 'Configure services, availability and booking preferences.', 'titan-zero-trades-front-desk' ) . '</p></div></div>';
     }
     /** Help walkthrough artwork for one topic. Unknown topics fall back to the calendar walkthrough. */
     public static function workflow_img( $topic = 'calendar' ) {

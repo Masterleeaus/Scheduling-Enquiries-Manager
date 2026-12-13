@@ -4,9 +4,9 @@
  * Lead intake from Titan Zero Business Builder.
  *
  * Builder fires do_action( 'tz_builder_lead_captured', $payload ). This class listens and stores
- * the enquiry in Front Desk's own tz_enquiries table, stamped with the company from the payload.
+ * the enquiry in Scheduling & Enquiries Manager's own tz_enquiries table, stamped with the company from the payload.
  * It writes nothing to any other plugin's table. Builder refuses lead intake when nothing listens
- * on this hook, so registering here is what lets Builder's leads reach Front Desk.
+ * on this hook, so registering here is what lets Builder's leads reach Scheduling & Enquiries Manager.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -115,7 +115,7 @@ final class TZFD_Lead_Intake {
         if ( '' === $name && '' === $email && '' === $phone && '' === $enquiry ) { return 0; }
 
         $received = isset( $payload['received'] ) && is_scalar( $payload['received'] ) ? sanitize_text_field( (string) $payload['received'] ) : '';
-        // Builder data is external to Front Desk; reject impossible calendar dates, not just invalid formats.
+        // Builder data is external to Scheduling & Enquiries Manager; reject impossible calendar dates, not just invalid formats.
         $received_date = false;
         if ( preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $received ) ) {
             $received_date = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $received, new DateTimeZone( 'UTC' ) );
@@ -149,7 +149,7 @@ final class TZFD_Lead_Intake {
         // A duplicate is a success, not a failure: return the stored row so the caller shows the same confirmation. Nothing is stored twice.
         if ( $dupe ) { return (int) $dupe; }
         self::ensure_consent_column( $table );
-        $ok    = $wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Front Desk's own table; company_id set above.
+        $ok    = $wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Scheduling & Enquiries Manager's own table; company_id set above.
         if ( ! $ok ) { return 0; }
         $new_id = (int) $wpdb->insert_id;
         // Rules triage after the enquiry is saved. A triage failure never loses or changes the enquiry.

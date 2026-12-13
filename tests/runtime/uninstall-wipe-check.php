@@ -1,6 +1,6 @@
 <?php
 /**
- * Opt-in uninstall check. DESTRUCTIVE: drops Front Desk tables on the disposable site.
+ * Opt-in uninstall check. DESTRUCTIVE: drops Scheduling & Enquiries Manager tables on the disposable site.
  * Run in its own process, after the other runtime checks:
  *   wp eval-file tests/runtime/uninstall-wipe-check.php --user=1
  * Output format matches wp-runtime-tests.php ("PASS|FAIL|GAP name -- detail").

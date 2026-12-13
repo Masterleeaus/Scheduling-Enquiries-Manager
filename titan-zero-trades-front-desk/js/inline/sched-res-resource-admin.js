@@ -1,5 +1,5 @@
 /**
- * Titan Zero Trades: Front Desk, Workers and locations screens.
+ * Scheduling & Enquiries Manager, Workers and locations screens.
  * Asks for confirmation before a remove button submits. Replaces the inline onsubmit attribute.
  */
 (function () {

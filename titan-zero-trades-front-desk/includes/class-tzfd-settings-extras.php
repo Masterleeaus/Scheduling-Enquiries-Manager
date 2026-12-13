@@ -59,7 +59,7 @@ final class TZFD_Settings_Extras {
 		$profile = is_array( $profile ) ? $profile : array();
 		echo '<div class="tzfd-set-card tzfd-set-card-profile">';
 		echo '<h2>' . esc_html__( 'Business profile', 'titan-zero-trades-front-desk' ) . '</h2>';
-		echo '<p class="tzfd-set-intro">' . esc_html__( 'Your business details. Shown on the Front Desk dashboard and used on pages and in emails that name the business.', 'titan-zero-trades-front-desk' ) . '</p>';
+		echo '<p class="tzfd-set-intro">' . esc_html__( 'Your business details. Shown on the Scheduling & Enquiries Manager dashboard and used on pages and in emails that name the business.', 'titan-zero-trades-front-desk' ) . '</p>';
 		self::flash( 'profile' );
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( self::NONCE );

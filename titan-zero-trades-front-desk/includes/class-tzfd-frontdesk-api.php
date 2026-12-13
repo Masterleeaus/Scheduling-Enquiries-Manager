@@ -6,20 +6,20 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-workspace-customer-owner.php';
 
 /**
- * TZ_FrontDesk: read-only API for the other Titan Zero Trades: Front Desk plugins.
+ * TZ_FrontDesk: read-only API for the other Scheduling & Enquiries Manager plugins.
  *
- * Every method returns plain arrays and never objects from Front Desk's own
+ * Every method returns plain arrays and never objects from Scheduling & Enquiries Manager's own
  * classes. Methods return [] when the id is not valid, the customer is not
- * found, nothing matches, or the table is unavailable. Front Desk is then
+ * found, nothing matches, or the table is unavailable. Scheduling & Enquiries Manager is then
  * treated as absent. Optional integrations should check class_exists( 'TZ_FrontDesk' ).
  *
  * Reads never write. The one write is set_booking_status(), which changes only
- * Front Desk's own booking rows, in the same transaction as its Front Desk audit record.
+ * Scheduling & Enquiries Manager's own booking rows, in the same transaction as its Scheduling & Enquiries Manager audit record.
  * Customer records for native bookings are read through TZFD_Local_Customers.
  *
  * Public surface (the whole list): bookings_for_customer, booking_exists, booking_form (reads);
  * set_booking_status and default_paid_status (Invoicing). Invoices and payments are not here. They belong to Titan Zero Invoicing (19 Oct split),
- * which exposes its own read API. Front Desk does not read those tables.
+ * which exposes its own read API. Scheduling & Enquiries Manager does not read those tables.
  */
 if ( ! class_exists( 'TZFD_FrontDesk' ) ) {
 final class TZFD_FrontDesk {
@@ -149,12 +149,12 @@ final class TZFD_FrontDesk {
      *
      * Returns WP_Error with an HTTP-style code in data['status'] on refusal:
      * 400 bad id or status, 403 no company, 404 booking not found in this company,
-     * 409 booking has no apps, 422 status not in the Front Desk status list (and 'paid', always),
-     * 500 database or audit failure, 503 Front Desk or local audit not loaded.
+     * 409 booking has no apps, 422 status not in the Scheduling & Enquiries Manager status list (and 'paid', always),
+     * 500 database or audit failure, 503 Scheduling & Enquiries Manager or local audit not loaded.
      * Background callers (cron, webhook) need company context: Invoicing sets the tz_current_company_id filter.
      *
      * @param int    $booking_id tz_bookings.id
-     * @param string $status     One of the Front Desk status values (see get_status_list()). 'Approved' or '' for the approved state.
+     * @param string $status     One of the Scheduling & Enquiries Manager status values (see get_status_list()). 'Approved' or '' for the approved state.
      * @return array|WP_Error    array( 'booking_id', 'status', 'changed' ) on success.
      */
     public static function set_booking_status( $booking_id, $status ) {
@@ -166,12 +166,12 @@ final class TZFD_FrontDesk {
             return new WP_Error( 'tzfd_bad_input', __( 'A valid booking id and status are needed.', 'titan-zero-trades-front-desk' ), array( 'status' => 400 ) );
         }
         $status = trim( $status );
-        // 'paid' is payment status and belongs to Titan Zero Invoicing. Front Desk never stores it, so refuse it
+        // 'paid' is payment status and belongs to Titan Zero Invoicing. Scheduling & Enquiries Manager never stores it, so refuse it
         // here by name, before the status list is read, whatever that list contains.
         if ( 'paid' === strtolower( $status ) ) {
             return new WP_Error( 'tzfd_bad_status', __( 'That booking status is not allowed.', 'titan-zero-trades-front-desk' ), array( 'status' => 422 ) );
         }
-        // The UI shows "Approved" but Front Desk stores that state as an empty string (TZFD_Lifecycle_Rules).
+        // The UI shows "Approved" but Scheduling & Enquiries Manager stores that state as an empty string (TZFD_Lifecycle_Rules).
         // Both '' and 'Approved' mean that state. The label is what callers get back.
         $stored = in_array( $status, array( '', 'Approved' ), true ) ? '' : $status;
         $label  = ( '' === $stored ) ? 'Approved' : $stored;
@@ -184,7 +184,7 @@ final class TZFD_FrontDesk {
         $plugin = isset( $GLOBALS['tz_plugin'] ) ? $GLOBALS['tz_plugin'] : null;
         if ( ! is_object( $plugin ) || ! method_exists( $plugin, 'get_status_list' )
             || ! class_exists( 'TZFD_Lifecycle_Rules' ) || ! class_exists( 'TZFD_Local_Audit' ) || ! method_exists( 'TZFD_Local_Audit', 'insert' ) ) {
-            return new WP_Error( 'tzfd_unavailable', __( 'Front Desk or the audit log is not available.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
+            return new WP_Error( 'tzfd_unavailable', __( 'Scheduling & Enquiries Manager or the audit log is not available.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
         }
         if ( ! TZFD_Lifecycle_Rules::is_allowed_admin_status( $stored, $plugin->get_status_list() ) ) {
             return new WP_Error( 'tzfd_bad_status', __( 'That booking status is not allowed.', 'titan-zero-trades-front-desk' ), array( 'status' => 422 ) );
@@ -194,7 +194,7 @@ final class TZFD_FrontDesk {
         $actor = (int) get_current_user_id();
         $level = $actor ? 'user' : 'system';
 
-        // Front Desk owns bookings; Front Desk owns its local audit journal. A MyISAM table breaks atomic status/audit updates.
+        // Scheduling & Enquiries Manager owns bookings; Scheduling & Enquiries Manager owns its local audit journal. A MyISAM table breaks atomic status/audit updates.
         if ( ! TZFD_Transaction_Storage::require_innodb( array( $table, TZFD_Local_Audit::table_name() ) ) ) {
             return new WP_Error( 'tzfd_transaction_storage_required', __( 'Booking and audit tables must use InnoDB.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
         }
@@ -304,9 +304,9 @@ final class TZFD_FrontDesk {
     }
 
     /**
-     * The status Invoicing should set after a full payment: the Front Desk value chosen in
-     * "Default status of paid bookings" (booking settings). Returns 'Approved' when unset or not a Front Desk
-     * status, and null when Front Desk is not loaded.
+     * The status Invoicing should set after a full payment: the Scheduling & Enquiries Manager value chosen in
+     * "Default status of paid bookings" (booking settings). Returns 'Approved' when unset or not a Scheduling & Enquiries Manager
+     * status, and null when Scheduling & Enquiries Manager is not loaded.
      *
      * @return string|null
      */
@@ -315,7 +315,7 @@ final class TZFD_FrontDesk {
         if ( ! is_object( $plugin ) || ! method_exists( $plugin, 'get_option' ) ) { return null; }
         $value = trim( (string) $plugin->get_option( 'defaultpaidstatus', '' ) );
         if ( '' === $value || 'Approved' === $value || 'paid' === strtolower( $value ) ) { return 'Approved'; }
-        // Anything that is not a Front Desk status (for example a value saved from a crafted form) falls back to Approved.
+        // Anything that is not a Scheduling & Enquiries Manager status (for example a value saved from a crafted form) falls back to Approved.
         if ( ! method_exists( $plugin, 'get_status_list' ) || ! TZFD_Lifecycle_Rules::is_allowed_admin_status( $value, $plugin->get_status_list() ) ) {
             return 'Approved';
         }

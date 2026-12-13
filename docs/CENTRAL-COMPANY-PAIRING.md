@@ -4,7 +4,7 @@ Status: local side implemented and tested (`includes/class-tzfd-central-tenant.p
 
 ## 1. Where the local integer `company_id` is used
 
-Front Desk has one site-local company scope. `TZFD_Local_Business::id()` returns `1` on every site, and `TZFD_Scoped_Store::company_id()` wraps it. The value is a `bigint unsigned` column, not a Central identifier.
+Scheduling & Enquiries Manager has one site-local company scope. `TZFD_Local_Business::id()` returns `1` on every site, and `TZFD_Scoped_Store::company_id()` wraps it. The value is a `bigint unsigned` column, not a Central identifier.
 
 | Area | Storage | Local scope |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ The pairing assertion itself is checked for: signature (HMAC-SHA256 over timesta
 Status: the admin screen is on the AI Services page (`TZFD_AI_Services_Page`). It calls `TZFD_AI_Pairing::pair()`, which calls `TZFD_Central_Tenant::connect()`. The connect control is enabled only when a pairing endpoint is configured (constant or filter), so it stays disabled by default. Disconnect also removes the Central pairing and its credential (`TZFD_AI_Connector::disconnect()`).
 
 1. In Supercharged, create a pairing code. (Owner decision, 2026-11-18: the site owner enters a pairing code shown by Supercharged.)
-2. Enter the code in Front Desk and connect the site. This step needs the admin screen and the pairing endpoint, both still open.
+2. Enter the code in Scheduling & Enquiries Manager and connect the site. This step needs the admin screen and the pairing endpoint, both still open.
 3. Check the status: connected, company, expiry. The credential is never shown.
 
 ## 5. Troubleshooting

@@ -1,5 +1,5 @@
 <?php
-/** Explicit audited Front Desk add-on manifest (Pass 3).
+/** Explicit audited Scheduling & Enquiries Manager add-on manifest (Pass 3).
  * Compatibility entries MUST remain until migration and dependent consumers are verified.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }

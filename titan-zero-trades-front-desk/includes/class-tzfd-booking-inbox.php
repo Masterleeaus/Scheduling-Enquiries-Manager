@@ -1,6 +1,6 @@
 <?php
 /**
- * Front Desk booking-only inbox decision engine.
+ * Scheduling & Enquiries Manager booking-only inbox decision engine.
  * Pure decisions: authenticated channel adapters own persistence, delivery,
  * booking commits, and customer identity verification.
  */

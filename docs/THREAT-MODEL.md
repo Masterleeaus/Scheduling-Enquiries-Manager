@@ -54,7 +54,7 @@ Each line is a run of the runtime suite on the shared site under `flock /home/cl
 ## 6. Not verified yet
 
 - PHP 8.1, 8.2 and 8.4. Only PHP 8.3.6 is installed on the test machine, and no other PHP version can be installed from the package manager here.
-- Oversell through the public front desk form (A18). The form is rendered by script and needs a security code. The guided booking engine in `class-tzfd-guided-booking.php` is not on any public path.
+- Oversell through the public booking form (A18). The form is rendered by script and needs a security code. The guided booking engine in `class-tzfd-guided-booking.php` is not on any public path.
 - Customer reschedule end to end (part of B13).
 - Session-switch exposure through the public form, beyond the unit-level checks above.
 

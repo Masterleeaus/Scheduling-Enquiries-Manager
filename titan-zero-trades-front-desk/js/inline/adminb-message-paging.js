@@ -1,5 +1,5 @@
 /*
- * Front Desk, Bookings list: pressing Enter in the page box opens that page.
+ * Scheduling & Enquiries Manager, Bookings list: pressing Enter in the page box opens that page.
  * The address to build on is in the box's data-base-url attribute.
  */
 (function () {

@@ -1065,7 +1065,7 @@ class TZFD_FrontDeskPlugin extends TZFD_BOOK_BaseClass {
 
 
     public function admin_menu() {
-        // No top-level menu and no Settings > Options entry here: Titan Zero Trades: Front Desk owns the one menu (R04).
+        // No top-level menu and no Settings > Options entry here: Scheduling & Enquiries Manager owns the one menu (R04).
         // The rest of the Workspace menu (Dashboard, Calendar, Bookings, Services, Addons, Settings)
         // and the Settings tabs are added by TZFD_Admin_Menu. See includes/class-tzfd-admin-menu.php.
 
@@ -1803,7 +1803,7 @@ public function render_form_admin( $atts ) {
             $excluded_tzfdcalendar = ',,'.get_option('tz_fd_schcalcontent_exclude','').','; // fields excluded form multi view calendar
 
             // Owner decision (#183): a stored row with an unreadable payload is skipped, not fatal. The row is logged and
-            // flagged to the admin (Front Desk notice), so the problem stays visible; public booking keeps working.
+            // flagged to the admin (Scheduling & Enquiries Manager notice), so the problem stays visible; public booking keeps working.
             $tzfd_unreadable = TZFD_Public_Slot_Records::unreadable_row_ids( $tzfd_myrows );
             TZFD_Public_Slot_Records::record_skipped_rows( $formid, $tzfd_unreadable );
             for ($tzfd_i=0; $tzfd_i < count($tzfd_myrows); $tzfd_i++)
@@ -2149,7 +2149,7 @@ public function render_form_admin( $atts ) {
 
         $founddata = false;
         $tzfd_local_params = array();
-        // Discount hook: Quotes and Invoicing apply their discounts through this filter. Front Desk has no coupons.
+        // Discount hook: Quotes and Invoicing apply their discounts through this filter. Scheduling & Enquiries Manager has no coupons.
         $tzfd_price = (float) apply_filters( 'tzfd_invoice_amount', (float) $tzfd_price, array( 'formid' => (int) $this->item, 'itemnumber' => 0 ) );
         $tzfd_price = (float) apply_filters( 'tz_fd_invoice_amount', $tzfd_price, array( 'formid' => (int) $this->item, 'itemnumber' => 0 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- legacy alias: fires the pre-rename hook name for one release
         $tzfd_price = number_format( $tzfd_price, 2, '.', '' );
@@ -2228,7 +2228,7 @@ public function render_form_admin( $atts ) {
                 echo esc_html__( 'Invalid customer selection. Refresh the booking form and choose a customer.', 'titan-zero-trades-front-desk' );
                 exit;
             }
-            // The Add Booking selector is backed by Front Desk's own customer table.
+            // The Add Booking selector is backed by Scheduling & Enquiries Manager's own customer table.
             // Never resolve its numeric IDs against Workspace: the two stores can
             // independently contain a customer with the same integer ID.
             require_once __DIR__ . '/includes/class-tzfd-local-customers.php';

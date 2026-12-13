@@ -2,7 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Static, bundled artwork catalogue. No user-provided paths are accepted. */
 final class TZFD_UI_Graphics {
-    /** Brand icons (images/brand/icons) that may be drawn on Front Desk screens. */
+    /** Brand icons (images/brand/icons) that may be drawn on Scheduling & Enquiries Manager screens. */
     const BRAND_ICONS = array(
         'addons', 'ai-receptionist', 'analytics', 'automation', 'availability', 'bookings', 'calendar', 'customers',
         'dashboard', 'forms', 'inbox', 'integrations', 'locations', 'notifications', 'payments', 'search',

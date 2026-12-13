@@ -1,6 +1,6 @@
 <?php
 /**
- * Front Desk access. One capability, granted to administrators and to the two Titan Zero
+ * Scheduling & Enquiries Manager access. One capability, granted to administrators and to the two Titan Zero
  * WordPress roles that Workspace adds: titan_zero_worker and titan_zero_manager.
  * Editors and other WordPress roles do not receive it. AI levels play no part here.
  */

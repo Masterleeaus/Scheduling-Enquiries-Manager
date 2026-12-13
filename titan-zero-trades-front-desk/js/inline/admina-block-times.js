@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, block times screen (admin only).
+ * Scheduling & Enquiries Manager, block times screen (admin only).
  * Moved out of the inline <script> block in tzfd-admin-int-block-times.inc.php (review item R2).
  * Server strings come from tzfdBlockTimesData, set with wp_localize_script().
  */

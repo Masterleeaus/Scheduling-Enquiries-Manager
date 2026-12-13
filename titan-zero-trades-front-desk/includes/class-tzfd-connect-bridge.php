@@ -1,6 +1,6 @@
 <?php
 /**
- * Connect -> Front Desk: opt-in, tenant-verified, idempotent enquiry handoff.
+ * Connect -> Scheduling & Enquiries Manager: opt-in, tenant-verified, idempotent enquiry handoff.
  * No guessed tenant-to-company mappings, customer identities or automatic sends.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }

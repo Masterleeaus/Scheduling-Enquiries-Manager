@@ -77,15 +77,15 @@ update_option( TZFD_Setup_Checklist::CONSENT_OPTION, false, false );
 // 4. No admin notice is added by this screen's own source (static check of the plugin file).
 tzfd_sp_ok( 'setup-page: class adds no admin notice', false === strpos( (string) file_get_contents( $tzfd_inc . 'class-tzfd-setup-page.php' ), 'admin_notices' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads the plugin's own source.
 
-// 4b. The Get started screen shows no admin notice, even when a Front Desk reminder is due (issue #366).
-// Positive control first: the speed reminder shows on another Front Desk screen, so the empty result below means something.
+// 4b. The Get started screen shows no admin notice, even when a Scheduling & Enquiries Manager reminder is due (issue #366).
+// Positive control first: the speed reminder shows on another Scheduling & Enquiries Manager screen, so the empty result below means something.
 delete_user_meta( 1, 'tz_fd_notice_dismissed_speed' );
 $sp_get_before = isset( $_GET['page'] ) ? $_GET['page'] : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- test harness.
 $_GET['page']  = 'tzfd-booking-report';
 ob_start();
 TZFD_Admin_Notices::render();
 $sp_control = ob_get_clean();
-tzfd_sp_ok( 'setup-page: control, a Front Desk reminder shows on another screen', false !== strpos( $sp_control, 'Booking availability can be cached' ) );
+tzfd_sp_ok( 'setup-page: control, a Scheduling & Enquiries Manager reminder shows on another screen', false !== strpos( $sp_control, 'Booking availability can be cached' ) );
 $_GET['page'] = TZFD_Setup_Page::PAGE;
 ob_start();
 TZFD_Admin_Notices::render();

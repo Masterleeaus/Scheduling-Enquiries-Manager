@@ -3,7 +3,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/includes/class-tzfd-request-scalar.php';
-/* Front Desk boot. Loads with standalone services or optional suite integrations. */
+/* Scheduling & Enquiries Manager boot. Loads with standalone services or optional suite integrations. */
 global $tzfd_plugin, $tzfd_addons_active_list, $tzfd_addons_objs_list;
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-business-schema.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-scoped-store.php';
@@ -168,7 +168,7 @@ add_action( 'admin_notices', function () {
 add_action( 'media_buttons', array($tzfd_plugin, 'insert_button'), 11);
 add_action( 'init', array($tzfd_plugin, 'data_management'));
 add_action( 'wp_loaded', array($tzfd_plugin, 'data_management_loaded'));
-// Front Desk boots during plugins_loaded. A callback added at a lower priority than the running one is never called,
+// Scheduling & Enquiries Manager boots during plugins_loaded. A callback added at a lower priority than the running one is never called,
 // so when plugins_loaded has already started, run the loader now. Otherwise the add-on loader (and the setup wizard
 // class) never loads on web requests and admin.php?page=tzfd-setup returns "not allowed".
 if ( did_action( 'plugins_loaded' ) ) {

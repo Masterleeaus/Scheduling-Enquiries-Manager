@@ -1,5 +1,5 @@
 <?php
-/** Strict scalar request parsing for Front Desk administrative actions. */
+/** Strict scalar request parsing for Scheduling & Enquiries Manager administrative actions. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZFD_Request_Value {
     /** Reject arrays/objects instead of triggering warnings in WordPress sanitizers. */

@@ -19,7 +19,7 @@ require_once __DIR__ . '/class-tzfd-customer-rescheduling.php';
  * page layout) and a client portal. Clients sign in with their email address: they get a one-time
  * link that lasts 20 minutes and opens a session for 2 hours. The portal lists their bookings, with
  * the same signed cancel and reschedule links used in booking emails. Quotes are listed by Titan Zero Quotes
- * through the tzfd_client_portal_sections action (19 Oct split); Front Desk never reads quote tables.
+ * through the tzfd_client_portal_sections action (19 Oct split); Scheduling & Enquiries Manager never reads quote tables.
  *
  * The portal never reveals whether an email address has records: the reply is the same either way.
  */

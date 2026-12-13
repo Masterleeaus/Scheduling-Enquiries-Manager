@@ -1,4 +1,4 @@
-Titan Zero Trades: Front Desk: third-party notices
+Scheduling & Enquiries Manager: third-party notices
 =================================================
 
 PLUGIN LICENCE
@@ -164,7 +164,7 @@ Source: dist/es5/rrule.js in the rrule 2.8.1 npm package, the latest rrule relea
   (checked 2026-10-14).
 Project: https://github.com/jakubroztocil/rrule (repository named in the npm package).
 Verified: the file matches dist/es5/rrule.js line for line, except that the modulo function was rewritten (section 5a) and one block was appended
-  after the library code. That block begins with the comment "Titan Zero Front Desk: the
+  after the library code. That block begins with the comment "Scheduling & Enquiries Manager: the
   calendar works in local wall-clock time". It converts local dates to UTC and back, and
   replaces RRule with the wrapper.
 Licence: BSD-3-Clause. Text from the package's LICENCE file, which includes the

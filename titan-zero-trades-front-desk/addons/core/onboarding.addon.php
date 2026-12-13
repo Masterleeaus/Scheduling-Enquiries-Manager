@@ -949,7 +949,7 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
             $packs = TZFD_Vertical_Packs::available();
 
             echo '<div class="wrap"><h1>🧭 ' . esc_html__( 'Preset Setup', 'titan-zero-trades-front-desk' ) . '</h1>';
-            // Setup-flow banner (Front Desk brand code).
+            // Setup-flow banner (Scheduling & Enquiries Manager brand code).
             echo wp_kses( TZFD_Local_Brand::setup_flow( $step ), TZFD_Local_Brand::allowed_html() );
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only error text from a redirect; it is sanitized, escaped and changes no state.
             $setup_error = isset( $_GET['error'] ) ? tzfd_request_text( 'get', 'error' ) : '';

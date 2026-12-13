@@ -1,5 +1,5 @@
 /*
- * Front Desk, Help and FAQ (tzfd-help.inc.php). Filters the help items as the visitor types.
+ * Scheduling & Enquiries Manager, Help and FAQ (tzfd-help.inc.php). Filters the help items as the visitor types.
  */
 (function () {
     'use strict';

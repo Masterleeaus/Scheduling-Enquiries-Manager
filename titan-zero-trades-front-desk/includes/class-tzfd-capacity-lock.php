@@ -1,6 +1,6 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned custom tables. Direct queries are intentional: caching these results would serve stale bookings. Values are bound with prepare() or %i placeholders; queries built from fragments are reviewed where marked.
-/** Per-form advisory mutex for supported Titan Zero Trades: Front Desk capacity write paths. GPL-2.0-only. */
+/** Per-form advisory mutex for supported Scheduling & Enquiries Manager capacity write paths. GPL-2.0-only. */
 if (!defined('ABSPATH')) { exit; }
 
 final class TZFD_Capacity_Lock {

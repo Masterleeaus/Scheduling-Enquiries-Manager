@@ -61,7 +61,7 @@ final class TZFD_Business_Knowledge {
         ) );
     }
 
-    /** Staff who can use the front desk, for the current company only. */
+    /** Staff who can use Scheduling & Enquiries Manager, for the current company only. */
     public static function can_read() {
         return function_exists( 'current_user_can' ) && current_user_can( 'tz_fd_access' ) && self::company() > 0;
     }

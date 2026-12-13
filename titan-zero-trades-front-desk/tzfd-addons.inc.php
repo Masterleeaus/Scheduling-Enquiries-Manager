@@ -11,7 +11,7 @@ if ( !is_admin() )
 }
 
 if ( ! is_user_logged_in() || ! current_user_can( 'tz_fd_access' ) ) {
-    wp_die( esc_html__( 'You cannot manage Front Desk add-ons.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
+    wp_die( esc_html__( 'You cannot manage Scheduling & Enquiries Manager add-ons.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 }
 
 global $wpdb, $tzfd_addons_active_list, $tzfd_addons_objs_list;
@@ -81,7 +81,7 @@ wp_localize_script( 'tzfd-adminb-addons', 'tzfdAdminBAddons', array(
 	'nonce'    => $tzfd_nonce,
 ) );
 
-// Only bookable and telephone add-ons are configurable in Front Desk.
+// Only bookable and telephone add-ons are configurable in Scheduling & Enquiries Manager.
 // Restore the full bundled inventory as a read-only compatibility catalogue.
 // Only audited booking/call modules are switchable; never silently enable legacy modules.
 $tzfd_compatibility_inventory = array();
@@ -128,7 +128,7 @@ $tzfd_wizard_active = isset( $tzfd_addons_objs_list['tzfdad-Onboarding'] ) && $t
 	<div class="tzfdad-ad-head">
 		<div>
 				<h1><?php echo wp_kses( TZFD_UI_Graphics::brand_html( 'addons' ), TZFD_UI_Graphics::allowed_html() ); ?><?php esc_html_e( 'Add-ons', 'titan-zero-trades-front-desk' ); ?></h1>
-			<p class="tzfdad-ad-sub"><?php esc_html_e( 'Manage Front Desk booking and communication features. Your existing selections are kept.', 'titan-zero-trades-front-desk' ); ?></p>
+			<p class="tzfdad-ad-sub"><?php esc_html_e( 'Manage Scheduling & Enquiries Manager booking and communication features. Your existing selections are kept.', 'titan-zero-trades-front-desk' ); ?></p>
 		</div>
 		<div class="tzfdad-ad-actions">
 			<a class="tzfdad-ad-back" href="<?php echo esc_url( admin_url( 'admin.php?page=' . $this->menu_parameter ) ); ?>">&larr; <?php esc_html_e( 'Back to dashboard', 'titan-zero-trades-front-desk' ); ?></a>

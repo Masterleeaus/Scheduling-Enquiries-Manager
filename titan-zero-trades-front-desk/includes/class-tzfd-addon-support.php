@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/../includes/class-tzfd-request-scalar.php';
 
 /**
- * Shared helpers for the Titan Zero Trades: Front Desk add-on implementations.
+ * Shared helpers for the Scheduling & Enquiries Manager add-on implementations.
  *
  * Most methods are pure (no database or WordPress state) so they can be
  * exercised directly. Storage and rendering helpers are thin wrappers over

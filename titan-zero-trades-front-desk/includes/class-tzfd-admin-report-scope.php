@@ -1,6 +1,6 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
-/** Tenant boundary for legacy Front Desk admin read/export screens. */
+/** Tenant boundary for legacy Scheduling & Enquiries Manager admin read/export screens. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-scoped-store.php';
 

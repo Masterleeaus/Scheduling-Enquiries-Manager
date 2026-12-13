@@ -9,8 +9,8 @@ require_once __DIR__ . '/class-tzfd-quote-request-classifier.php';
 /**
  * Enquiry review: a minimal list and status view for tz_enquiries (Business Builder leads).
  *
- * Front Desk owns tz_enquiries. Every read and write is company-scoped (TZFD_Scoped_Store::company_id()). A status change is one
- * UPDATE with company_id in the WHERE, and its Front Desk audit record (TZFD_Local_Audit::insert) commits in the same transaction.
+ * Scheduling & Enquiries Manager owns tz_enquiries. Every read and write is company-scoped (TZFD_Scoped_Store::company_id()). A status change is one
+ * UPDATE with company_id in the WHERE, and its Scheduling & Enquiries Manager audit record (TZFD_Local_Audit::insert) commits in the same transaction.
  * Statuses: new (set on intake), reviewed, closed. Turning an enquiry into a booking is not done here.
  */
 final class TZFD_Enquiry_Review {
@@ -61,7 +61,7 @@ final class TZFD_Enquiry_Review {
             return new WP_Error( 'tzfd_unavailable', __( 'The audit log is not available.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
         }
         $table = $wpdb->prefix . TZFD_Tables::ENQUIRIES;
-        // Front Desk owns its local audit journal, Front Desk owns tz_enquiries. Both writes must roll back together.
+        // Scheduling & Enquiries Manager owns its local audit journal, Scheduling & Enquiries Manager owns tz_enquiries. Both writes must roll back together.
         if ( ! TZFD_Transaction_Storage::require_innodb( array( $table, TZFD_Local_Audit::table_name() ) ) ) {
             return new WP_Error( 'tzfd_transaction_storage_required', __( 'Enquiry and audit tables must use InnoDB.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
         }
@@ -168,9 +168,9 @@ final class TZFD_Enquiry_Review {
         // phpcs:enable WordPress.Security.NonceVerification.Recommended
         $company = (int) TZFD_Scoped_Store::company_id();
         echo '<div class="wrap tzfd-admin-page"><h1>' . wp_kses( TZFD_UI_Graphics::brand_html( 'inbox' ), TZFD_UI_Graphics::allowed_html() ) . esc_html__( 'Enquiries', 'titan-zero-trades-front-desk' ) . '</h1>';
-        echo '<p class="description">' . esc_html__( 'Front Desk receives enquiries from your website directly. Review each request, follow up with the customer and update its status here. Create appointments from Bookings.', 'titan-zero-trades-front-desk' ) . '</p>';
+        echo '<p class="description">' . esc_html__( 'Scheduling & Enquiries Manager receives enquiries from your website directly. Review each request, follow up with the customer and update its status here. Create appointments from Bookings.', 'titan-zero-trades-front-desk' ) . '</p>';
         echo '<div class="tzfd-enquiry-publish"><h2>' . esc_html__( 'Add an enquiry form to your website', 'titan-zero-trades-front-desk' ) . '</h2>';
-        echo '<p>' . esc_html__( 'Create or edit a WordPress page and insert this shortcode. Enquiries are saved directly to Front Desk.', 'titan-zero-trades-front-desk' ) . '</p>';
+        echo '<p>' . esc_html__( 'Create or edit a WordPress page and insert this shortcode. Enquiries are saved directly to Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ) . '</p>';
         echo '<code>[tzfd_enquiry_form]</code> <a class="button button-primary" href="' . esc_url( admin_url( 'post-new.php?post_type=page' ) ) . '">' . esc_html__( 'Add enquiry form to a page', 'titan-zero-trades-front-desk' ) . '</a> ';
         echo '<a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=page' ) ) . '">' . esc_html__( 'Manage pages', 'titan-zero-trades-front-desk' ) . '</a></div>';
         if ( $saved ) { echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Enquiry status saved.', 'titan-zero-trades-front-desk' ) . '</p></div>'; }

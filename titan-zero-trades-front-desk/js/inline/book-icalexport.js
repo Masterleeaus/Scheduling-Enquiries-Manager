@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, iCal export settings (admin screens).
+ * Scheduling & Enquiries Manager, iCal export settings (admin screens).
  * Shows or hides the organizer fields and fills in the recommended time-zone offset.
  */
 (function () {

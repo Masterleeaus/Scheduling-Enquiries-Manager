@@ -1,7 +1,7 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
 /**
- * Titan Zero Front Desk: provider-neutral call lifecycle, v1.
+ * Scheduling & Enquiries Manager: provider-neutral call lifecycle, v1.
  * Explicit installer; no schema changes on ordinary plugin load.
  * Provider adapters MUST authenticate webhooks before calling record_event().
  */

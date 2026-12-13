@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, calendars list (admin only).
+ * Scheduling & Enquiries Manager, calendars list (admin only).
  * Moved out of the inline <script> block in tzfd-admin-int-list.inc.php (review item R2).
  * Server values come from tzfdListData, set with wp_localize_script():
  *   page     - admin menu slug

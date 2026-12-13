@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, booking form (tzfd-public-int.inc.php), front end and admin preview.
+ * Scheduling & Enquiries Manager, booking form (tzfd-public-int.inc.php), front end and admin preview.
  * The form carries its validation function name in data-tzfd-validate. Forms that a security
  * plugin (Anti-Spam by CleanTalk) can overwrite are re-wired every two seconds (data-tzfd-apbct).
  */

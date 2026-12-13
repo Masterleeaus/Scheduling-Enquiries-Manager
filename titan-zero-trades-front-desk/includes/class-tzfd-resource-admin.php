@@ -72,7 +72,7 @@ final class TZFD_Resource_Admin {
     }
 
     public static function catalog() {
-        // A capability grants Front Desk use, not permission to read an
+        // A capability grants Scheduling & Enquiries Manager use, not permission to read an
         // unscoped catalogue when Workspace cannot identify the company.
         if ( ! class_exists('TZFD_Scoped_Store', false) || TZFD_Scoped_Store::company_id() < 1 ) {
             return self::error('company',__( 'Select a company before accessing resources.', 'titan-zero-trades-front-desk' ),403);

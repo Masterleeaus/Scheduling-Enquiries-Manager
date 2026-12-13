@@ -200,7 +200,7 @@ TZFD_JS
 );
 
 
-// Booking/customer selection always uses the native Front Desk customer store.
+// Booking/customer selection always uses the native Scheduling & Enquiries Manager customer store.
 // Workspace may be installed later, but cannot replace local booking ownership.
 require_once __DIR__ . '/includes/class-tzfd-local-customers.php';
 require_once __DIR__ . '/includes/class-tzfd-admin-request-ids.php';

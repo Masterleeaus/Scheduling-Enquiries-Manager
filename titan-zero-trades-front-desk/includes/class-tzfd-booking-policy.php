@@ -1,6 +1,6 @@
 <?php
 /**
- * Titan Zero Front Desk booking policy decision engine.
+ * Scheduling & Enquiries Manager booking policy decision engine.
  * Pure, fail-closed, read-only decisions. It never confirms bookings or charges deposits.
  * GPL-2.0-only.
  */

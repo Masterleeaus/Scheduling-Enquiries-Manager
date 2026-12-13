@@ -255,7 +255,7 @@ final class TZFD_Human_Handoff {
     }
 
     /**
-     * Stores one structured handoff in Front Desk's own enquiry table, stamped with the company.
+     * Stores one structured handoff in Scheduling & Enquiries Manager's own enquiry table, stamped with the company.
      * The structured fields are written as labelled lines in the enquiry text, so no schema change is needed.
      * Returns the row id, or 0 when refused.
      */

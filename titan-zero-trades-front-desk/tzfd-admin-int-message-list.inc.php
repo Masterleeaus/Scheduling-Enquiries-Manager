@@ -139,7 +139,7 @@ else if (isset($_POST['del']) && tzfd_request_text( 'post', 'del' ) == 'all')
         $tzfd_message = __( 'The business context is unavailable; no bookings were deleted.', 'titan-zero-trades-front-desk' );
     }
 }
-// Payment status is owned by Titan Zero Invoicing (19 Oct split). Front Desk no longer writes a paid flag.
+// Payment status is owned by Titan Zero Invoicing (19 Oct split). Scheduling & Enquiries Manager no longer writes a paid flag.
 else if (isset($_POST['ld']) && tzfd_request_text( 'post', 'ld' ) != '')
 {
     if ( ! wp_verify_nonce( tzfd_request_text( 'post', "anonce" ), 'tz_fd_actions_booking' ) ) { $this->nonce_failed(); }

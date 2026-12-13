@@ -186,7 +186,7 @@ var split = function (str, sep, num) {
 };
 /**
  * Remainder whose sign follows the divisor (the Python-style modulo used by RFC 5545 rules).
- * Written for Titan Zero Front Desk; it does not reuse code from any other project.
+ * Written for Scheduling & Enquiries Manager; it does not reuse code from any other project.
  */
 var pymod = function (a, b) {
     var r = a % b;

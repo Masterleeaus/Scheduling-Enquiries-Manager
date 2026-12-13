@@ -1,4 +1,4 @@
-/* Pass 200: scoped, contrast-safe Front Desk administration design system. */
+/* Pass 200: scoped, contrast-safe Scheduling & Enquiries Manager administration design system. */
 body.tzfd-screen {--tzfd-bg:#06152e;--tzfd-panel:#102b4a;--tzfd-panel-alt:#172f4e;--tzfd-text:#edf7ff;--tzfd-muted:#bfd2e5;--tzfd-edge:#365777;--tzfd-accent:#00cfe8;}
 body.tzfd-screen #wpcontent {background:var(--tzfd-bg);}
 body.tzfd-screen #wpbody-content {padding-top:0!important;}

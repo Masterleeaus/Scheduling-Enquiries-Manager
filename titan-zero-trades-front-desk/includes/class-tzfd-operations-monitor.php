@@ -9,7 +9,7 @@ final class TZFD_Operations_Monitor {
         add_action( 'admin_post_tzfd_rearm_smart_tasks', array( __CLASS__, 'rearm' ) );
     }
     public static function menu() {
-        add_management_page( __( 'Front Desk Smart Tasks Health', 'titan-zero-trades-front-desk' ), __( 'Front Desk Smart Tasks', 'titan-zero-trades-front-desk' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+        add_management_page( __( 'Scheduling & Enquiries Manager Smart Tasks Health', 'titan-zero-trades-front-desk' ), __( 'Scheduling & Enquiries Manager Smart Tasks', 'titan-zero-trades-front-desk' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
     }
     /**
      * Health figures belong to the selected Workspace company, not the whole
@@ -75,11 +75,11 @@ final class TZFD_Operations_Monitor {
         if ( ! current_user_can( 'manage_options' ) ) { return; }
         $company = self::company_id();
         if ( ! $company ) {
-            echo '<div class="wrap"><h1>' . wp_kses( TZFD_UI_Graphics::brand_html( 'automation' ), TZFD_UI_Graphics::allowed_html() ) . esc_html__( 'Front Desk Smart Tasks Health', 'titan-zero-trades-front-desk' ) . '</h1><p>' . esc_html__( 'Select a company to view its delivery queue.', 'titan-zero-trades-front-desk' ) . '</p></div>';
+            echo '<div class="wrap"><h1>' . wp_kses( TZFD_UI_Graphics::brand_html( 'automation' ), TZFD_UI_Graphics::allowed_html() ) . esc_html__( 'Scheduling & Enquiries Manager Smart Tasks Health', 'titan-zero-trades-front-desk' ) . '</h1><p>' . esc_html__( 'Select a company to view its delivery queue.', 'titan-zero-trades-front-desk' ) . '</p></div>';
             return;
         }
         $data = self::snapshot();
-        echo '<div class="wrap"><h1>' . wp_kses( TZFD_UI_Graphics::brand_html( 'automation' ), TZFD_UI_Graphics::allowed_html() ) . esc_html__( 'Front Desk Smart Tasks — Delivery Health', 'titan-zero-trades-front-desk' ) . '</h1>';
+        echo '<div class="wrap"><h1>' . wp_kses( TZFD_UI_Graphics::brand_html( 'automation' ), TZFD_UI_Graphics::allowed_html() ) . esc_html__( 'Scheduling & Enquiries Manager Smart Tasks — Delivery Health', 'titan-zero-trades-front-desk' ) . '</h1>';
         echo '<p>' . esc_html__( 'This is delivery-queue monitoring, not the Workspace Smart Tasks totals. No AI/engine task separation is shown.', 'titan-zero-trades-front-desk' ) . '</p>';
         echo '<table class="widefat striped"><tbody>';
         foreach ( array( 'installed'=>__( 'Outbox table installed', 'titan-zero-trades-front-desk' ), 'pending'=>__( 'Pending deliveries', 'titan-zero-trades-front-desk' ), 'leased'=>__( 'Leased deliveries', 'titan-zero-trades-front-desk' ), 'accepted'=>__( 'Workspace-acknowledged deliveries', 'titan-zero-trades-front-desk' ), 'oldest_due'=>__( 'Oldest due (UTC)', 'titan-zero-trades-front-desk' ), 'next_run'=>__( 'Next scheduled worker (Unix timestamp)', 'titan-zero-trades-front-desk' ) ) as $field => $label ) {

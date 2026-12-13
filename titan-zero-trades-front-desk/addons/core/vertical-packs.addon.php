@@ -8,7 +8,7 @@ require_once __DIR__ . '/../../includes/class-tzfd-admin-write-guard.php';
 /**
  * Vertical Packs — industry presets
  *
- * Workspace owns the canonical vertical pack JSON. Front Desk uses that shared
+ * Workspace owns the canonical vertical pack JSON. Scheduling & Enquiries Manager uses that shared
  * manifest to seed the receptionist's knowledge base,
  * the price catalogue (handed to Titan Zero Quotes through a hook), service types, staff skills, urgency signals, and
  * extra AI instructions for a specific vertical. Install a pack and the AI
@@ -42,7 +42,7 @@ if ( ! class_exists( 'TZFD_Vertical_Packs' ) ) {
 
         function __construct() {
             $this->description = $this->tr_apply(
-                "Front Desk presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it.",
+                "Scheduling & Enquiries Manager presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it.",
                 'titan-zero-trades-front-desk'
             );
             if ( ! $this->addon_is_active() ) return;
@@ -397,10 +397,10 @@ if ( ! class_exists( 'TZFD_Vertical_Packs' ) ) {
                 }
             }
 
-            // 3. Reference Q&A is not stored by Front Desk any more. The count stays 0 for existing callers.
+            // 3. Reference Q&A is not stored by Scheduling & Enquiries Manager any more. The count stays 0 for existing callers.
             $kb_created = 0;
 
-            // 4. Catalog items. The price catalogue belongs to Titan Zero Quotes (19 Oct split). Front Desk does not
+            // 4. Catalog items. The price catalogue belongs to Titan Zero Quotes (19 Oct split). Scheduling & Enquiries Manager does not
             // write it. Quotes listens to this action and seeds its own catalogue from the pack.
             $cat_created = 0;
             if ( ! empty( $pack['catalog'] ) ) {

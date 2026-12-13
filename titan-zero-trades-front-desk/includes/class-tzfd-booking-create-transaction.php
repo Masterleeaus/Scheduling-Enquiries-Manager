@@ -1,6 +1,6 @@
 <?php
 /**
- * Atomic creation of a Front Desk booking and its final stored payload.
+ * Atomic creation of a Scheduling & Enquiries Manager booking and its final stored payload.
  * No post-save actions are invoked by this component.
  * GPL-2.0-only.
  */

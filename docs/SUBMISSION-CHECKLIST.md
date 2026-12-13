@@ -92,7 +92,7 @@ Open PRs, in the order the list returned them:
 | Contributors, Tags, Requires at least 6.6, Requires PHP 7.4, Tested up to 7.1 | Done (values present) | `readme.txt` lines 3, 4, 7, 9, 11 |
 | Stable tag matches Version | Done | Both 3.0.128 |
 | Installation wording "new plugin, not an upgrade" | Owner decision | Owner decision 1. `readme.txt` line 90 |
-| FAQ on upgrading from Appointment Hour Booking or Titan Front Desk | Partial | `readme.txt` line 157 says there is no import tool. It conflicts with a clean-update criterion if owner decision 1 chooses an update path |
+| FAQ on upgrading from Appointment Hour Booking or an earlier Titan Zero booking plugin | Partial | `readme.txt` line 157 says there is no import tool. It conflicts with a clean-update criterion if owner decision 1 chooses an update path |
 | FAQ "Does this version use AI?" | Open | Line 147 says the version contains no AI feature and does not contact any AI provider. See owner decision 3 |
 | External services section | Partial | `readme.txt` line 191 onward. See section 6 |
 | Screenshots section | Open | Not added (`WORDPRESS-ORG-READINESS.md` section 1) |

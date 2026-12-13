@@ -1,7 +1,7 @@
 <?php
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
 /**
- * Company-scoped store for Front Desk vertical settings and installed-pack state (19 Oct round 3).
+ * Company-scoped store for Scheduling & Enquiries Manager vertical settings and installed-pack state (19 Oct round 3).
  *
  * Before this, the pack and vertical settings were single site-wide options, so one business could see
  * or overwrite another business's pack state. Each value is now kept per company, in an option named

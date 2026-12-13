@@ -18,6 +18,7 @@ msgstr ""
 #: titan-zero-front-desk.php
 #: addons/bookings/dashboard-box.addon.php:147
 #: includes/class-tzfd-admin-menu.php:138
+#: includes/class-tzfd-admin-menu.php:139
 #: includes/class-tzfd-privacy-exporter.php:45
 #: tzfd-bootstrap.inc.php:220
 msgid "Scheduling & Enquiries Manager"
@@ -464,7 +465,7 @@ msgid "The add-on requires customers to enter a password before a booking is acc
 msgstr ""
 
 #: addons/core/base.addon.php:70
-msgid "Front Desk presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it."
+msgid "Scheduling & Enquiries Manager presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it."
 msgstr ""
 
 #: addons/core/base.addon.php:71
@@ -2033,10 +2034,6 @@ msgstr ""
 msgid "The portal builder is unavailable."
 msgstr ""
 
-#: includes/class-tzfd-admin-menu.php:139
-msgid "Front Desk"
-msgstr ""
-
 #: includes/class-tzfd-admin-menu.php:144
 #: includes/class-tzfd-admin-menu.php:388
 #: tzfd-help.inc.php:358
@@ -2178,11 +2175,11 @@ msgid "Welcome back, %s"
 msgstr ""
 
 #: includes/class-tzfd-admin-menu.php:399
-msgid "Front Desk is set up. The figures below show what needs you today."
+msgid "Scheduling & Enquiries Manager is set up. The figures below show what needs you today."
 msgstr ""
 
 #: includes/class-tzfd-admin-menu.php:399
-msgid "Front Desk is ready. Finish setup to open bookings."
+msgid "Scheduling & Enquiries Manager is ready. Finish setup to open bookings."
 msgstr ""
 
 #. translators: 1: steps done, 2: total steps.
@@ -2282,7 +2279,7 @@ msgid "No bookings in the next 7 days."
 msgstr ""
 
 #: includes/class-tzfd-admin-menu.php:451
-msgid "Front desk activity"
+msgid "Booking and enquiry activity"
 msgstr ""
 
 #: includes/class-tzfd-admin-menu.php:451
@@ -3539,7 +3536,7 @@ msgid "The enquiry does not belong to this company."
 msgstr ""
 
 #: includes/class-tzfd-automation.php:83
-msgid "Front Desk bookings are not available."
+msgid "Scheduling & Enquiries Manager bookings are not available."
 msgstr ""
 
 #: includes/class-tzfd-automation.php:96
@@ -4571,7 +4568,7 @@ msgid "Missing"
 msgstr ""
 
 #: includes/class-tzfd-enquiry-review.php:171
-msgid "Front Desk receives enquiries from your website directly. Review each request, follow up with the customer and update its status here. Create appointments from Bookings."
+msgid "Scheduling & Enquiries Manager receives enquiries from your website directly. Review each request, follow up with the customer and update its status here. Create appointments from Bookings."
 msgstr ""
 
 #: includes/class-tzfd-enquiry-review.php:172
@@ -4579,7 +4576,7 @@ msgid "Add an enquiry form to your website"
 msgstr ""
 
 #: includes/class-tzfd-enquiry-review.php:173
-msgid "Create or edit a WordPress page and insert this shortcode. Enquiries are saved directly to Front Desk."
+msgid "Create or edit a WordPress page and insert this shortcode. Enquiries are saved directly to Scheduling & Enquiries Manager."
 msgstr ""
 
 #: includes/class-tzfd-enquiry-review.php:174
@@ -4814,7 +4811,7 @@ msgid "That booking status is not allowed."
 msgstr ""
 
 #: includes/class-tzfd-frontdesk-api.php:187
-msgid "Front Desk or the audit log is not available."
+msgid "Scheduling & Enquiries Manager or the audit log is not available."
 msgstr ""
 
 #: includes/class-tzfd-frontdesk-api.php:199
@@ -5040,7 +5037,7 @@ msgstr ""
 
 #: includes/class-tzfd-legacy-privacy.php:42
 #: includes/class-tzfd-legacy-privacy.php:50
-msgid "Booking assistant chats from earlier Front Desk versions"
+msgid "Booking assistant chats from earlier Scheduling & Enquiries Manager versions"
 msgstr ""
 
 #: includes/class-tzfd-legacy-privacy.php:87
@@ -5060,7 +5057,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/class-tzfd-local-brand.php:22
-msgid "Set up your Front Desk"
+msgid "Set up Scheduling & Enquiries Manager"
 msgstr ""
 
 #: includes/class-tzfd-local-brand.php:22
@@ -5284,11 +5281,11 @@ msgstr ""
 
 #: includes/class-tzfd-operations-monitor.php:12
 #: includes/class-tzfd-operations-monitor.php:78
-msgid "Front Desk Smart Tasks Health"
+msgid "Scheduling & Enquiries Manager Smart Tasks Health"
 msgstr ""
 
 #: includes/class-tzfd-operations-monitor.php:12
-msgid "Front Desk Smart Tasks"
+msgid "Scheduling & Enquiries Manager Smart Tasks"
 msgstr ""
 
 #: includes/class-tzfd-operations-monitor.php:62
@@ -5304,7 +5301,7 @@ msgid "Select a company to view its delivery queue."
 msgstr ""
 
 #: includes/class-tzfd-operations-monitor.php:82
-msgid "Front Desk Smart Tasks — Delivery Health"
+msgid "Scheduling & Enquiries Manager Smart Tasks — Delivery Health"
 msgstr ""
 
 #: includes/class-tzfd-operations-monitor.php:83
@@ -5470,7 +5467,7 @@ msgid "This is the booking approval workflow. Its states drive validation, appro
 msgstr ""
 
 #: includes/class-tzfd-pipeline-screen.php:126
-msgid "Configure Front Desk"
+msgid "Configure Scheduling & Enquiries Manager"
 msgstr ""
 
 #: includes/class-tzfd-pipeline-screen.php:126
@@ -6476,7 +6473,7 @@ msgid "Business profile"
 msgstr ""
 
 #: includes/class-tzfd-settings-extras.php:62
-msgid "Your business details. Shown on the Front Desk dashboard and used on pages and in emails that name the business."
+msgid "Your business details. Shown on the Scheduling & Enquiries Manager dashboard and used on pages and in emails that name the business."
 msgstr ""
 
 #: includes/class-tzfd-settings-extras.php:77
@@ -6913,7 +6910,7 @@ msgstr ""
 
 #: includes/class-tzfd-tables.php:88
 #: includes/class-tzfd-tables.php:96
-msgid "Not a canonical Front Desk-owned table."
+msgid "Not a table owned by Scheduling & Enquiries Manager."
 msgstr ""
 
 #: includes/class-tzfd-telephony-adapter.php:30
@@ -6976,7 +6973,7 @@ msgid "Direct access not allowed."
 msgstr ""
 
 #: tzfd-addons.inc.php:14
-msgid "You cannot manage Front Desk add-ons."
+msgid "You cannot manage Scheduling & Enquiries Manager add-ons."
 msgstr ""
 
 #: tzfd-addons.inc.php:23
@@ -7016,7 +7013,7 @@ msgid "Add-on settings updated."
 msgstr ""
 
 #: tzfd-addons.inc.php:131
-msgid "Manage Front Desk booking and communication features. Your existing selections are kept."
+msgid "Manage Scheduling & Enquiries Manager booking and communication features. Your existing selections are kept."
 msgstr ""
 
 #: tzfd-addons.inc.php:134
@@ -8609,11 +8606,11 @@ msgid "Yes. Open your booking page in a private browser window, make a test book
 msgstr ""
 
 #: tzfd-help.inc.php:23
-msgid "Where is the Front Desk menu?"
+msgid "Where is the Scheduling & Enquiries Manager menu?"
 msgstr ""
 
 #: tzfd-help.inc.php:24
-msgid "Front Desk is in the main WordPress admin menu. Its items are Dashboard, Calendar, Bookings, Services, Workers & locations, Add-ons and Settings. Settings holds the other tools as tabs: Email reports, Troubleshooting, CSV export, Calendar display, Other settings, Help, Status update emails, Scheduling Preview, Preset Setup and Vertical Packs. Booking Orders, Schedule, Stats and the other calendar tools open from each calendar."
+msgid "Scheduling & Enquiries Manager is in the main WordPress admin menu. Its items are Dashboard, Calendar, Bookings, Services, Workers & locations, Add-ons and Settings. Settings holds the other tools as tabs: Email reports, Troubleshooting, CSV export, Calendar display, Other settings, Help, Status update emails, Scheduling Preview, Preset Setup and Vertical Packs. Booking Orders, Schedule, Stats and the other calendar tools open from each calendar."
 msgstr ""
 
 #: tzfd-help.inc.php:30
@@ -8689,7 +8686,7 @@ msgid "What is Scheduling Preview?"
 msgstr ""
 
 #: tzfd-help.inc.php:49
-msgid "It is a read-only planner for administrators under Front Desk. It previews daily, weekly or monthly visits against the calendar’s rules, recorded occupancy, capacity and service buffers. It does not create bookings or send messages."
+msgid "It is a read-only planner for administrators under Scheduling & Enquiries Manager. It previews daily, weekly or monthly visits against the calendar’s rules, recorded occupancy, capacity and service buffers. It does not create bookings or send messages."
 msgstr ""
 
 #: tzfd-help.inc.php:50
@@ -8977,7 +8974,7 @@ msgid "Why do I see a notice about booking availability?"
 msgstr ""
 
 #: tzfd-help.inc.php:145
-msgid "Administrators see reminders on Front Desk screens. The availability reminder suggests turning on Cache Booking Availability under Add-ons. Choose Remind me in 30 days to hide a reminder for a month. Only administrators see them."
+msgid "Administrators see reminders on Scheduling & Enquiries Manager screens. The availability reminder suggests turning on Cache Booking Availability under Add-ons. Choose Remind me in 30 days to hide a reminder for a month. Only administrators see them."
 msgstr ""
 
 #: tzfd-help.inc.php:151
@@ -8985,7 +8982,7 @@ msgid "Access and permissions"
 msgstr ""
 
 #: tzfd-help.inc.php:153
-msgid "Who can open the Front Desk menu?"
+msgid "Who can open the Scheduling & Enquiries Manager menu?"
 msgstr ""
 
 #: tzfd-help.inc.php:154
@@ -8997,7 +8994,7 @@ msgid "Who can change the settings?"
 msgstr ""
 
 #: tzfd-help.inc.php:156
-msgid "Front Desk screens are for Administrators and for the Titan Zero Worker and Titan Zero Manager WordPress roles. Editors and other roles have no Front Desk access. Which screens each role may use is set in Scheduling & Enquiries Manager."
+msgid "Scheduling & Enquiries Manager screens are for Administrators and for the Titan Zero Worker and Titan Zero Manager WordPress roles. Editors and other roles have no Scheduling & Enquiries Manager access. Which screens each role may use is set in Scheduling & Enquiries Manager."
 msgstr ""
 
 #: tzfd-help.inc.php:157
@@ -9041,7 +9038,7 @@ msgid "How do I change how the forms look?"
 msgstr ""
 
 #: tzfd-help.inc.php:173
-msgid "Front Desk has no custom CSS editor in this version. Add any CSS you need through your theme’s Additional CSS screen, then clear any page cache so visitors see the change."
+msgid "Scheduling & Enquiries Manager has no custom CSS editor in this version. Add any CSS you need through your theme’s Additional CSS screen, then clear any page cache so visitors see the change."
 msgstr ""
 
 #: tzfd-help.inc.php:174
@@ -9061,7 +9058,7 @@ msgid "On the Addons page. Each add-on has an on or off switch and its own setti
 msgstr ""
 
 #: tzfd-help.inc.php:178
-msgid "Which tabs can I reach from the Front Desk menu?"
+msgid "Which tabs can I reach from the Scheduling & Enquiries Manager menu?"
 msgstr ""
 
 #: tzfd-help.inc.php:179
@@ -9073,7 +9070,7 @@ msgid "How do I answer a personal data request?"
 msgstr ""
 
 #: tzfd-help.inc.php:181
-msgid "Front Desk adds its booking records to the WordPress personal data export, matched by the exact email address. Use Tools, then Export Personal Data in WordPress. To erase, use Tools, then Erase Personal Data: this deletes that address’s booking records automatically, and it cannot be undone."
+msgid "Scheduling & Enquiries Manager adds its booking records to the WordPress personal data export, matched by the exact email address. Use Tools, then Export Personal Data in WordPress. To erase, use Tools, then Erase Personal Data: this deletes that address’s booking records automatically, and it cannot be undone."
 msgstr ""
 
 #: tzfd-help.inc.php:189
@@ -9687,11 +9684,11 @@ msgid "The shortcode for one calendar, for example [TZFD_FRONT_DESK id=\"5\"]. P
 msgstr ""
 
 #: tzfd-help.inc.php:356
-msgid "Front Desk menu"
+msgid "Scheduling & Enquiries Manager menu"
 msgstr ""
 
 #: tzfd-help.inc.php:358
-msgid "Set up Front Desk (Start setup opens the setup wizard), at-a-glance counts, and the next appointments."
+msgid "Set up Scheduling & Enquiries Manager (Start setup opens the setup wizard), at-a-glance counts, and the next appointments."
 msgstr ""
 
 #: tzfd-help.inc.php:359
@@ -9799,7 +9796,7 @@ msgid "Add-on reference"
 msgstr ""
 
 #: tzfd-help.inc.php:444
-msgid "Each page of Scheduling & Enquiries Manager, what it is for, and where to find it. The Front Desk menu lists the main pages; the Settings tabs hold the rest."
+msgid "Each page of Scheduling & Enquiries Manager, what it is for, and where to find it. The Scheduling & Enquiries Manager menu lists the main pages; the Settings tabs hold the rest."
 msgstr ""
 
 #: tzfd-help.inc.php:450
@@ -10223,7 +10220,7 @@ msgid "Settings sections"
 msgstr ""
 
 #: tzfd-settings.inc.php:103
-msgid "Front Desk uses its own business settings and currency when operating independently."
+msgid "Scheduling & Enquiries Manager uses its own business settings and currency when operating independently."
 msgstr ""
 
 #: tzfd-settings.inc.php:106

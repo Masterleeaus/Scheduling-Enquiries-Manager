@@ -352,7 +352,7 @@ final class TZFD_Pipeline {
 
     /**
      * Runs $work with the request's company pinned to $company, then restores the previous scope. The pin
-     * uses the tz_current_company_id filter, the same hook Workspace and Front Desk use for company scope.
+     * uses the tz_current_company_id filter, the same hook Workspace and Scheduling & Enquiries Manager use for company scope.
      */
     private static function in_company( $company, $work ) {
         $company = absint( $company );

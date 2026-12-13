@@ -20,8 +20,8 @@ $tzfd_help_sections = array(
                    __( 'No. Settings, Addons and the setup wizards cover everything for a normal site. The Developers section describes optional hooks for people who extend the plugin.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Can I test it without taking real bookings?', 'titan-zero-trades-front-desk' ),
                    __( 'Yes. Open your booking page in a private browser window, make a test booking, then check that it appears in Booking Orders and that the confirmation email arrives. Use Block Times to close the test date afterwards if needed.', 'titan-zero-trades-front-desk' ) ),
-            array( __( 'Where is the Front Desk menu?', 'titan-zero-trades-front-desk' ),
-                   __( 'Front Desk is in the main WordPress admin menu. Its items are Dashboard, Calendar, Bookings, Services, Workers & locations, Add-ons and Settings. Settings holds the other tools as tabs: Email reports, Troubleshooting, CSV export, Calendar display, Other settings, Help, Status update emails, Scheduling Preview, Preset Setup and Vertical Packs. Booking Orders, Schedule, Stats and the other calendar tools open from each calendar.', 'titan-zero-trades-front-desk' ) ),
+            array( __( 'Where is the Scheduling & Enquiries Manager menu?', 'titan-zero-trades-front-desk' ),
+                   __( 'Scheduling & Enquiries Manager is in the main WordPress admin menu. Its items are Dashboard, Calendar, Bookings, Services, Workers & locations, Add-ons and Settings. Settings holds the other tools as tabs: Email reports, Troubleshooting, CSV export, Calendar display, Other settings, Help, Status update emails, Scheduling Preview, Preset Setup and Vertical Packs. Booking Orders, Schedule, Stats and the other calendar tools open from each calendar.', 'titan-zero-trades-front-desk' ) ),
         ),
     ),
 
@@ -46,7 +46,7 @@ $tzfd_help_sections = array(
             array( __( 'Can staff see blocked times in the admin calendar?', 'titan-zero-trades-front-desk' ),
                    __( 'Yes, if Show blocked times in the admin calendar is ticked under Advanced on the Calendar display tab.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'What is Scheduling Preview?', 'titan-zero-trades-front-desk' ),
-                   __( 'It is a read-only planner for administrators under Front Desk. It previews daily, weekly or monthly visits against the calendar’s rules, recorded occupancy, capacity and service buffers. It does not create bookings or send messages.', 'titan-zero-trades-front-desk' ) ),
+                   __( 'It is a read-only planner for administrators under Scheduling & Enquiries Manager. It previews daily, weekly or monthly visits against the calendar’s rules, recorded occupancy, capacity and service buffers. It does not create bookings or send messages.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'What are Workers, and what is the availability preview?', 'titan-zero-trades-front-desk' ),
                    __( 'Workers is for the people, equipment and rooms bookings use. Locations, a tab of Workers & locations, hold the places where they work: each location has a name, address, phone, timezone and the postcodes it covers. Each worker has a name, role, type, location, phone, email, notes, working days and hours, days off, how many bookings they take at once, and any time needed before or after each booking. Each location has a name, address, phone, timezone and the postcodes it covers. The availability preview checks who could take a booking. It does not book anything.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'How do I offer more than one place for a service?', 'titan-zero-trades-front-desk' ),
@@ -142,7 +142,7 @@ $tzfd_help_sections = array(
             array( __( 'What are vertical packs?', 'titan-zero-trades-front-desk' ),
                    __( 'Packs are ready-made presets for a vertical, with usual services and reference answers. Install one from Vertical Packs, then review the services and answers it adds and change any you do not want. You can also upload your own pack as a JSON file of up to 512 KB.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Why do I see a notice about booking availability?', 'titan-zero-trades-front-desk' ),
-                   __( 'Administrators see reminders on Front Desk screens. The availability reminder suggests turning on Cache Booking Availability under Add-ons. Choose Remind me in 30 days to hide a reminder for a month. Only administrators see them.', 'titan-zero-trades-front-desk' ) ),
+                   __( 'Administrators see reminders on Scheduling & Enquiries Manager screens. The availability reminder suggests turning on Cache Booking Availability under Add-ons. Choose Remind me in 30 days to hide a reminder for a month. Only administrators see them.', 'titan-zero-trades-front-desk' ) ),
         ),
     ),
 
@@ -150,10 +150,10 @@ $tzfd_help_sections = array(
         'id'    => 'access',
         'title' => __( 'Access and permissions', 'titan-zero-trades-front-desk' ),
         'items' => array(
-            array( __( 'Who can open the Front Desk menu?', 'titan-zero-trades-front-desk' ),
+            array( __( 'Who can open the Scheduling & Enquiries Manager menu?', 'titan-zero-trades-front-desk' ),
                    __( 'Administrators and the Titan Zero Worker and Titan Zero Manager roles can open it. Editors cannot. Each person then sees only the calendars they have been given access to.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Who can change the settings?', 'titan-zero-trades-front-desk' ),
-                   __( 'Front Desk screens are for Administrators and for the Titan Zero Worker and Titan Zero Manager WordPress roles. Editors and other roles have no Front Desk access. Which screens each role may use is set in Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ) ),
+                   __( 'Scheduling & Enquiries Manager screens are for Administrators and for the Titan Zero Worker and Titan Zero Manager WordPress roles. Editors and other roles have no Scheduling & Enquiries Manager access. Which screens each role may use is set in Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'How do I let a staff member manage one calendar?', 'titan-zero-trades-front-desk' ),
                    __( 'Open that calendar’s settings and turn on Allow selected users access also to the calendar settings. Then choose the users under Select users with access. Administrators always see every calendar.', 'titan-zero-trades-front-desk' ) ),
         ),
@@ -170,15 +170,15 @@ $tzfd_help_sections = array(
             array( __( 'What is the Troubleshooting tab for?', 'titan-zero-trades-front-desk' ),
                    __( 'It holds tools that check the bookings database table and apply any missing updates. Back up your database before you use them.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'How do I change how the forms look?', 'titan-zero-trades-front-desk' ),
-                   __( 'Front Desk has no custom CSS editor in this version. Add any CSS you need through your theme’s Additional CSS screen, then clear any page cache so visitors see the change.', 'titan-zero-trades-front-desk' ) ),
+                   __( 'Scheduling & Enquiries Manager has no custom CSS editor in this version. Add any CSS you need through your theme’s Additional CSS screen, then clear any page cache so visitors see the change.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'What happens to my data if I uninstall?', 'titan-zero-trades-front-desk' ),
                    __( 'By default, your bookings and settings are kept. To delete all plugin data when the plugin is removed, add <code>define( \'TZ_DELETE_DATA_ON_UNINSTALL\', true );</code> to wp-config.php before you uninstall. This cannot be undone.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Where are the add-on settings?', 'titan-zero-trades-front-desk' ),
                    __( 'On the Addons page. Each add-on has an on or off switch and its own settings block, with a Help link.', 'titan-zero-trades-front-desk' ) ),
-            array( __( 'Which tabs can I reach from the Front Desk menu?', 'titan-zero-trades-front-desk' ),
+            array( __( 'Which tabs can I reach from the Scheduling & Enquiries Manager menu?', 'titan-zero-trades-front-desk' ),
                    __( 'Settings opens the settings tabs. Help, Status update emails, Scheduling Preview, Preset Setup and Vertical Packs are tabs there too, and open their own pages with the same tab bar.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'How do I answer a personal data request?', 'titan-zero-trades-front-desk' ),
-                   __( 'Front Desk adds its booking records to the WordPress personal data export, matched by the exact email address. Use Tools, then Export Personal Data in WordPress. To erase, use Tools, then Erase Personal Data: this deletes that address’s booking records automatically, and it cannot be undone.', 'titan-zero-trades-front-desk' ) ),
+                   __( 'Scheduling & Enquiries Manager adds its booking records to the WordPress personal data export, matched by the exact email address. Use Tools, then Export Personal Data in WordPress. To erase, use Tools, then Erase Personal Data: this deletes that address’s booking records automatically, and it cannot be undone.', 'titan-zero-trades-front-desk' ) ),
         ),
     ),
 
@@ -337,7 +337,7 @@ $tzfd_help_addons = array(
     array( __( 'Vertical Packs (industry presets)', 'titan-zero-trades-front-desk' ), __( 'Trade presets with services, prices and reference answers.', 'titan-zero-trades-front-desk' ), __( 'Vertical Packs', 'titan-zero-trades-front-desk' ) ),
     array( __( 'Preset Setup', 'titan-zero-trades-front-desk' ), __( 'Starts a calendar from a vertical preset.', 'titan-zero-trades-front-desk' ), __( 'Settings, then Preset Setup', 'titan-zero-trades-front-desk' ) ),
 );
-/* Page reference: every Front Desk page, what it is for and where it is found. */
+/* Page reference: every Scheduling & Enquiries Manager page, what it is for and where it is found. */
 $tzfd_help_pages = array(
     array(
         'title' => __( 'Calendars', 'titan-zero-trades-front-desk' ),
@@ -353,9 +353,9 @@ $tzfd_help_pages = array(
         ),
     ),
     array(
-        'title' => __( 'Front Desk menu', 'titan-zero-trades-front-desk' ),
+        'title' => __( 'Scheduling & Enquiries Manager menu', 'titan-zero-trades-front-desk' ),
         'rows'  => array(
-            array( __( 'Dashboard', 'titan-zero-trades-front-desk' ), __( 'Set up Front Desk (Start setup opens the setup wizard), at-a-glance counts, and the next appointments.', 'titan-zero-trades-front-desk' ) ),
+            array( __( 'Dashboard', 'titan-zero-trades-front-desk' ), __( 'Set up Scheduling & Enquiries Manager (Start setup opens the setup wizard), at-a-glance counts, and the next appointments.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Calendar', 'titan-zero-trades-front-desk' ), __( 'Every booking from every calendar, in Day, Week or Month view. Filter to one calendar, and open a booking to go to its Booking Orders. Manage calendars opens the Calendars List, where you create, edit, clone or delete a calendar.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Bookings', 'titan-zero-trades-front-desk' ), __( 'Upcoming bookings from every calendar, with a button to open each calendar’s Booking Orders.', 'titan-zero-trades-front-desk' ) ),
             array( __( 'Services', 'titan-zero-trades-front-desk' ), __( 'The services each calendar offers, with address, location, price, duration and capacity. Use Address to set where a service is given, and Edit calendar to change its other settings.', 'titan-zero-trades-front-desk' ) ),
@@ -441,7 +441,7 @@ $tzfd_help_pages = array(
 
         <h2 id="tzfd-help-pages"><?php esc_html_e( 'Page reference', 'titan-zero-trades-front-desk' ); ?></h2>
         <div class="tzfd-help-section">
-            <p><?php esc_html_e( 'Each page of Scheduling & Enquiries Manager, what it is for, and where to find it. The Front Desk menu lists the main pages; the Settings tabs hold the rest.', 'titan-zero-trades-front-desk' ); ?></p>
+            <p><?php esc_html_e( 'Each page of Scheduling & Enquiries Manager, what it is for, and where to find it. The Scheduling & Enquiries Manager menu lists the main pages; the Settings tabs hold the rest.', 'titan-zero-trades-front-desk' ); ?></p>
             <?php foreach ( $tzfd_help_pages as $tzfd_page_area ) : ?>
                 <h3><?php echo esc_html( $tzfd_page_area['title'] ); ?></h3>
                 <table class="widefat striped tzfd-help-table">

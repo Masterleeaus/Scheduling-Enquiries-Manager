@@ -1,5 +1,5 @@
 <?php
-/** Strict integer request parameters for Front Desk administrative screens. */
+/** Strict integer request parameters for Scheduling & Enquiries Manager administrative screens. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class TZFD_Admin_Request_Ids {

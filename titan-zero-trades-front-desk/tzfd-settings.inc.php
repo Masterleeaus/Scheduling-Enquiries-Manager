@@ -100,7 +100,7 @@ wp_localize_script( 'tzfd-settings-tabs', 'tzfdSettingsTabs', array( 'active' =>
 <!-- General -->
 <div class="tzfd-tab<?php echo $tzfd_active === 'general' ? ' tab-active' : ''; ?>" data-tab="general">
 	<h2><?php esc_html_e('General','titan-zero-trades-front-desk'); ?></h2>
-	<p class="tzfd-set-intro"><?php esc_html_e('Front Desk uses its own business settings and currency when operating independently.','titan-zero-trades-front-desk'); ?></p>
+	<p class="tzfd-set-intro"><?php esc_html_e('Scheduling & Enquiries Manager uses its own business settings and currency when operating independently.','titan-zero-trades-front-desk'); ?></p>
 	<div class="tzfd-set-card">
 		<h2><?php esc_html_e('Time zone','titan-zero-trades-front-desk'); ?></h2>
 		<p><?php esc_html_e('Times use the WordPress site time zone:','titan-zero-trades-front-desk'); ?> <strong><?php echo esc_html( wp_timezone_string() ); ?></strong>. <a href="<?php echo esc_url( admin_url( 'options-general.php' ) ); ?>"><?php esc_html_e('Change it in WordPress settings','titan-zero-trades-front-desk'); ?></a>.</p>

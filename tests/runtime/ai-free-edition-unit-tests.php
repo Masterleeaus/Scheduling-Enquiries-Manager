@@ -1,6 +1,6 @@
 <?php
 /**
- * Regression checks for issue #2: the Front Desk free edition has no AI execution path.
+ * Regression checks for issue #2: the Scheduling & Enquiries Manager free edition has no AI execution path.
  *
  * Runs with the PHP CLI only, no WordPress install needed:
  *   php tests/runtime/ai-free-edition-unit-tests.php

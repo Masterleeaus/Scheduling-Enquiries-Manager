@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, schedule screen (admin only).
+ * Scheduling & Enquiries Manager, schedule screen (admin only).
  * Moved out of the inline <script> blocks in tzfd-admin-int-schedule.inc.php (review item R2).
  * Server values come from tzfdScheduleData, set with wp_localize_script().
  * Needs the calendar script (tzfdtslots-schedcal-tzfdcalendar) in calendar view, and jQuery UI datepicker.

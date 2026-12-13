@@ -1,6 +1,6 @@
 INHERITED FILE CHANGES
 ======================
-Titan Zero Front Desk derives from Appointment Hour Booking 1.5.98 (CodePeople, GPLv2).
+Scheduling & Enquiries Manager derives from Appointment Hour Booking 1.5.98 (CodePeople, GPLv2).
 This file records, for each upstream file, whether the plugin keeps it, renames it, changes it or removes it.
 Checked on 2026-11-15 by comparing each upstream file with the plugin file under the same or renamed path.
 Line counts are the number of differing lines reported by diff, with line endings ignored.

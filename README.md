@@ -1,4 +1,4 @@
-# Scheduling & Enquiries Manager — the one WordPress Front Desk plugin
+# Scheduling & Enquiries Manager — one WordPress plugin for bookings and enquiries
 
 **Repository:** `Masterleeaus/Titan-Zero-Trades-Front-Desk` · **Document review:** 18 November 2026
 

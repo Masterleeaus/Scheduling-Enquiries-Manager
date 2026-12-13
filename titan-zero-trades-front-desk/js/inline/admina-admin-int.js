@@ -1,5 +1,5 @@
 /*
- * Titan Zero Trades: Front Desk, calendar edit screen (admin only).
+ * Scheduling & Enquiries Manager, calendar edit screen (admin only).
  * Moved out of the inline <script> blocks in tzfd-admin-int.inc.php (review item R2).
  * Server values are read from tzfdAdminIntData, set with wp_localize_script():
  *   builderUrl  - builder fallback script URL
@@ -43,7 +43,7 @@ jQuery(function(){
 });
 
 if (typeof jQuery === "undefined") {
-    throw new Error("Titan Zero Trades: Front Desk admin dependencies failed to load WordPress jQuery.");
+    throw new Error("Scheduling & Enquiries Manager admin dependencies failed to load WordPress jQuery.");
 }
 window.$easyFormQuery = jQuery.noConflict();
 if (typeof $tzfdformloadedflag == 'undefined')

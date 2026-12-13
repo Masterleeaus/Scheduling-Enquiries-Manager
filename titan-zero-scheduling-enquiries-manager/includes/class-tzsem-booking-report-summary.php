@@ -6,10 +6,10 @@
  * appointments the calendar shows. Pure PHP, no WordPress calls. Totals must equal the sum of the days, or
  * the summary throws instead of showing numbers that do not add up.
  *
- * Booked minutes are measured from each active appointment's stored start and end. Not measured here, because
- * the plugin does not store them: lead source per appointment, first-response time, revenue and refunds,
- * location capacity (so no utilisation rate), and enquiry-to-booking conversion. Those are named as gaps on
- * the report screen rather than shown as zero.
+ * Booked minutes are measured from each active appointment's stored start and end. Not measured here: lead source
+ * per appointment, and revenue and refunds (the plugin records no payments, so the report screen says so rather than
+ * showing zero). Utilisation, enquiry-to-booking conversion and first-response time are worked out on the report screen
+ * from location hours and enquiry records (TZSEM_Booking_Report_Admin, TZSEM_Booking_Reports::enquiry_outcomes()).
  *
  * @package titan-zero-scheduling-enquiries-manager
  */

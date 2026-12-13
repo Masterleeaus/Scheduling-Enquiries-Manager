@@ -47,6 +47,10 @@ final class TZSEM_AI_Connector {
     const AUDIT_LIMIT      = 100;    // audit entries kept
     const RETENTION_DEFAULT = 30;    // days an event is kept
     const RETENTION_MAX    = 365;    // days
+    // Issue #542: when the hosted service says its monthly Free AI cap is used up, the site stops asking until it
+    // can succeed again, instead of sending a request (and holding a local budget unit) for every visitor.
+    const SERVER_HOLD_OPTION = 'tzsem_ai_server_hold';
+    const SERVER_MONTH_TZ    = 'Australia/Melbourne'; // the hosted service counts calendar months here
 
     // Entitlement names reported for this site (TZSEM_Central_Entitlements writes them from Central's plan level).
     // Shown on the status screen. The plan gate itself reads the cached entitlement through TZSEM_AI_Services.
@@ -154,6 +158,9 @@ final class TZSEM_AI_Connector {
 
         $budget = $def['budget'];
         if ( '' !== $budget ) {
+            // The hosted Free AI cap is used up: answer locally without a round trip.
+            $hold = self::server_hold();
+            if ( null !== $hold ) { return self::result( 'allowance_exhausted', $hold ); }
             $reserved = self::reserve( $budget );
             if ( 'reserved' !== $reserved ) { return self::result( $reserved ); }
         }
@@ -184,9 +191,14 @@ final class TZSEM_AI_Connector {
         $latency = (int) round( ( microtime( true ) - $started ) * 1000 );
         $outcome = self::interpret( $raw, $cfg, $secret, $nonce );
 
-        // Nothing reached the model: give the reserved allowance back.
-        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response' ), true ) ) {
+        // Nothing reached the model: give the reserved allowance back. The service refuses at its cap before any
+        // model call, so a signed allowance_exhausted gives the unit back too, and holds further calls (#542).
+        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted' ), true ) ) {
             self::release( $budget );
+        }
+        if ( '' !== $budget && 'allowance_exhausted' === $outcome['status'] ) {
+            $reason = isset( $outcome['data']['reason'] ) ? $outcome['data']['reason'] : '';
+            update_option( self::SERVER_HOLD_OPTION, array( 'reason' => $reason, 'until' => self::server_hold_until( $reason ) ), false );
         }
         self::record( $feature, $outcome['status'], $outcome['usage'], $latency );
 
@@ -216,7 +228,47 @@ final class TZSEM_AI_Connector {
             'site_id'         => $cfg['site_id'],
             'retention_days'  => self::retention_days(),
             'event_count'     => count( self::events() ),
+            'server_hold'     => self::server_hold(),
         );
+    }
+
+    /**
+     * Active hold set by the hosted service's monthly cap, or null. array( 'reason' => string, 'until' => int ).
+     * site_cap, company_cap and site_requests hold until the service's next month; service_cap for an hour (the
+     * service-wide ceiling can be raised); paused for 15 minutes; rate_limited for a minute; no reason for 15 minutes.
+     */
+    public static function server_hold() {
+        $hold = get_option( self::SERVER_HOLD_OPTION, null );
+        if ( ! is_array( $hold ) || ! isset( $hold['reason'], $hold['until'] ) || (int) $hold['until'] <= time() ) { return null; }
+        return array( 'reason' => (string) $hold['reason'], 'until' => (int) $hold['until'] );
+    }
+
+    /** Clears the hold, for example after the service's cap was raised. */
+    public static function clear_server_hold() {
+        delete_option( self::SERVER_HOLD_OPTION );
+    }
+
+    /** Unix time at which a hold for $reason ends. Public for tests. */
+    public static function server_hold_until( $reason, $now = null ) {
+        $now = null === $now ? time() : (int) $now;
+        switch ( $reason ) {
+            case 'site_cap':
+            case 'company_cap':
+            case 'site_requests':
+                try {
+                    $tz   = new DateTimeZone( self::SERVER_MONTH_TZ );
+                    $next = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( $tz )->modify( 'first day of next month' )->setTime( 0, 0, 0 );
+                    return $next->getTimestamp();
+                } catch ( Exception $e ) {
+                    return $now + 3600;
+                }
+            case 'service_cap':
+                return $now + 3600;
+            case 'rate_limited':
+                return $now + 60;
+            default: // paused, or a service that sent no reason
+                return $now + 900;
+        }
     }
 
     /** Redacted event log, oldest first. Each entry holds only at, feature, status and latency_ms. */
@@ -387,6 +439,7 @@ final class TZSEM_AI_Connector {
         $opt['site_id']  = $site_id;
         update_option( self::OPTION, $opt, false );
         update_option( self::SECRET_OPTION, $secret, false );
+        delete_option( self::SERVER_HOLD_OPTION );
         self::audit( 'connect' );
         return true;
     }
@@ -429,6 +482,7 @@ final class TZSEM_AI_Connector {
         // The cached plan from Central belongs to the pairing: it goes with it.
         if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
         delete_option( self::SECRET_OPTION );
+        delete_option( self::SERVER_HOLD_OPTION );
         update_option( self::OPTION, array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
         if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::disconnect(); }
         self::audit( 'disconnect' );
@@ -590,7 +644,11 @@ final class TZSEM_AI_Connector {
                 'usage'  => isset( $json['usage'] ) && is_array( $json['usage'] ) ? $json['usage'] : array(),
             );
         }
-        if ( 'allowance_exhausted' === $status ) { return array( 'status' => 'allowance_exhausted' ) + $none; }
+        if ( 'allowance_exhausted' === $status ) {
+            $reasons = array( 'site_cap', 'company_cap', 'service_cap', 'site_requests', 'paused', 'rate_limited' );
+            $reason  = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && in_array( $json['data']['reason'], $reasons, true ) ? $json['data']['reason'] : '';
+            return array( 'status' => 'allowance_exhausted', 'data' => '' === $reason ? array() : array( 'reason' => $reason ), 'usage' => array() );
+        }
         if ( 'service_error' === $status ) { return array( 'status' => 'service_error' ) + $none; }
         return array( 'status' => 'invalid_response' ) + $none;
     }

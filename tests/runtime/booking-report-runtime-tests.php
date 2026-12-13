@@ -86,7 +86,7 @@ TZSEM_Booking_Report_Admin::render();
 $br_html = ob_get_clean();
 unset( $_GET['from'], $_GET['to'] );
 tzsem_br_ok( 'booking-report: administrator sees the totals', false !== strpos( $br_html, '3 appointments, 1 cancelled, 2 active.' ) );
-tzsem_br_ok( 'booking-report: screen says what is not measured', false !== strpos( $br_html, 'Not measured yet' ) && false !== strpos( $br_html, 'lead source' ) );
+tzsem_br_ok( 'booking-report: screen says why no revenue is shown', false !== strpos( $br_html, 'No revenue figure is shown.' ) && false !== strpos( $br_html, 'this plugin does not record payments or refunds' ) );
 tzsem_br_ok( 'booking-report: screen shows no customer name or email', false === strpos( $br_html, 'rt-report@example.test' ) && false === strpos( $br_html, 'RT Customer' ) );
 
 // 2a. Utilisation (owner decision, issue #533): no rate until an active location has bookable hours per week.

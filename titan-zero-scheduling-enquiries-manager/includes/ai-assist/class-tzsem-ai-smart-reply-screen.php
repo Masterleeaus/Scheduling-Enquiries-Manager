@@ -233,6 +233,10 @@ final class TZSEM_AI_Smart_Reply_Screen {
                 'summary' => __( 'Owner-approved reply queued to send.', 'titan-zero-scheduling-enquiries-manager' ),
             ) );
         }
+        if ( isset( $result['status'] ) && 'queued' === $result['status'] && class_exists( 'TZSEM_Enquiry_Outcomes' ) ) {
+            // A queued owner-approved reply is a logged reply: the first one sets the enquiry's first-response time (D2).
+            TZSEM_Enquiry_Outcomes::record_first_response( $company, $id );
+        }
         $status = isset( $result['status'] ) ? sanitize_key( $result['status'] ) : 'failed';
         wp_safe_redirect( add_query_arg( array( 'enquiry' => $id, 'smart_reply' => $status ), admin_url( 'admin.php?page=' . self::PAGE ) ) );
         exit;

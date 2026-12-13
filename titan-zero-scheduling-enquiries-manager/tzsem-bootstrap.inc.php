@@ -115,6 +115,8 @@ TZSEM_Resource_Admin::register();
 TZSEM_Service_Details::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-enquiry-review.php';
 TZSEM_Enquiry_Review::register();
+require_once dirname( __FILE__ ) . '/includes/class-tzsem-enquiry-outcomes.php';
+TZSEM_Enquiry_Outcomes::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-enquiry-triage.php';
 TZSEM_Enquiry_Triage::register();
 // Guided booking step and cancel/reschedule assistant: read-only REST entry points (issue #336).

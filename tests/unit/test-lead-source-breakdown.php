@@ -80,12 +80,12 @@ function tzsem_test_lead_source_breakdown() {
 	tzsem_assert( false !== strpos( $admin, "'SELECT source, received_utc FROM %i" ), 'lead source read selects only source and received time' );
 	tzsem_assert( false === strpos( $admin, 'SELECT *' ), 'lead source read does not select whole enquiry rows' );
 	tzsem_assert( false !== strpos( $admin, 'TZSEM_Company_Read_Context::id()' ), 'lead source read takes the company from the read context' );
-	tzsem_assert_same( 3, substr_count( $admin, 'current_user_can( self::CAP )' ), 'menu, render and CSV export each still check the report capability' );
+	tzsem_assert_same( 7, substr_count( $admin, 'current_user_can( self::CAP )' ), 'menu, render, CSV export, the two saved-view handlers and the two saved-view writes each check the report capability' );
 	tzsem_assert( false !== strpos( $admin, "check_admin_referer( 'tzsem_booking_report_csv' )" ), 'CSV export still verifies its nonce' );
 	tzsem_assert( false !== strpos( $admin, "foreach ( \$lead['breakdown']['recent'] as \$enquiry )" ), 'recent enquiry list is rendered from the scoped breakdown only' );
 	tzsem_assert( false !== strpos( $admin, "esc_html( \$enquiry['received_utc'] ) . '</td><td>' . esc_html( self::lead_source_label(" ), 'recent enquiry rows show only received time and the source label' );
-	tzsem_assert_same( 1, substr_count( $admin, 'self::lead_sources( $from, $to )' ), 'lead source read is called once, from render' );
-	tzsem_assert( false !== strpos( $admin, "if ( ! current_user_can( self::CAP ) ) { return; }\n\t\tlist( \$from, \$to )" ), 'render returns before any read when the viewer lacks the capability' );
+	tzsem_assert_same( 1, substr_count( $admin, 'self::lead_sources( $from, $to, $sources )' ), 'lead source read is called once, from render' );
+	tzsem_assert( false !== strpos( $admin, "public static function render() {\n\t\tif ( ! current_user_can( self::CAP ) ) { return; }\n\t\t\$company = TZSEM_Company_Read_Context::id();" ), 'render returns before any read when the viewer lacks the capability' );
 	tzsem_assert( false !== strpos( $admin, "TZSEM_Booking_Reports::csv( array( 'date', 'appointments', 'cancelled', 'active' )" ), 'CSV export keeps the date and count columns only, with no per-enquiry rows' );
 }
 

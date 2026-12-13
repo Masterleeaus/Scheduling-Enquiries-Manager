@@ -26,7 +26,7 @@ $pot     = (string) file_get_contents( $root . '/languages/titan-zero-scheduling
 $readme  = (string) file_get_contents( $root . '/readme.txt' );
 $version = preg_match( "/define\(\s*'TZSEM_VERSION',\s*'([^']+)'/", $main, $m ) ? $m[1] : '';
 $check( '' !== $version, 'TZSEM_VERSION found in the main plugin file', $version );
-$check( false !== strpos( $pot, 'Project-Id-Version: Scheduling & Enquiries Manager ' . $version . '\n' ), 'POT Project-Id-Version matches TZSEM_VERSION', $version );
+$check( false !== strpos( $pot, 'Project-Id-Version: Titan Zero Scheduling & Enquiries Manager ' . $version . '\n' ), 'POT Project-Id-Version matches TZSEM_VERSION', $version );
 $check( false !== strpos( $pot, 'X-Domain: ' . $slug . '\n' ), 'POT X-Domain is the plugin slug' );
 $check( (bool) preg_match( '/^Stable tag:\s*' . preg_quote( $version, '/' ) . '\s*$/m', $readme ), 'readme Stable tag matches TZSEM_VERSION' );
 

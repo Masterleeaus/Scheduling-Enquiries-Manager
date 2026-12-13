@@ -1,0 +1,16 @@
+/* Pass 196: dark, branded form surfaces without hiding field values. */
+body.tzsem-screen .tzsem-admin-page input:not([type=checkbox]):not([type=radio]),
+body.tzsem-screen .tzsem-admin-page textarea,
+body.tzsem-screen .tzsem-admin-page select,
+body.tzsem-screen .tzsem-app input:not([type=checkbox]):not([type=radio]),
+body.tzsem-screen .tzsem-app textarea,
+body.tzsem-screen .tzsem-app select,
+body.tzsem-screen .wrap input:not([type=checkbox]):not([type=radio]):not([type=hidden]),
+body.tzsem-screen .wrap textarea,
+body.tzsem-screen .wrap select {background:#102b4a!important;color:#edf7ff!important;border:1px solid #345777!important;box-shadow:none!important;}
+body.tzsem-screen input::placeholder,body.tzsem-screen textarea::placeholder{color:#a9bfd3!important;opacity:1}
+body.tzsem-screen select option{background:#102b4a;color:#edf7ff}
+body.tzsem-screen input:focus,body.tzsem-screen textarea:focus,body.tzsem-screen select:focus{border-color:#00cfe8!important;outline:2px solid #00cfe844;outline-offset:1px}
+body.tzsem-screen .tzsem-enquiry-publish,body.tzsem-screen .tzsem-pipeline-guide{padding:16px 20px;margin:16px 0;background:#0c2040;border:1px solid #285273;border-radius:12px;color:#e7f4ff}
+body.tzsem-screen .tzsem-enquiry-publish code{display:inline-block;padding:10px 12px;margin-right:12px;background:#07182f;color:#70e8ff}
+body.tzsem-screen .tzsem-pipeline-guide h2,body.tzsem-screen .tzsem-enquiry-publish h2{color:#f0f8ff}

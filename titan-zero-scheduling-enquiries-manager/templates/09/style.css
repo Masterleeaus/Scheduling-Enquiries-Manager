@@ -1,0 +1,141 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+.tz_sem_m3 #tzsemform .ui-datepicker table, .tz_sem_m3 #tzsemform .ui-datepicker thead, .tz_sem_m3 #tzsemform .ui-datepicker tr, .tz_sem_m3 #tzsemform .ui-datepicker th, .tz_sem_m3 #tzsemform .ui-datepicker td {border: 0px;}
+.tz_sem_m3 #tzsemform .ui-datepicker{box-shadow:none;font:inherit}
+.tz_sem_m3 #tzsemform .ui-datepicker-header{background:none;padding:0px}
+.tz_sem_m3 #tzsemform .ui-datepicker-header{text-shadow:none;color:inherit}
+.tz_sem_m3 #tzsemform .ui-datepicker-calendar .ui-state-default{background:none;box-shadow: none;}
+.tz_sem_m3 #tzsemform .ui-datepicker-calendar .ui-state-active{box-shadow:none;text-shadow:none;color:#2271b3;border:0px solid}
+.tz_sem_m3 #tzsemform .ui-datepicker thead{background:none}
+
+.tz_sem_m3 #tzsemform .dfield.fapp{display: flex;flex-wrap: wrap;}
+.tz_sem_m3 #tzsemform .fieldCalendarService,.tz_sem_m3 #tzsemform .usedSlots ,.tz_sem_m3 #tzsemform .usedSlots,.tz_sem_m3 #tzsemform .totalCost{width: 100%;}  
+.tz_sem_m3 #tzsemform .fieldCalendar,#tzsemform .slotsCalendar{
+    width: auto;
+    display: inline-flex;
+    flex: 1;
+    
+}
+@media (max-width: 767px) {
+ .tz_sem_m3 #tzsemform .dfield.fapp{display: block}
+ .tz_sem_m3 #tzsemform .slots{margin:0px;padding:0px}
+
+.tz_sem_m3 #tzsemform .ui-datepicker-header{padding:0px 3%}
+}
+.tz_sem_m3 #tzsemform .ui-datepicker-inline{max-width:calc(97%);}   
+.tz_sem_m3 #tzsemform .slots{border:0px;box-shadow:none;}	
+
+.tz_sem_m3 #tzsemform .ui-datepicker-next, .tz_sem_m3 #tzsemform .ui-datepicker-prev {display: inline-block;width: 15px;height: 15px;border:none;border-top: 2px solid #000;border-right: 2px solid #000;background:none !important;margin:20px 10px;}
+.tz_sem_m3 #tzsemform .ui-datepicker-next {transform: rotate(45deg);}
+.tz_sem_m3 #tzsemform .ui-datepicker-prev {transform: rotate(-135deg);}
+.tz_sem_m3 #tzsemform .ui-datepicker-next span, .tz_sem_m3 #tzsemform .ui-datepicker-prev span{background:none}
+
+
+
+.tz_sem_m3 #tzsemform .dfield.fapp{display: block}
+.tz_sem_m3 #tzsemform {text-shadow: none;}
+.tz_sem_m3 #tzsemform .ui-datepicker table, .tz_sem_m3 #tzsemform .ui-datepicker thead, .tz_sem_m3 #tzsemform .ui-datepicker tr, .tz_sem_m3 #tzsemform .ui-datepicker th, .tz_sem_m3 #tzsemform .ui-datepicker td {border: 0px;}
+.tz_sem_m3 #tzsemform .ui-datepicker table {
+	border-collapse:collapse;
+}
+.tz_sem_m3 #tzsemform .ui-datepicker-calendar td {
+	text-align: center;
+}
+.tz_sem_m3 #tzsemform .ui-datepicker-header { 
+	font-size: 1.6rem;
+    background: #D4D4D4;
+    font-weight: 300;
+    line-height: 70px;
+}
+.tz_sem_m3 #tzsemform .ui-datepicker th {
+	background: #eaeaea; font-weight: 300;
+	line-height: 40px;
+}
+.tz_sem_m3 #tzsemform td a,.tz_sem_m3 #tzsemform td span
+{
+    border-radius: 50%;
+	max-width:50px  !important;
+	max-height:50px !important;
+	width: 90%;
+	padding-top: min(12px, 10%)  !important; /* 1:1 Aspect Ratio */
+	padding-bottom: min(38px, 90%)  !important;
+	vertical-align:middle !important;
+	margin-top:2px; 
+	text-shadow:none;
+	font-weight: 300;
+	color:#000;
+}
+
+.tz_sem_m3 #tzsemform .ui-datepicker-unselectable .ui-state-default {color:#AAAAAA}
+.tz_sem_m3 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default:hover {color: #FFF; background: #66CCFF;}
+.tz_sem_m3 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default.ui-state-active {color: #FFF;background: #3995D0;}
+
+.tz_sem_m3 #tzsemform .slots {
+	text-align: center; padding: 20px 10px 10px;
+}
+
+.tz_sem_m3 #tzsemform .slots div {
+	border-color:transparent; margin: 14px 4px 0;
+}
+
+.tz_sem_m3 #tzsemform .slots div a {
+	width: 100%; border-radius: 100px; 
+	background: #f8f8f8; 
+	color: #000;
+	border:1px solid #66CCFF;
+	text-decoration:none;
+	padding:8px 12px;
+}
+.tz_sem_m3 #tzsemform .slots div:not(.htmlUsed)  a:hover {
+	background:#66CCFF;
+	color:#fff;
+}
+.tz_sem_m3 #tzsemform .slots div.htmlUsed a:hover {
+	cursor:text;
+}
+.tz_sem_m3 #tzsemform .slots div.htmlUsed a{
+	border:1px solid #ccc;
+}
+.tz_sem_m3 #tzsemform .slots div.htmlUsed {
+border-color:transparent;
+}
+
+.tz_sem_m3 #tzsemform .slots div.currentSelection.htmlUsed a {
+    color: #fff; background: #3995D0 !important;
+}
+.tz_sem_m3 #tzsemform .slots div.currentSelection a {
+    color: #fff; background: #3995D0 !important;
+}
+.tz_sem_m3 #tzsemform .usedSlots .tz_sem_list{
+margin-top:5px;
+}
+.tz_sem_m3 #tzsemform a.cancel {
+    visibility:hidden;
+    padding: 0 14px 2px 12px;
+    color: #FFA500;
+    background: #FFA500;
+    border-radius: 999em;
+    position:relative;
+}
+.tz_sem_m3 #tzsemform a.cancel:before {
+    display: inline-block;
+    content: "X";
+    color: #fff;
+    background: #FFA500;
+    border-radius: 999em;
+    visibility: visible;
+    position: absolute;
+    padding: 0px 10px;    
+    font-weight: 500;
+    margin-top: 5px;
+    font-size: 12px;
+}
+@media (hover: none) {
+.tz_sem_m3 #tzsemform .slots a:hover { background: #f8f8f8 !important;color: #000 !important; }
+}
+
+.tz_sem_m3 #tzsemform .ui-datepicker-header{background:#fff}
+.tz_sem_m3 #tzsemform .ui-datepicker th{background:#fff}
+.tz_sem_m3 #tzsemform .ui-datepicker-inline{background:#fff;padding-bottom:6px}
+.tz_sem_m3 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default:hover {color: #FFF; background: #66CCFF;}					
+.tz_sem_m3 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default{background:#ddd}					
+.tz_sem_m3 #tzsemform td:not(.ui-datepicker-unselectable) a.ui-state-default.ui-state-active{background:#3995D0;}					

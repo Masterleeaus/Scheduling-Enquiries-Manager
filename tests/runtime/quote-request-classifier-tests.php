@@ -1,12 +1,12 @@
 <?php
 /**
  * Pure PHP checks for the quote request classifier. No WordPress needed.
- * Run: php -d display_errors=1 tests/runtime/quote-request-classifier-tests.php [path/to/class-tzfd-quote-request-classifier.php]
+ * Run: php -d display_errors=1 tests/runtime/quote-request-classifier-tests.php [path/to/class-tzsem-quote-request-classifier.php]
  * The class path defaults to the plugin's includes folder in this checkout (issue #191: the empty include path was the failure).
  */
 if ( PHP_SAPI !== 'cli' ) { exit( 1 ); }
 define( 'ABSPATH', __DIR__ . '/' );
-$classifier = isset( $argv[1] ) && '' !== $argv[1] ? $argv[1] : dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-quote-request-classifier.php';
+$classifier = isset( $argv[1] ) && '' !== $argv[1] ? $argv[1] : dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-quote-request-classifier.php';
 require_once $classifier;
 
 $fail = 0;
@@ -18,7 +18,7 @@ function check( $label, $cond ) {
 
 $svc = array( 'carpet cleaning', 'gutter cleaning', 'pool cleaning' );
 $base = array( 'company_id' => 7, 'name' => 'Ana', 'email' => 'ana@example.com', 'phone' => '0412 345 678' );
-$C = 'TZFD_Quote_Request_Classifier';
+$C = 'TZSEM_Quote_Request_Classifier';
 
 // 1. Incomplete request: intent and service present, date and site missing.
 $d = $C::classify( $base + array( 'enquiry' => 'Can I get a quote for carpet cleaning?' ), $svc, '2026-11-16' );

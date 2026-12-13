@@ -20,7 +20,7 @@ if ( ! function_exists( 'wp_json_encode' ) ) { function wp_json_encode( $data, $
 
 /**
  * In-memory stand-in for the wp_options table, modelling the statements that
- * TZFD_Signed_Request::claim_signature() and purge_expired() issue. option_name is a unique key:
+ * TZSEM_Signed_Request::claim_signature() and purge_expired() issue. option_name is a unique key:
  * INSERT IGNORE on an existing name writes nothing (returns 0); the conditional UPDATE takes over a
  * claim only when its stored time is at or before the cutoff (returns 1 when it does); DELETE removes
  * expired claims under the prefix.
@@ -55,12 +55,12 @@ final class TZ_Test_Options_Wpdb {
 }
 $GLOBALS['wpdb'] = new TZ_Test_Options_Wpdb();
 
-$base = __DIR__ . '/../../titan-zero-trades-front-desk/includes/';
-require_once $base . 'class-tzfd-rest-request-guard.php';
-require_once $base . 'class-tzfd-signed-request.php';
-require_once $base . 'class-tzfd-call-lifecycle.php';
-require_once $base . 'class-tzfd-telephony-adapter.php';
-require_once $base . 'class-tzfd-messaging-replies.php';
+$base = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
+require_once $base . 'class-tzsem-rest-request-guard.php';
+require_once $base . 'class-tzsem-signed-request.php';
+require_once $base . 'class-tzsem-call-lifecycle.php';
+require_once $base . 'class-tzsem-telephony-adapter.php';
+require_once $base . 'class-tzsem-messaging-replies.php';
 
 final class TZ_Test_Request {
     private $method; private $body; private $headers; private $params;
@@ -83,7 +83,7 @@ function tz_check( $name, $ok ) {
 }
 
 $secret = str_repeat( 'k', 40 ); // at least 32 characters
-$GLOBALS['tz_filters']['tzfd_telephony_provider_credentials_v1'] = function ( $creds, $key_id ) use ( $secret ) {
+$GLOBALS['tz_filters']['tzsem_telephony_provider_credentials_v1'] = function ( $creds, $key_id ) use ( $secret ) {
     if ( 'site-key-1' === $key_id ) {
         return array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret );
     }
@@ -98,51 +98,51 @@ $body = wp_json_encode( array( 'event' => 'inbound_sms', 'event_id' => 'msg-0000
 $ts   = (string) $now;
 $sig  = sign( $ts, $body, $secret );
 $good = new TZ_Test_Request( $body, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => $sig ) );
-$ev   = TZFD_Messaging_Replies::verified_event( $good, $now );
+$ev   = TZSEM_Messaging_Replies::verified_event( $good, $now );
 tz_check( 'valid signed reply is accepted', is_array( $ev ) );
 tz_check( 'company comes from the credentials, not the body (body company 99 ignored)', is_array( $ev ) && 7 === $ev['company_id'] );
 tz_check( 'provider comes from the credentials', is_array( $ev ) && 'twilio' === $ev['provider'] );
 
 $forged = new TZ_Test_Request( $body, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => str_repeat( '0', 64 ) ) );
-tz_check( 'forged signature refused', null === TZFD_Messaging_Replies::verified_event( $forged, $now ) );
+tz_check( 'forged signature refused', null === TZSEM_Messaging_Replies::verified_event( $forged, $now ) );
 
 $tampered = new TZ_Test_Request( str_replace( 'book', 'cancel', $body ), array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => $sig ) );
-tz_check( 'tampered body refused', null === TZFD_Messaging_Replies::verified_event( $tampered, $now ) );
+tz_check( 'tampered body refused', null === TZSEM_Messaging_Replies::verified_event( $tampered, $now ) );
 
 $unknown_key = new TZ_Test_Request( $body, array( 'X-TZFD-Key-Id' => 'other-tenant-key', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => $sig ) );
-tz_check( 'unknown key id (wrong tenant credential) refused', null === TZFD_Messaging_Replies::verified_event( $unknown_key, $now ) );
+tz_check( 'unknown key id (wrong tenant credential) refused', null === TZSEM_Messaging_Replies::verified_event( $unknown_key, $now ) );
 
 $stale_ts = (string) ( $now - 1000 );
 $stale = new TZ_Test_Request( $body, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $stale_ts, 'X-TZFD-Signature' => sign( $stale_ts, $body, $secret ) ) );
-tz_check( 'stale timestamp refused', null === TZFD_Messaging_Replies::verified_event( $stale, $now ) );
+tz_check( 'stale timestamp refused', null === TZSEM_Messaging_Replies::verified_event( $stale, $now ) );
 
 $wrong_event = wp_json_encode( array( 'event' => 'received', 'event_id' => 'x1', 'from' => '+61400000000', 'body' => 'hi', 'consent' => 'customer_initiated' ) );
 $we = new TZ_Test_Request( $wrong_event, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => sign( $ts, $wrong_event, $secret ) ) );
-tz_check( 'a signed event of another type is not a reply', null === TZFD_Messaging_Replies::verified_event( $we, $now ) );
+tz_check( 'a signed event of another type is not a reply', null === TZSEM_Messaging_Replies::verified_event( $we, $now ) );
 
 $no_consent = wp_json_encode( array( 'event' => 'inbound_sms', 'event_id' => 'msg-2', 'from' => '+61400000000', 'body' => 'hi' ) );
 $nc = new TZ_Test_Request( $no_consent, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => sign( $ts, $no_consent, $secret ) ) );
-tz_check( 'signed event without a consent field is refused', null === TZFD_Messaging_Replies::verified_event( $nc, $now ) );
+tz_check( 'signed event without a consent field is refused', null === TZSEM_Messaging_Replies::verified_event( $nc, $now ) );
 
 $oversize = wp_json_encode( array( 'event' => 'inbound_sms', 'event_id' => 'msg-3', 'from' => '+61400000000', 'body' => str_repeat( 'a', 400 ), 'consent' => 'customer_initiated' ) );
 $os = new TZ_Test_Request( $oversize, array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Signature' => sign( $ts, $oversize, $secret ) ) );
-tz_check( 'oversize reply body refused at the boundary', null === TZFD_Messaging_Replies::verified_event( $os, $now ) );
+tz_check( 'oversize reply body refused at the boundary', null === TZSEM_Messaging_Replies::verified_event( $os, $now ) );
 
 // Replay: the claim is the replay guard interface. A repeated signature is refused.
 $GLOBALS['wpdb']->rows = array();
-tz_check( 'first use of a signature is claimed', TZFD_Signed_Request::claim_signature( $sig, $now ) );
-tz_check( 'replayed signature is refused', ! TZFD_Signed_Request::claim_signature( $sig, $now ) );
-tz_check( 'claim is held inside REPLAY_TTL', ! TZFD_Signed_Request::claim_signature( $sig, $now + TZFD_Signed_Request::REPLAY_TTL - 1 ) );
-tz_check( 'released claim (after REPLAY_TTL) can be claimed again', TZFD_Signed_Request::claim_signature( $sig, $now + TZFD_Signed_Request::REPLAY_TTL ) );
+tz_check( 'first use of a signature is claimed', TZSEM_Signed_Request::claim_signature( $sig, $now ) );
+tz_check( 'replayed signature is refused', ! TZSEM_Signed_Request::claim_signature( $sig, $now ) );
+tz_check( 'claim is held inside REPLAY_TTL', ! TZSEM_Signed_Request::claim_signature( $sig, $now + TZSEM_Signed_Request::REPLAY_TTL - 1 ) );
+tz_check( 'released claim (after REPLAY_TTL) can be claimed again', TZSEM_Signed_Request::claim_signature( $sig, $now + TZSEM_Signed_Request::REPLAY_TTL ) );
 
 // Telephony adapter: caller number is carried through, and a forged adapter event is refused.
 $tel = wp_json_encode( array( 'call_id' => 'CA1', 'event_id' => 'evt-1', 'event' => 'missed', 'from' => '+61 400 000 000' ) );
 $tsig = sign( $ts, $tel, $secret );
-$v = TZFD_Telephony_Adapter::validate( $tel, 'site-key-1', $ts, $tsig, array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now );
+$v = TZSEM_Telephony_Adapter::validate( $tel, 'site-key-1', $ts, $tsig, array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now );
 tz_check( 'missed call event validates and keeps the caller number', is_array( $v ) && '+61 400 000 000' === $v['from'] && 'missed' === $v['event'] );
-tz_check( 'telephony event with a wrong signature is refused', null === TZFD_Telephony_Adapter::validate( $tel, 'site-key-1', $ts, str_repeat( 'a', 64 ), array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now ) );
+tz_check( 'telephony event with a wrong signature is refused', null === TZSEM_Telephony_Adapter::validate( $tel, 'site-key-1', $ts, str_repeat( 'a', 64 ), array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now ) );
 $tel_bad_from = wp_json_encode( array( 'call_id' => 'CA2', 'event_id' => 'evt-2', 'event' => 'missed', 'from' => str_repeat( '9', 60 ) ) );
-$vb = TZFD_Telephony_Adapter::validate( $tel_bad_from, 'site-key-1', $ts, sign( $ts, $tel_bad_from, $secret ), array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now );
+$vb = TZSEM_Telephony_Adapter::validate( $tel_bad_from, 'site-key-1', $ts, sign( $ts, $tel_bad_from, $secret ), array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ), $now );
 tz_check( 'oversize caller field is dropped, event still validates', is_array( $vb ) && '' === $vb['from'] );
 
 echo esc_html( "\nSummary: {$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n" );

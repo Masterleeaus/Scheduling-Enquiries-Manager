@@ -4,8 +4,8 @@
 $manager = static function () { return true; };
 $visitor = static function () { return false; };
 
-$mem   = new TZFD_Test_Memory_Storage();
-$store = new TZFD_Knowledge_Store( $mem, 7, $manager );
+$mem   = new TZSEM_Test_Memory_Storage();
+$store = new TZSEM_Knowledge_Store( $mem, 7, $manager );
 
 t_eq( 0, $store->version(), 'empty registry is version 0' );
 
@@ -26,19 +26,19 @@ t_eq( 1, count( $store->entries( false ) ), 'public view hides drafts' );
 t_eq( 2, count( $store->entries( true ) ), 'manager view includes drafts' );
 
 // Visitors (no manage rights) cannot read drafts or write.
-$public = new TZFD_Knowledge_Store( $mem, 7, $visitor );
+$public = new TZSEM_Knowledge_Store( $mem, 7, $visitor );
 t_eq( 1, count( $public->entries( true ) ), 'visitor cannot see drafts even when asking' );
 $denied = $public->save_entry( array( 'question' => 'Injected?', 'answer' => 'Nope.', 'status' => 'approved' ) );
 t_eq( 'forbidden', $denied['code'], 'visitor write is refused' );
 t_eq( 2, $store->version(), 'refused write does not bump the version' );
 
 // Company 0 is refused for every operation.
-$none = new TZFD_Knowledge_Store( $mem, 0, $manager );
+$none = new TZSEM_Knowledge_Store( $mem, 0, $manager );
 t_eq( 0, count( $none->entries( true ) ), 'company 0 sees nothing' );
 t_eq( 'forbidden', $none->save_entry( array( 'question' => 'Anything?', 'answer' => 'Yes.' ) )['code'], 'company 0 writes are refused' );
 
 // Tenant isolation: company 8 cannot see company 7's entries.
-$other = new TZFD_Knowledge_Store( $mem, 8, $manager );
+$other = new TZSEM_Knowledge_Store( $mem, 8, $manager );
 t_eq( 0, count( $other->entries( true ) ), 'another tenant sees no FAQ entries' );
 t_eq( 0, $other->version(), 'another tenant starts at version 0' );
 
@@ -87,7 +87,7 @@ t_eq( 'saved', $store->save_entry( array( 'question' => str_repeat( "\u{1F600}",
 t_eq( 'saved', $store->save_entry( array( 'question' => 'ok?', 'answer' => str_repeat( 'a', 2000 ), 'keywords' => array_fill( 0, 20, str_repeat( 'k', 40 ) ), 'status' => 'draft' ) )['code'], 'ASCII entry at every per-field maximum accepted (under 8192 bytes)' );
 
 // Markup and control characters are stripped from stored text.
-$clean = TZFD_Knowledge_Store::sanitise( array( 'question' => "<script>x</script>Hi\x07 there", 'answer' => "<b>Yes</b>\x00", 'status' => 'approved' ) );
+$clean = TZSEM_Knowledge_Store::sanitise( array( 'question' => "<script>x</script>Hi\x07 there", 'answer' => "<b>Yes</b>\x00", 'status' => 'approved' ) );
 t_eq( 'xHi there', $clean['question'] ?? '', 'tags and control bytes are removed from the question' );
 t_eq( 'Yes', $clean['answer'] ?? '', 'tags and control bytes are removed from the answer' );
 
@@ -96,6 +96,6 @@ $store->save_entry( array( 'question' => 'Quelles sont vos heures?', 'answer' =>
 t_eq( 1, count( $store->approved( 'fr' ) ), 'approved() filters by language' );
 
 // Owner decision #330: business facts are cut at 2000 characters per value, and the cut value is what is stored and served.
-t_eq( 2000, mb_strlen( TZFD_Business_Facts::clean( str_repeat( 'b', 2500 ) ) ), 'business fact value is cut at 2000 characters (#330)' );
-t_eq( 2000, mb_strlen( TZFD_Business_Facts::clean( str_repeat( "\u{00E9}", 2500 ) ) ), 'business fact value counts characters, not bytes (#330)' );
-t_eq( 1999, mb_strlen( TZFD_Business_Facts::clean( str_repeat( 'b', 1999 ) ) ), 'business fact value of 1999 characters is kept whole (#330)' );
+t_eq( 2000, mb_strlen( TZSEM_Business_Facts::clean( str_repeat( 'b', 2500 ) ) ), 'business fact value is cut at 2000 characters (#330)' );
+t_eq( 2000, mb_strlen( TZSEM_Business_Facts::clean( str_repeat( "\u{00E9}", 2500 ) ) ), 'business fact value counts characters, not bytes (#330)' );
+t_eq( 1999, mb_strlen( TZSEM_Business_Facts::clean( str_repeat( 'b', 1999 ) ) ), 'business fact value of 1999 characters is kept whole (#330)' );

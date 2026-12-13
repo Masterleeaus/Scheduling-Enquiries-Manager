@@ -16,11 +16,11 @@ $manager = static function () { return true; };
 /** Builds one tenant with $entries approved FAQ entries. */
 function bench_build( $entries ) {
     global $now, $manager;
-    $mem   = new TZFD_Test_Memory_Storage();
-    $store = new TZFD_Knowledge_Store( $mem, 7, $manager );
-    $facts = new TZFD_Business_Facts( $mem, 7, $manager, $now );
-    $cache = new TZFD_Answer_Cache( new TZFD_Test_Memory_Cache(), 600, $now );
-    $search = new TZFD_FAQ_Search( $store, $facts, $cache, $mem, null, array( 'now' => $now, 'can_manage' => $manager, 'site' => 1 ) );
+    $mem   = new TZSEM_Test_Memory_Storage();
+    $store = new TZSEM_Knowledge_Store( $mem, 7, $manager );
+    $facts = new TZSEM_Business_Facts( $mem, 7, $manager, $now );
+    $cache = new TZSEM_Answer_Cache( new TZSEM_Test_Memory_Cache(), 600, $now );
+    $search = new TZSEM_FAQ_Search( $store, $facts, $cache, $mem, null, array( 'now' => $now, 'can_manage' => $manager, 'site' => 1 ) );
     $topics = array( 'call out fee', 'gutter cleaning', 'weekend hours', 'emergency plumbing', 'oven repair', 'pool service' );
     for ( $i = 0; $i < $entries; $i++ ) {
         $topic = $topics[ $i % count( $topics ) ] . ' item ' . $i;

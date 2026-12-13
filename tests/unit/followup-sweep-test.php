@@ -1,16 +1,16 @@
 <?php
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions -- standalone CLI harness: prints plain test text to a terminal, never HTML.
 /**
- * Batch checks for TZFD_AI_Followup_Rules::sweep() (issue #33). Pure PHP, no WordPress, no network.
+ * Batch checks for TZSEM_AI_Followup_Rules::sweep() (issue #33). Pure PHP, no WordPress, no network.
  * Run from the repository root: php -I tests/unit/followup-sweep-test.php
  *
  * Single-enquiry rules are covered by tests/ai-assist/run-tests.php. These checks cover the batch run: duplicates and
  * the per-customer throttle must hold between enquiries in one run, and sending is never part of the result.
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/ai-assist/class-tzfd-ai-followup-rules.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/ai-assist/class-tzsem-ai-followup-rules.php';
 
-$R    = 'TZFD_AI_Followup_Rules';
+$R    = 'TZSEM_AI_Followup_Rules';
 $pass = 0;
 $fail = array();
 

@@ -4,27 +4,27 @@ Scope: issue #336 (remaining work from #287). All three features are determinist
 
 ## Guided booking step
 
-- Code: `includes/class-tzfd-guided-booking.php` (rules, step logic, confirmation token, submit gate) and `includes/class-tzfd-guided-booking-runtime.php` (REST entry point).
-- Route: `POST /wp-json/tzfd/v1/guided-booking/step`, parameters `text` and optional `service_id`.
+- Code: `includes/class-tzsem-guided-booking.php` (rules, step logic, confirmation token, submit gate) and `includes/class-tzsem-guided-booking-runtime.php` (REST entry point).
+- Route: `POST /wp-json/tzsem/v1/guided-booking/step`, parameters `text` and optional `service_id`.
 - Behaviour: detects intent with fixed rules. Cancel, reschedule and rebook wording is checked before booking wording, so "reschedule my appointment" never starts a new booking. Returns one of `handoff`, `fallback`, `choose_service`, `confirm_service` or `show_availability`. Service IDs come only from the owner's list.
-- Service list: supplied by the `tzfd_guided_booking_services` filter, records of `id`, `name`, `duration_minutes`. The default is empty. With no list, a booking request gets the fallback message and no service is invented. The resource catalogue stores service IDs only, with no names or durations, so the filter is the current source.
-- Not yet wired: the step does not drive the booking form. Availability (`TZFD_Guided_Booking::propose()`), the confirmation summary and the submit gate (`TZFD_Guided_Booking::submit()`) exist as pure functions but no front-end or persistence path calls them yet.
-- Open decision before wiring (#441): the service finder (`TZFD_Service_Finder`, `tzfd_service_id`) uses integer database IDs, while the guided flow and the resource catalogue use string IDs (`TZFD_Resource_Catalog::identifier`). The two ID spaces do not match, so the finder's `tzfd_service_id` cannot be checked against the confirmation token until an owner decides how they map. Also open: the source of the complete company-scoped reservation snapshot, and the hook into the legacy booking submit handler (`tzfd-main-class.inc.php`, which runs captcha and double-booking checks).
+- Service list: supplied by the `tzsem_guided_booking_services` filter, records of `id`, `name`, `duration_minutes`. The default is empty. With no list, a booking request gets the fallback message and no service is invented. The resource catalogue stores service IDs only, with no names or durations, so the filter is the current source.
+- Not yet wired: the step does not drive the booking form. Availability (`TZSEM_Guided_Booking::propose()`), the confirmation summary and the submit gate (`TZSEM_Guided_Booking::submit()`) exist as pure functions but no front-end or persistence path calls them yet.
+- Open decision before wiring (#441): the service finder (`TZSEM_Service_Finder`, `tzsem_service_id`) uses integer database IDs, while the guided flow and the resource catalogue use string IDs (`TZSEM_Resource_Catalog::identifier`). The two ID spaces do not match, so the finder's `tzsem_service_id` cannot be checked against the confirmation token until an owner decides how they map. Also open: the source of the complete company-scoped reservation snapshot, and the hook into the legacy booking submit handler (`tzsem-main-class.inc.php`, which runs captcha and double-booking checks).
 
 ## Cancel/reschedule assistant
 
-- Code: `includes/class-tzfd-cancel-reschedule-assistant.php`.
-- Route: `POST /wp-json/tzfd/v1/cancel-assistant/plan`, parameter `text`.
+- Code: `includes/class-tzsem-cancel-reschedule-assistant.php`.
+- Route: `POST /wp-json/tzsem/v1/cancel-assistant/plan`, parameter `text`.
 - Behaviour: classifies the message and returns policy text and a message. A cancel or reschedule request gets the "use the secure link we emailed you" step. Cancel-and-rebook gets a hand-off to staff. Plain enquiries get `not_applicable`. The route never looks up a booking and never returns a change action. A phone number in the text does not authorise anything.
-- Policy hours: the `tzfd_cancel_policy` filter (`cancel_notice_hours`, `reschedule_notice_hours`, integers 0 to 8760). Without valid values the text asks the customer to contact the business.
-- Ownership: checked only by the existing signed-link flows (`TZFD_Customer_Cancellation`, `TZFD_Customer_Rescheduling`). The route does not validate ownership, so the item "validate booking ownership" in the issue stays open.
+- Policy hours: the `tzsem_cancel_policy` filter (`cancel_notice_hours`, `reschedule_notice_hours`, integers 0 to 8760). Without valid values the text asks the customer to contact the business.
+- Ownership: checked only by the existing signed-link flows (`TZSEM_Customer_Cancellation`, `TZSEM_Customer_Rescheduling`). The route does not validate ownership, so the item "validate booking ownership" in the issue stays open.
 
 ## Lead urgency
 
-- Code: `includes/class-tzfd-enquiry-triage-rules.php` and `includes/class-tzfd-enquiry-triage.php`.
+- Code: `includes/class-tzsem-enquiry-triage-rules.php` and `includes/class-tzsem-enquiry-triage.php`.
 - Rules: explicit urgent phrases, complaints, callback requests and expiring dates within 14 days. Negated phrases ("not urgent") do not count.
-- Priority override: an administrator can mark an enquiry urgent or not urgent. The override wins over the rule result in both directions. The precedence is `TZFD_Enquiry_Triage_Rules::effective_urgency()`.
-- Alerts: off unless the administrator opts in (`tz_fd_urgent_alert_enabled`, exact value `1`). At most one alert per company per 900 seconds (throttle in `alert_decision()`).
+- Priority override: an administrator can mark an enquiry urgent or not urgent. The override wins over the rule result in both directions. The precedence is `TZSEM_Enquiry_Triage_Rules::effective_urgency()`.
+- Alerts: off unless the administrator opts in (`tz_sem_urgent_alert_enabled`, exact value `1`). At most one alert per company per 900 seconds (throttle in `alert_decision()`).
 
 ## Privacy and consent
 
@@ -36,7 +36,7 @@ Scope: issue #336 (remaining work from #287). All three features are determinist
 ## Release and backout
 
 - No database schema changes. No option or table is created by this change.
-- Backout: remove `TZFD_Guided_Booking_Runtime::register()` from `tzfd-bootstrap.inc.php`, or remove the two routes. Nothing else depends on them.
+- Backout: remove `TZSEM_Guided_Booking_Runtime::register()` from `tzsem-bootstrap.inc.php`, or remove the two routes. Nothing else depends on them.
 - Filters default to empty, so an installation without owner configuration shows fallback and contact wording only.
 - The priority-override refactor keeps the stored `urgency_override` values (`urgent`, `normal`, empty). Existing rows need no migration.
 

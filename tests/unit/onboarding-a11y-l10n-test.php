@@ -7,8 +7,8 @@
  * Exits 1 if any check fails. Runs in the CI unit job, which runs every tests/unit/*.php file.
  */
 
-$root   = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
-$domain = 'titan-zero-trades-front-desk';
+$root   = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+$domain = 'titan-zero-scheduling-enquiries-manager';
 $file   = $root . '/addons/core/onboarding.addon.php';
 $src    = (string) file_get_contents( $file );
 $lines  = preg_split( '/\R/', $src );
@@ -138,7 +138,7 @@ $check( array() === $literal_text, 'no visible English text is written without a
 
 // ---- Admin notices: escaped, capability-gated, and not added as a nag on the wizard's own screen ----
 $check( false === strpos( $src, "'admin_notices'" ), 'the wizard does not add a global admin notice' );
-$check( (bool) preg_match( "/function render\(\)\s*\{\s*if \( ! current_user_can\( 'tz_fd_access' \) \) return;/", $src ), 'the wizard renders only for users with the Front Desk capability' );
+$check( (bool) preg_match( "/function render\(\)\s*\{\s*if \( ! current_user_can\( 'tz_sem_access' \) \) return;/", $src ), 'the wizard renders only for users with the Scheduling & Enquiries Manager capability' );
 $error_line = '';
 foreach ( $lines as $line ) {
 	if ( false !== strpos( $line, 'class="notice notice-error"' ) ) {
@@ -146,7 +146,7 @@ foreach ( $lines as $line ) {
 	}
 }
 $check( '' !== $error_line && false !== strpos( $error_line, 'esc_html(' ), 'the setup error notice from the URL is escaped' );
-$check( false !== strpos( $src, "tzfd_request_text( 'get', 'error' )" ), 'the setup error notice reads its text through the request sanitiser' );
+$check( false !== strpos( $src, "tzsem_request_text( 'get', 'error' )" ), 'the setup error notice reads its text through the request sanitiser' );
 
 echo "Summary: $passes passed, $fails failed\n";
 exit( $fails > 0 ? 1 : 0 );

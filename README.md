@@ -1,4 +1,4 @@
-# Scheduling & Enquiries Manager — the one WordPress Front Desk plugin
+# Scheduling & Enquiries Manager — one WordPress plugin for bookings and enquiries
 
 **Repository:** `Masterleeaus/Titan-Zero-Trades-Front-Desk` · **Document review:** 18 November 2026
 
@@ -42,7 +42,7 @@ See [service connector contract](docs/AI-SERVICE-CONNECTOR-CONTRACT.md), [entitl
 
 | Path | Responsibility |
 | --- | --- |
-| `titan-zero-trades-front-desk/` | Actual WordPress plugin package: bootstrap, `includes/`, templates/assets, WordPress `readme.txt` and changelog |
+| `titan-zero-scheduling-enquiries-manager/` | Actual WordPress plugin package: bootstrap, `includes/`, templates/assets, WordPress `readme.txt` and changelog |
 | `docs/` | Current one-plugin architecture, hosted API, service security, billing and release records |
 | `tests/`, `tests/runtime/` | WP runtime/activation, authorization, booking, security and failure regressions |
 | `scripts/`, `tools/` | Packaging and reproducible release/test tooling |
@@ -63,7 +63,7 @@ Required checks include activation/upgrade rollback from real previous versions;
 - **Runtime quality:** [#191](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/191), [#193](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/193), [#194](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/194), [#196](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/196).
 - **Brand/accessibility:** [#175](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/175)–[#181](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/181), including responsive admin screens and the official name.
 
-**DB integration tests** (`tests/integration/`, CI job `db-integration`): create the two scratch databases once with `bash tests/integration/setup-scratch-dbs.sh`, then run `php tests/integration/contact-db-tests.php` and `php tests/integration/enquiry-triage-db-test.php`. Environment variables: `TZFD_TEST_DB_HOST` (default `127.0.0.1`), `TZFD_TEST_DB_PORT` (default `3306`), `TZFD_TEST_DB_USER` (default `root`), `TZFD_TEST_DB_PASS` (default empty), and `TZFD_TEST_DB_NAME` (set by CI to `tzfd_lane_test` or `tzfd_triage_test`). A missing database exits with code 2 and prints the setup command. The tests only drop tables inside their own scratch databases.
+**DB integration tests** (`tests/integration/`, CI job `db-integration`): create the two scratch databases once with `bash tests/integration/setup-scratch-dbs.sh`, then run `php tests/integration/contact-db-tests.php` and `php tests/integration/enquiry-triage-db-test.php`. Environment variables: `TZSEM_TEST_DB_HOST` (default `127.0.0.1`), `TZSEM_TEST_DB_PORT` (default `3306`), `TZSEM_TEST_DB_USER` (default `root`), `TZSEM_TEST_DB_PASS` (default empty), and `TZSEM_TEST_DB_NAME` (set by CI to `tzsem_lane_test` or `tzsem_triage_test`). A missing database exits with code 2 and prints the setup command. The tests only drop tables inside their own scratch databases.
 
 A source PR, a merged feature, an installed WordPress admin page and a passing isolated PHP test are **different evidence levels**. Check each open issue's `[ ]` tasks only after its specified runtime/CI/security evidence exists; [view open tasks](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues?q=is%3Aissue+is%3Aopen).
 
@@ -71,7 +71,7 @@ A source PR, a merged feature, an installed WordPress admin page and a passing i
 
 Source uses GPL-2.0-only plus retained original notices. WordPress.org submission requires approved plugin metadata, accessibility, lawful third-party service consent, no remote executable code, no locked local functionality and reproducible packages. Hosted AI terms, cost controls, safe degradation, subscription cancellation and retention must be verified before advertising live services.
 
-**Read first:** [single-plugin architecture](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) · [subscription/downgrade](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md) · [WordPress plugin readme](titan-zero-trades-front-desk/readme.txt) · [source issue tracker](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues).
+**Read first:** [single-plugin architecture](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) · [subscription/downgrade](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md) · [WordPress plugin readme](titan-zero-scheduling-enquiries-manager/readme.txt) · [source issue tracker](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues).
 
 ## Find every README and developer guide
 

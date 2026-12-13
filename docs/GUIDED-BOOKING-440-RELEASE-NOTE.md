@@ -1,13 +1,13 @@
 # Guided booking: release and backout note (issue #440, T6)
 
-Scope: `titan-zero-trades-front-desk/includes/class-tzfd-guided-booking.php` (Free plugin, WordPress.org package).
+Scope: `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-guided-booking.php` (Free plugin, WordPress.org package).
 Owner-confirmed defect name: **"Cancel or reschedule requests started a new booking"** (accepted on #440).
 
 ## 1. What changed
 
 | Change | Where | Status on main |
 | --- | --- | --- |
-| Change and cancel wording is checked before the booking rule. Such text returns the `change` intent and the `handoff` step, so it never reaches availability. | `detect_intent()` in `class-tzfd-guided-booking.php` | PR #401, merge commit `cbbe1f5` (#336) |
+| Change and cancel wording is checked before the booking rule. Such text returns the `change` intent and the `handoff` step, so it never reaches availability. | `detect_intent()` in `class-tzsem-guided-booking.php` | PR #401, merge commit `cbbe1f5` (#336) |
 | Handoff step returns `CHANGE_MESSAGE`, which points the customer to the emailed link or to staff. | `next_step()` | PR #401, `cbbe1f5` |
 | Unit regression checks for the defect. | `tests/unit/guided-booking-flow-test.php` | PR #401 |
 | WordPress runtime checks that drive the flow the way a form handler would. | `tests/runtime/guided-booking-runtime-tests.php` | PR #487, merge commit `1d8a35d` |
@@ -18,7 +18,7 @@ Before the fix, "I need to reschedule my appointment" and "Please cancel my book
 
 ## 2. Customer-visible effect in this release
 
-None on the live site. `TZFD_Guided_Booking` has no caller in the plugin on main. Nothing in `titan-zero-trades-front-desk/` requires the class, so the guided flow does not run for customers.
+None on the live site. `TZSEM_Guided_Booking` has no caller in the plugin on main. Nothing in `titan-zero-scheduling-enquiries-manager/` requires the class, so the guided flow does not run for customers.
 
 **Wiring is not part of this release.** Connecting the flow to the booking form stays open under #24. Box 6 on #440 does not depend on it.
 
@@ -51,8 +51,8 @@ Do not revert merged PRs on main. Use a forward fix on a new branch and a new PR
 
 **B. Guided flow should not ship at all.** Because nothing calls the class, this has no customer impact now. If the file must leave the package, open a forward PR that:
 
-1. deletes `includes/class-tzfd-guided-booking.php` and the three guided-booking test files;
-2. confirms that no `require` of the class remains (`grep -rn "class-tzfd-guided-booking" titan-zero-trades-front-desk/`);
+1. deletes `includes/class-tzsem-guided-booking.php` and the three guided-booking test files;
+2. confirms that no `require` of the class remains (`grep -rn "class-tzsem-guided-booking" titan-zero-scheduling-enquiries-manager/`);
 3. regenerates the provenance manifests under `docs/provenance/` that list the file;
 4. confirms `tests/unit/removed-files-since-3.0.128-test.php` still passes. It checks removed paths, so any change to the removed list must be reviewed there.
 

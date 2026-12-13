@@ -36,21 +36,21 @@ function esc_html_e( $s, $d = '' ) { echo esc_html( $s ); }
 function __( $s, $d = '' ) { return $s; }
 function checked( $c, $cur = true, $echo = true ) { $r = $c ? " checked='checked'" : ''; if ( $echo ) { echo $r; } return $r; }
 
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-services-page.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php';
 
-use TZFD_AI_Services as S;
+use TZSEM_AI_Services as S;
 
 // Child process: run the real local downgrade handler once, then report what it left behind.
 if ( in_array( '--downgrade-child', $argv ?? array(), true ) ) {
     $GLOBALS['tz_opts'] = array(
         S::OPTION                  => array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'agent_team' ), 'expires_at' => 1900003600 ),
-        TZFD_AI_Connector::OPTION  => array( 'endpoint' => 'https://hosted.example.test/ai', 'site_id' => 'site-a' ),
-        'tzfd_local_probe'         => array( 'bookings' => 3, 'customers' => 2 ),
+        TZSEM_AI_Connector::OPTION  => array( 'endpoint' => 'https://hosted.example.test/ai', 'site_id' => 'site-a' ),
+        'tzsem_local_probe'         => array( 'bookings' => 3, 'customers' => 2 ),
     );
     register_shutdown_function( static function () {
         echo "\nCHILD_RESULT " . json_encode( array( 'opts' => $GLOBALS['tz_opts'], 'redirect' => $GLOBALS['tz_redirect'] ) ) . "\n";
     } );
-    TZFD_AI_Services_Page::handle_local_downgrade(); // exits
+    TZSEM_AI_Services_Page::handle_local_downgrade(); // exits
     exit( 0 );
 }
 
@@ -63,7 +63,7 @@ function check( $name, $ok, $detail = '' ) {
 
 function render_page() {
     ob_start();
-    TZFD_AI_Services_Page::render();
+    TZSEM_AI_Services_Page::render();
     return ob_get_clean();
 }
 
@@ -73,15 +73,15 @@ function journey_step( $state, array $entitlements, $company = 1, $expires = 190
 
 $now    = 1900000000;
 $secret = 'J0URNEY-' . str_repeat( 'x', 40 );
-$levels = TZFD_AI_Services::descriptors()['levels'];
+$levels = TZSEM_AI_Services::descriptors()['levels'];
 $label  = static function ( $key ) use ( $levels ) { return htmlspecialchars( (string) $levels[ $key ]['label'], ENT_QUOTES, 'UTF-8' ); };
 
 // A paired site with a stored secret: the secret must never reach the page at any step.
-TZFD_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-a', $secret );
+TZSEM_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-a', $secret );
 
 // Local data sentinel: the AI screen must never touch it.
 $local_probe = array( 'bookings' => 3, 'customers' => 2 );
-$GLOBALS['tz_opts']['tzfd_local_probe'] = $local_probe;
+$GLOBALS['tz_opts']['tzsem_local_probe'] = $local_probe;
 
 // Each step: [name, payload, expected level key, expected reason, expected label key].
 $steps = array(
@@ -106,7 +106,7 @@ foreach ( $steps as $step ) {
     check( $name . ': status row shows the reason text', false !== strpos( $html, htmlspecialchars( S::reason_text( $reason ), ENT_QUOTES, 'UTF-8' ) ) );
     check( $name . ': local features stay always enabled', 1 === preg_match( '/<th scope="row">Local features<\/th>\s*<td>Always enabled<\/td>/', $html ) );
     check( $name . ': secret never rendered', false === strpos( $html, $secret ) && false === strpos( $html, 'J0URNEY' ) );
-    check( $name . ': local data untouched by the page', $GLOBALS['tz_opts']['tzfd_local_probe'] === $local_probe );
+    check( $name . ': local data untouched by the page', $GLOBALS['tz_opts']['tzsem_local_probe'] === $local_probe );
     check( $name . ': resolver agrees with the rendered level', S::resolve( $payload, 1, $now )['level'] === $level );
 }
 
@@ -122,8 +122,8 @@ $child = null !== $line ? json_decode( $line, true ) : null;
 check( 'downgrade child reported its result', is_array( $child ) );
 if ( is_array( $child ) ) {
     check( 'local downgrade removes the cached entitlement only', ! array_key_exists( S::OPTION, $child['opts'] ) );
-    check( 'local downgrade leaves local data untouched', ( $child['opts']['tzfd_local_probe'] ?? null ) === $local_probe );
-    check( 'local downgrade redirects with the local_free notice', is_string( $child['redirect'] ) && false !== strpos( $child['redirect'], 'tzfd_ai=local_free' ) && false !== strpos( $child['redirect'], 'page=tzfd-ai-services' ) );
+    check( 'local downgrade leaves local data untouched', ( $child['opts']['tzsem_local_probe'] ?? null ) === $local_probe );
+    check( 'local downgrade redirects with the local_free notice', is_string( $child['redirect'] ) && false !== strpos( $child['redirect'], 'tzsem_ai=local_free' ) && false !== strpos( $child['redirect'], 'page=tzsem-ai-services' ) );
 }
 
 // After the downgrade, the same screen shows Free with no paid level and no secret.
@@ -134,10 +134,10 @@ check( 'after downgrade the screen shows no paid level as current', false === st
 check( 'after downgrade the secret is still not rendered', false === strpos( $html, $secret ) );
 
 // Notice text for the downgrade lands on the next page load.
-$_GET['tzfd_ai'] = 'local_free';
+$_GET['tzsem_ai'] = 'local_free';
 $html = render_page();
 check( 'local_free notice renders after the downgrade redirect', false !== strpos( $html, 'Hosted AI is switched off on this site.' ) );
-unset( $_GET['tzfd_ai'] );
+unset( $_GET['tzsem_ai'] );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

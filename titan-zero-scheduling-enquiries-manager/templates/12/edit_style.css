@@ -1,0 +1,31 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+#tzsemform {
+    /* Brand Colors */
+    --tzsem-primary: #3995D0;
+    --tzsem-primary-hover: #2a7db3;
+    --tzsem-primary-shadow: rgba(57, 149, 208, 0.3);
+
+    /* Typography Colors */
+    --tzsem-text-main: #1f2937;
+    --tzsem-text-muted: #6b7280;
+    --tzsem-text-disabled: #d1d5db;
+    --tzsem-text-light: #ffffff;
+
+    /* Background Colors */
+    --tzsem-bg-main: #ffffff;
+    --tzsem-bg-secondary: #f9fafb;
+    --tzsem-bg-hover: #f3f4f6;
+    --tzsem-bg-summary: #f8fafc;
+
+    /* Borders and Shadows */
+    --tzsem-border-light: #e5e7eb;
+    --tzsem-border-dark: #d1d5db;
+    --tzsem2-shadow-card: 0 10px 25px rgba(0, 0, 0, 0.05);
+
+    /* Shape and Typography settings */
+    --tzsem2-font-family: Inter, -apple-system, sans-serif;
+    --tzsem2-radius-card: 16px;
+    --tzsem2-radius-summary: 12px;
+    --tzsem2-radius-pill: 999px;
+    --tzsem2-radius-circle: 50%;
+}

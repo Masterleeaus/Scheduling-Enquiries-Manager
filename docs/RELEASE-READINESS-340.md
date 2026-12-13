@@ -28,7 +28,7 @@ Not ready for a public WordPress.org release yet. The checks below pass, but the
 
 Simulated at the HTTP layer (`pre_http_request`), so no request leaves the sandbox.
 
-- SMS gateway (`tzfd_telephone_deliver_v1`): a transport error, an HTTP 503 and a non-JSON 201 each return no receipt, make exactly one attempt to the Twilio host, and do not throw. A repeat attempt also returns no receipt.
+- SMS gateway (`tzsem_telephone_deliver_v1`): a transport error, an HTTP 503 and a non-JSON 201 each return no receipt, make exactly one attempt to the Twilio host, and do not throw. A repeat attempt also returns no receipt.
 - Outbound webhooks: a `booking.created` event is queued for cron while the endpoint is down. A delivery attempt makes one request, fails closed, and does not throw. The booking path makes no HTTP call. Delivery runs later from cron.
 - Local bookings: a booking row can be written and read back while the gateway is down, and the failures leave the booking count unchanged.
 - Not covered: the web-page and CSV import in onboarding. The web fetch in `addons/core/onboarding.addon.php` returns a user-facing error on failure, but no runtime test exercises it. This is tracked as a new issue (see section 6).

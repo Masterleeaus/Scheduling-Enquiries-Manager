@@ -8,7 +8,7 @@ Scope is limited to the outage and degradation gap that #151 listed as not evide
 
 | File | Change |
 |---|---|
-| `titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php` | `dispatch()` wraps the transport call in `try/catch (Throwable)`. A throwing transport is reported as `offline` with `use_local`, and the budget reservation is released through the existing `offline` branch. |
+| `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php` | `dispatch()` wraps the transport call in `try/catch (Throwable)`. A throwing transport is reported as `offline` with `use_local`, and the budget reservation is released through the existing `offline` branch. |
 | `tests/unit/test-ai-outage-degradation.php` | New. 28 assertions: status matrix for outage shapes, throwing transport, no transport, local features stay on. Runs under `tests/unit/run.php` and directly. |
 | `docs/PRODUCTION-READINESS-ISSUE-340.md` | This document. |
 
@@ -24,7 +24,7 @@ Measured diff: 1 source file changed (6 insertions, 1 deletion), 1 test file add
 | Non-array transport answer | Maps to `offline` | Matrix test |
 | HTTP layer throws | Now caught, mapped to `offline`, budget released (fixed in this change) | `transport throws` test fails without the fix (3 failures) and passes with it |
 | No WordPress HTTP API | Degrades to `offline`, makes no network call | No-transport test |
-| Outage blocks local bookings | `TZFD_AI_Services::local_features_enabled()` returns true for every state | Local-features test |
+| Outage blocks local bookings | `TZSEM_AI_Services::local_features_enabled()` returns true for every state | Local-features test |
 | Budget exhaustion through repeated failure | Budget released on `offline` and `invalid_response`; kept on `service_error` (see decisions) | Existing connector suite, 86 assertions |
 | Replay or tampered response | Signature, nonce and contract checks in `interpret()` | Existing connector suite and security suite (57 assertions) |
 

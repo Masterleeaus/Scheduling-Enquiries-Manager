@@ -1,10 +1,10 @@
 # Central company pairing (issue #376)
 
-Status: local side implemented and tested (`includes/class-tzfd-central-tenant.php`). The owner accepted the wire format `central-pairing/1` as the contract on #451 (decision recorded there). The Central #186 text could not be read from this session, so it is not independently confirmed against Central. Hosted pairing is not live. The owner-decided endpoint URL (#456) is not yet wired in code on main.
+Status: local side implemented and tested (`includes/class-tzsem-central-tenant.php`). The owner accepted the wire format `central-pairing/1` as the contract on #451 (decision recorded there). The Central #186 text could not be read from this session, so it is not independently confirmed against Central. Hosted pairing is not live. The owner-decided endpoint URL (#456) is not yet wired in code on main.
 
 ## 1. Where the local integer `company_id` is used
 
-Front Desk has one site-local company scope. `TZFD_Local_Business::id()` returns `1` on every site, and `TZFD_Scoped_Store::company_id()` wraps it. The value is a `bigint unsigned` column, not a Central identifier.
+Scheduling & Enquiries Manager has one site-local company scope. `TZSEM_Local_Business::id()` returns `1` on every site, and `TZSEM_Scoped_Store::company_id()` wraps it. The value is a `bigint unsigned` column, not a Central identifier.
 
 | Area | Storage | Local scope |
 | --- | --- | --- |
@@ -14,31 +14,31 @@ Front Desk has one site-local company scope. `TZFD_Local_Business::id()` returns
 | Slot holds | `company_id varchar(80)` | Uses a resource-catalog identifier, not the integer. Requires `verified_company_id`. |
 | Connect bridge | Receives a tenant string and a filter-authorised integer | Maps only through an explicit filter. No guessed tenant mapping. |
 | Service contract | `authorize()` requires an integer `tenant_id` | Compares against the actor's local tenant. |
-| AI connector (`tzfd-ai/1`) | Uses `site_id` (string), not `company_id` | Local integer is not sent. |
+| AI connector (`tzsem-ai/1`) | Uses `site_id` (string), not `company_id` | Local integer is not sent. |
 
-About 127 call sites read the local integer through `TZFD_Local_Business::id()` or `TZFD_Scoped_Store::company_id()`. None of them sends it to the hosted service.
+About 127 call sites read the local integer through `TZSEM_Local_Business::id()` or `TZSEM_Scoped_Store::company_id()`. None of them sends it to the hosted service.
 
-Rule set by this change: the local integer stays as it is. The only value sent to the hosted service as a company identifier is a canonical Central company UUID stored in the pairing reference. Those two are never interchangeable (`TZFD_Central_Tenant::is_company_uuid()` rejects every integer).
+Rule set by this change: the local integer stays as it is. The only value sent to the hosted service as a company identifier is a canonical Central company UUID stored in the pairing reference. Those two are never interchangeable (`TZSEM_Central_Tenant::is_company_uuid()` rejects every integer).
 
 ## 2. What is stored
 
 | Option | Holds | Autoload |
 | --- | --- | --- |
-| `tzfd_central_tenant` | Record version, contract id, site id, company UUID, operations, paired time, expiry. No secret. | off |
-| `tzfd_central_tenant_secret` | Per-site credential (at least 32 characters). | off |
-| `tzfd_central_pairing_nonces` | Hashed nonces already used, kept for one hour. | off |
-| `tzfd_central_tenant_audit` | Last 20 actions (connect, rotate, reassign, disconnect), company UUID and time. | off |
+| `tzsem_central_tenant` | Record version, contract id, site id, company UUID, operations, paired time, expiry. No secret. | off |
+| `tzsem_central_tenant_secret` | Per-site credential (at least 32 characters). | off |
+| `tzsem_central_pairing_nonces` | Hashed nonces already used, kept for one hour. | off |
+| `tzsem_central_tenant_audit` | Last 20 actions (connect, rotate, reassign, disconnect), company UUID and time. | off |
 
 No option holds the local integer as a company UUID, and no status or audit output contains the credential.
 
 ## 3. Rules the hosted call must pass
 
-Before any hosted request, `TZFD_AI_Connector` calls `TZFD_Central_Tenant::resolve()`. The call is refused with `not_configured` and no budget is charged unless all of these hold:
+Before any hosted request, `TZSEM_AI_Connector` calls `TZSEM_Central_Tenant::resolve()`. The call is refused with `not_configured` and no budget is charged unless all of these hold:
 
 - a pairing record exists and has record version 1;
 - the site id matches the pairing;
 - the company value is a canonical UUID;
-- the pairing has not expired. A stored pairing is valid for 365 days from the time it was made, not for the assertion's own lifetime. The filter `tzfd_central_pairing_valid_seconds` can change this, between one hour and 400 days;
+- the pairing has not expired. A stored pairing is valid for 365 days from the time it was made, not for the assertion's own lifetime. The filter `tzsem_central_pairing_valid_seconds` can change this, between one hour and 400 days;
 - the operation (`hosted.request`) is in the pairing;
 - the credential is present.
 
@@ -48,16 +48,16 @@ The pairing assertion itself is checked for: signature (HMAC-SHA256 over timesta
 
 - Request: `POST` JSON `{"contract":"central-pairing/1","site":"<site id>","nonce":"<32 hex>","code":"<pairing code>"}`. The pairing code is single use and is sent once.
 - Response: HTTP 200 with a JSON body that carries exactly eight signed fields: the seven assertion fields (`contract`, `site`, `company_uuid`, `operations`, `nonce`, `issued_at`, `expires_at`) and `feature_endpoint`, the AI endpoint. The response carries no other field: a missing field, an extra field or a `secret` field is refused. `feature_endpoint` must be https on the host of the pairing endpoint. After a verified pairing it sets the AI connector endpoint. The response is signed in the `X-TZFD-Timestamp`, `X-TZFD-Nonce` and `X-TZFD-Signature` headers. The `X-TZFD-Nonce` must echo the request nonce.
-- The fields and the signature are checked by `TZFD_Central_Tenant::connect()`. Only a verified assertion is stored. A refused exchange leaves the existing pairing and credential unchanged.
-- Per-site secret: delivered out of band through the secret store, provisioned by the Central operator. It is not in the pairing response body, not in any header and not in the request. The plugin reads it with `TZFD_Central_Tenant::provisioned_secret()` from the constant `TZFD_CENTRAL_SITE_SECRET` or the filter `tzfd_central_site_secret`. It must be at least 32 characters. Without it, pairing sends nothing and returns `secret_missing`.
+- The fields and the signature are checked by `TZSEM_Central_Tenant::connect()`. Only a verified assertion is stored. A refused exchange leaves the existing pairing and credential unchanged.
+- Per-site secret: delivered out of band through the secret store, provisioned by the Central operator. It is not in the pairing response body, not in any header and not in the request. The plugin reads it with `TZSEM_Central_Tenant::provisioned_secret()` from the constant `TZSEM_CENTRAL_SITE_SECRET` or the filter `tzsem_central_site_secret`. It must be at least 32 characters. Without it, pairing sends nothing and returns `secret_missing`.
 - The secret value must never appear in code, tests, docs, PR text or comments. Tests generate it at run time.
 
 ## 4. Setup (site owner)
 
-Status: the admin screen is on the AI Services page (`TZFD_AI_Services_Page`). It calls `TZFD_AI_Pairing::pair()`, which calls `TZFD_Central_Tenant::connect()`. The connect control is enabled only when a pairing endpoint is configured (constant or filter), so it stays disabled by default. Disconnect also removes the Central pairing and its credential (`TZFD_AI_Connector::disconnect()`).
+Status: the admin screen is on the AI Services page (`TZSEM_AI_Services_Page`). It calls `TZSEM_AI_Pairing::pair()`, which calls `TZSEM_Central_Tenant::connect()`. The connect control is enabled only when a pairing endpoint is configured (constant or filter), so it stays disabled by default. Disconnect also removes the Central pairing and its credential (`TZSEM_AI_Connector::disconnect()`).
 
 1. In Supercharged, create a pairing code. (Owner decision, 2026-11-18: the site owner enters a pairing code shown by Supercharged.)
-2. Enter the code in Front Desk and connect the site. This step needs the admin screen and the pairing endpoint, both still open.
+2. Enter the code in Scheduling & Enquiries Manager and connect the site. This step needs the admin screen and the pairing endpoint, both still open.
 3. Check the status: connected, company, expiry. The credential is never shown.
 
 ## 5. Troubleshooting
@@ -76,7 +76,7 @@ Disconnecting removes the pairing and credential only. Bookings, customers, sett
 ## 6. Open items
 
 - Central #186 text: not read from this session. The contract id and field names are accepted as `central-pairing/1` by the owner decision on #451. Confirming them against Central #186 needs owner or Central sign-off.
-- Pairing endpoint URL: `https://titanzero.pro/api/tzfd/pair`, Central's sign-in address (owner decision of 2026-12-13 on #533, replacing `central.titanzero.io` from issue #456). It is the default in `TZFD_AI_Pairing::DEFAULT_ENDPOINT`.
+- Pairing endpoint URL: `https://titanzero.pro/api/tzfd/pair`, Central's sign-in address (owner decision of 2026-12-13 on #533, replacing `central.titanzero.io` from issue #456). It is the default in `TZSEM_AI_Pairing::DEFAULT_ENDPOINT`.
 - Admin connect and disconnect screen (enter the pairing code): built on the AI Services page (#452). Connect stays disabled until a pairing endpoint is configured. The endpoint default is not wired on main (PR #427), so it is off.
 - Live end-to-end pairing against the hosted service: not run. It needs the endpoint URL and the hosted side.
 
@@ -84,7 +84,7 @@ Disconnecting removes the pairing and credential only. Bookings, customers, sett
 
 | Task | Status on main |
 | --- | --- |
-| Baseline: no endpoint constant, filter or default on main (`grep -rn TZFD_AI_PAIRING_ENDPOINT` and `grep -rn titanzero.pro` return nothing) | Recorded here |
+| Baseline: no endpoint constant, filter or default on main (`grep -rn TZSEM_AI_PAIRING_ENDPOINT` and `grep -rn titanzero.pro` return nothing) | Recorded here |
 | Endpoint URL decision recorded | Done (section 6) |
 | Pairing endpoint constant or filter with https-only validation, off by default | Open in PR #427 (not merged) |
 | Pairing handshake and entitlement fetch, admin connect and disconnect | Open in PR #427 and issue #458 |
@@ -98,11 +98,11 @@ Each task is independently verifiable. "Done" means evidence on main.
 
 | # | Task | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Accept `central-pairing/1` and the seven assertion fields (plus `feature_endpoint`, the eighth field decided on #347) as the plugin contract | Done (owner decision on #451) | This document; `class-tzfd-central-tenant.php` `CONTRACT` and `assertion_fields()` |
+| 1 | Accept `central-pairing/1` and the seven assertion fields (plus `feature_endpoint`, the eighth field decided on #347) as the plugin contract | Done (owner decision on #451) | This document; `class-tzsem-central-tenant.php` `CONTRACT` and `assertion_fields()` |
 | 2 | Verify assertion signature, timestamp, nonce, site, company UUID, lifetime and replay | Done | `tests/central-tenant/run-central-tenant-tests.php`, run by `.github/workflows/tests.yml` (step "Central company pairing tests") |
-| 3 | Refuse hosted calls on unpaired, expired, mismatched or unsupported pairings, with no budget charge | Done | `class-tzfd-ai-connector.php` (`TZFD_Central_Tenant::resolve()` before transport); `tests/ai-connector/run-ai-connector-tests.php` (`not_configured`, no transport call) |
+| 3 | Refuse hosted calls on unpaired, expired, mismatched or unsupported pairings, with no budget charge | Done | `class-tzsem-ai-connector.php` (`TZSEM_Central_Tenant::resolve()` before transport); `tests/ai-connector/run-ai-connector-tests.php` (`not_configured`, no transport call) |
 | 4 | Keep the local integer `company_id` out of the hosted call and out of company UUID checks | Done | `is_company_uuid()` rejects integers; test "local integer 1 is not a company UUID" in the central tenant runner |
-| 5 | Admin screen to enter a pairing code | Done (#452; standalone shim suite passes, not run inside WordPress) | `class-tzfd-ai-services-page.php` connect form; `tests/unit/ai-services-admin-tests.php` (enabled gate, disconnect clears Central pairing) |
+| 5 | Admin screen to enter a pairing code | Done (#452; standalone shim suite passes, not run inside WordPress) | `class-tzsem-ai-services-page.php` connect form; `tests/unit/ai-services-admin-tests.php` (enabled gate, disconnect clears Central pairing) |
 | 6 | Confirm the Central #186 contract text | Open, owner or Central sign-off | Not readable from this session |
 | 7 | Wire the owner-decided endpoint URL as an https-only default | Open in PR #427 (not merged) | No URL in code on main |
 | 8 | Live pairing end to end against the hosted service | Open, blocked by 6 and 7 | Not run |

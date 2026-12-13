@@ -9,7 +9,7 @@
  * Exits 1 if any check fails.
  */
 
-$root    = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+$root    = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 $fixture = __DIR__ . '/fixtures/removed-api-3.0.128.txt';
 $fails   = 0;
 $passes  = 0;

@@ -24,9 +24,9 @@ multisite, DB integration, clean install from the zip, Plugin Check, and upgrade
 Each line is one decision and the recommended answer. The owner approved them on 2026-12-13; see "Outcomes" below for what was applied and where each answer came from.
 
 1. **Pairing secret** (#347, #457, `docs/evidence/A2.md`): send the secret back in the pairing response, or never send it and sign the response with the stored secret (main's design, test E5). Recommended: keep main's design; nothing secret crosses the wire.
-2. **Legacy AI key on downgrade** (#364): keep the old `tz_fd_ai_api_key` on the site after an upgrade so a downgrade still works, or delete it. Recommended: keep it until uninstall (current behaviour, checked by the upgrade test).
+2. **Legacy AI key on downgrade** (#364): keep the old `tz_sem_ai_api_key` on the site after an upgrade so a downgrade still works, or delete it. Recommended: keep it until uninstall (current behaviour, checked by the upgrade test).
 3. **Legacy outbox opt-outs stored with company 0** (#358, `docs/evidence/A6.md`): START cannot clear them, so they block for ever (fails closed). Recommended: move them to company 1 on upgrade, since the plugin has one company.
-4. **Licence statement**: `includes/class-tzfd-business-knowledge.php` says GPL-2.0-or-later; the plugin header and readme say GPL-2.0-only. Recommended: GPL-2.0-only in that file too, to match the declared licence.
+4. **Licence statement**: `includes/class-tzsem-business-knowledge.php` says GPL-2.0-or-later; the plugin header and readme say GPL-2.0-only. Recommended: GPL-2.0-only in that file too, to match the declared licence.
 5. **v3.0.128 release commit** (#445, `docs/evidence/A18.md`): ca912ee or 22dc106 (the trees differ in 43 files; manifests exist for both). Recommended: the commit the published 3.0.128 zip was built from; only the owner knows which zip went to customers.
 6. **Guided booking times** (#441, `docs/evidence/A17.md`): no reservation source is wired, so the guided panel shows no times (fails closed). Recommended: keep guided booking off by default in 3.1.0 and build the reservation source from stored bookings next.
 7. **Guided booking and cancel assistant privacy wording** (#441): approve the draft in `docs/evidence/A17.md`. Recommended: approve it as written; the assistant stores nothing.
@@ -51,7 +51,7 @@ The owner said to apply these, using any answer they had given earlier first. Wh
 1. Pairing secret: never sent back, the reply is signed. Already the code on main. Consistent with the owner's #347 answers of 2026-11-18 and 2026-11-22 (per-site secret issued at pairing).
 2. Legacy AI key: kept until uninstall. Owner decision of 2026-12-09 (commit 00447df).
 3. Company-0 opt-outs: no migration added. The owner said on 2026-12-13 that no site runs the plugin yet, and opt-outs now need a company, so no company-0 rows can exist.
-4. Licence: `class-tzfd-business-knowledge.php` and `class-tzfd-business-facts-answer.php` now say GPL-2.0-only.
+4. Licence: `class-tzsem-business-knowledge.php` and `class-tzsem-business-facts-answer.php` now say GPL-2.0-only.
 5. Release commit: still the owner's.
 6. Guided booking: off by default (already the code).
 7. Guided booking privacy text: the A17 draft is shown under the guided panel and added to the privacy policy text.
@@ -142,11 +142,11 @@ The owner said to apply these, using any answer they had given earlier first. Wh
 - Attach evidence: **Sign-off**.
 
 ### #402
-- Smart reply preview, edit and send, metering: **Done** (A11, `class-tzfd-ai-smart-reply-screen.php`); live gateway metering **Live**.
-- Conversation summaries screen: **Done** (A12, `class-tzfd-ai-summary-screen.php`).
+- Smart reply preview, edit and send, metering: **Done** (A11, `class-tzsem-ai-smart-reply-screen.php`); live gateway metering **Live**.
+- Conversation summaries screen: **Done** (A12, `class-tzsem-ai-summary-screen.php`).
 - Summary tests (export, erase, cost, sources): **Done** (A12).
 - Monthly insights over HTTP: script existed but CI did not run it; **Fixed in #538** (new CI step, `monthly-insights-http-tests.sh`).
-- Translation settings screen: **Done** (A12, `class-tzfd-ai-language-settings.php`).
+- Translation settings screen: **Done** (A12, `class-tzsem-ai-language-settings.php`).
 - Multilingual runtime test: **Done** (A12).
 - AI-guided setup suggestions: **Done** (A13; CI ai-guided-setup runtime 29 PASS).
 - #40 breakdown: **Done** (A13).

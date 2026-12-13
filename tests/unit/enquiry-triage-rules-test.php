@@ -5,9 +5,9 @@
  * No WordPress is loaded. The rules class is pure PHP.
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-enquiry-triage-rules.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-triage-rules.php';
 
-$R = 'TZFD_Enquiry_Triage_Rules';
+$R = 'TZSEM_Enquiry_Triage_Rules';
 $pass = 0;
 $fail = array();
 
@@ -23,8 +23,8 @@ $NOW = strtotime( '2026-11-16 10:00:00 UTC' );
 // Builds a prior row the way the storage layer does.
 function prior( $text, $email, $ip, $ts ) {
     return array(
-        'signature' => TZFD_Enquiry_Triage_Rules::signature( $text ),
-        'tokens'    => TZFD_Enquiry_Triage_Rules::tokens( $text ),
+        'signature' => TZSEM_Enquiry_Triage_Rules::signature( $text ),
+        'tokens'    => TZSEM_Enquiry_Triage_Rules::tokens( $text ),
         'email'     => $email,
         'ip_hash'   => $ip,
         'ts'        => $ts,
@@ -204,7 +204,7 @@ t_check( 'opt-in must be strictly true', false === $R::alert_decision( '1', 'urg
 t_check( 'normal enquiry never alerts', 'not_urgent' === $R::alert_decision( true, 'normal', null, $NOW )['reason'] );
 t_check( 'first urgent alert sends', true === $R::alert_decision( true, 'urgent', null, $NOW )['send'] );
 t_check( 'second urgent alert inside window is throttled', 'throttled' === $R::alert_decision( true, 'urgent', $NOW - 60, $NOW )['reason'] );
-t_check( 'alert sends again after window', true === $R::alert_decision( true, 'urgent', $NOW - TZFD_Enquiry_Triage_Rules::ALERT_WINDOW, $NOW )['send'] );
+t_check( 'alert sends again after window', true === $R::alert_decision( true, 'urgent', $NOW - TZSEM_Enquiry_Triage_Rules::ALERT_WINDOW, $NOW )['send'] );
 t_check( 'alert decision is deterministic', $R::alert_decision( true, 'urgent', $NOW - 5, $NOW ) === $R::alert_decision( true, 'urgent', $NOW - 5, $NOW ) );
 // Admin checkbox value: only the exact string '1' turns alerts on.
 t_check( 'alert setting: posted 1 turns on', '1' === $R::alert_setting_from_request( '1' ) );
@@ -241,7 +241,7 @@ t_check( 'spam hold cannot be routed away by rule', 'spam_review' === $held_rule
 t_check( 'routing is deterministic with rules', $cancel_rule === $R::evaluate( 'Please cancel my booking', 'a@x.com', '', $NOW, array(), null, 2026, $rules ) );
 
 // Offline and no hosted call: the rules file must not reach any network or remote API.
-$src = file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-enquiry-triage-rules.php' );
+$src = file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-triage-rules.php' );
 t_check( 'rules file has no network calls', 0 === preg_match( '/wp_remote_|curl_|file_get_contents\s*\(\s*[\'"]https?:|fsockopen|stream_socket/i', $src ) );
 
 echo "Passed: {$pass}\n";

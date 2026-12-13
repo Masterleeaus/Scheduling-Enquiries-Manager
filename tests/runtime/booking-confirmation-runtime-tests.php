@@ -16,23 +16,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 );
 }
 
-$GLOBALS['tzfd_bc'] = array( 'PASS' => 0, 'FAIL' => 0 );
+$GLOBALS['tzsem_bc'] = array( 'PASS' => 0, 'FAIL' => 0 );
 
-function tzfd_bc_ok( $name, $ok, $detail = '' ) {
+function tzsem_bc_ok( $name, $ok, $detail = '' ) {
 	$status = $ok ? 'PASS' : 'FAIL';
-	$GLOBALS['tzfd_bc'][ $status ]++;
+	$GLOBALS['tzsem_bc'][ $status ]++;
 	echo esc_html( $status . ' ' . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) ) . "\n";
 	return (bool) $ok;
 }
 
-global $wpdb, $tzfd_plugin;
+global $wpdb, $tzsem_plugin;
 
-if ( ! is_object( $tzfd_plugin ) || ! method_exists( $tzfd_plugin, 'render_booking_confirmation' ) ) {
-	tzfd_bc_ok( 'booking-confirmation: plugin object loaded', false, 'render_booking_confirmation not available on $tzfd_plugin' );
+if ( ! is_object( $tzsem_plugin ) || ! method_exists( $tzsem_plugin, 'render_booking_confirmation' ) ) {
+	tzsem_bc_ok( 'booking-confirmation: plugin object loaded', false, 'render_booking_confirmation not available on $tzsem_plugin' );
 	exit( 1 );
 }
 
-$bc_table = $wpdb->prefix . TZFD_Tables::BOOKINGS;
+$bc_table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
 $bc_date  = '2026-11-20';
 $bc_slot  = '10:30/11:30';
 $bc_posted = serialize( array( 'apps' => array( array( 'service' => 'Service 1', 'date' => $bc_date, 'slot' => $bc_slot ) ) ) );
@@ -50,7 +50,7 @@ $wpdb->insert(
 	)
 );
 $bc_id = (int) $wpdb->insert_id;
-tzfd_bc_ok( 'booking-confirmation: test booking row stored', $bc_id > 0 );
+tzsem_bc_ok( 'booking-confirmation: test booking row stored', $bc_id > 0 );
 
 // Capture the page the confirmation produces instead of letting wp_die() end the process.
 $bc_captured = null;
@@ -62,46 +62,46 @@ $bc_handler  = function () use ( &$bc_captured ) {
 };
 add_filter( 'wp_die_handler', $bc_handler );
 try {
-	$bc_method = new ReflectionMethod( $tzfd_plugin, 'render_booking_confirmation' );
+	$bc_method = new ReflectionMethod( $tzsem_plugin, 'render_booking_confirmation' );
 	$bc_method->setAccessible( true );
-	$bc_method->invoke( $tzfd_plugin, $bc_id );
+	$bc_method->invoke( $tzsem_plugin, $bc_id );
 } catch ( RuntimeException $e ) {
 	// Expected: the captured wp_die() call.
 } catch ( Throwable $e ) {
-	tzfd_bc_ok( 'booking-confirmation: renders without error', false, get_class( $e ) . ': ' . $e->getMessage() );
+	tzsem_bc_ok( 'booking-confirmation: renders without error', false, get_class( $e ) . ': ' . $e->getMessage() );
 }
 remove_filter( 'wp_die_handler', $bc_handler );
 
 $bc_msg = is_array( $bc_captured ) ? $bc_captured['message'] : '';
-tzfd_bc_ok( 'booking-confirmation: confirmation page is shown', is_array( $bc_captured ) && false !== strpos( $bc_msg, 'Your booking is confirmed.' ) );
-tzfd_bc_ok( 'booking-confirmation: shows the booking reference', false !== strpos( $bc_msg, 'Booking reference: ' . $bc_id ) );
-tzfd_bc_ok( 'booking-confirmation: shows the booked date and slot start', false !== strpos( $bc_msg, date_i18n( get_option( 'date_format' ), strtotime( $bc_date ) ) . ' 10:30' ) );
-tzfd_bc_ok( 'booking-confirmation: shows the slot, not the submission time', false === strpos( $bc_msg, '21:22' ) );
+tzsem_bc_ok( 'booking-confirmation: confirmation page is shown', is_array( $bc_captured ) && false !== strpos( $bc_msg, 'Your booking is confirmed.' ) );
+tzsem_bc_ok( 'booking-confirmation: shows the booking reference', false !== strpos( $bc_msg, 'Booking reference: ' . $bc_id ) );
+tzsem_bc_ok( 'booking-confirmation: shows the booked date and slot start', false !== strpos( $bc_msg, date_i18n( get_option( 'date_format' ), strtotime( $bc_date ) ) . ' 10:30' ) );
+tzsem_bc_ok( 'booking-confirmation: shows the slot, not the submission time', false === strpos( $bc_msg, '21:22' ) );
 
 // A reference that does not exist still shows the confirmation text, without a time line.
 $bc_captured = null;
 add_filter( 'wp_die_handler', $bc_handler );
 try {
-	$bc_method->invoke( $tzfd_plugin, 0 );
+	$bc_method->invoke( $tzsem_plugin, 0 );
 } catch ( RuntimeException $e ) {
 	// Expected.
 }
 remove_filter( 'wp_die_handler', $bc_handler );
-tzfd_bc_ok( 'booking-confirmation: missing row still shows the confirmation without a time line', is_array( $bc_captured ) && false !== strpos( $bc_captured['message'], 'Your booking is confirmed.' ) && false === strpos( $bc_captured['message'], 'Date and time:' ) );
+tzsem_bc_ok( 'booking-confirmation: missing row still shows the confirmation without a time line', is_array( $bc_captured ) && false !== strpos( $bc_captured['message'], 'Your booking is confirmed.' ) && false === strpos( $bc_captured['message'], 'Date and time:' ) );
 
 // A damaged stored value must not break the page: the confirmation still shows, without the slot line.
 $wpdb->update( $bc_table, array( 'posted_data' => 'a:1:{s:4:"apps";' ), array( 'id' => $bc_id ), array( '%s' ), array( '%d' ) );
 $bc_captured = null;
 add_filter( 'wp_die_handler', $bc_handler );
 try {
-	$bc_method->invoke( $tzfd_plugin, $bc_id );
+	$bc_method->invoke( $tzsem_plugin, $bc_id );
 } catch ( RuntimeException $e ) {
 	// Expected.
 }
 remove_filter( 'wp_die_handler', $bc_handler );
-tzfd_bc_ok( 'booking-confirmation: damaged stored data still shows the confirmation', is_array( $bc_captured ) && false !== strpos( $bc_captured['message'], 'Booking reference: ' . $bc_id ) && false === strpos( $bc_captured['message'], 'Date and time:' ) );
+tzsem_bc_ok( 'booking-confirmation: damaged stored data still shows the confirmation', is_array( $bc_captured ) && false !== strpos( $bc_captured['message'], 'Booking reference: ' . $bc_id ) && false === strpos( $bc_captured['message'], 'Date and time:' ) );
 
 $wpdb->delete( $bc_table, array( 'id' => $bc_id ), array( '%d' ) );
 
-echo "booking-confirmation: {$GLOBALS['tzfd_bc']['PASS']} passed, {$GLOBALS['tzfd_bc']['FAIL']} failed\n";
-exit( $GLOBALS['tzfd_bc']['FAIL'] > 0 ? 1 : 0 );
+echo "booking-confirmation: {$GLOBALS['tzsem_bc']['PASS']} passed, {$GLOBALS['tzsem_bc']['FAIL']} failed\n";
+exit( $GLOBALS['tzsem_bc']['FAIL'] > 0 ? 1 : 0 );

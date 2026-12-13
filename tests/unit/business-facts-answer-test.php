@@ -7,20 +7,20 @@
  * Pure PHP with WordPress function stubs (wp-stubs.php). No database, no network, no hosted call.
  */
 require_once __DIR__ . '/wp-stubs.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-tenant-storage.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-business-facts.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-business-facts-answer.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-tenant-storage.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-business-facts.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-business-facts-answer.php';
 
-$GLOBALS['tzfd_fail'] = 0;
-$GLOBALS['tzfd_pass'] = 0;
+$GLOBALS['tzsem_fail'] = 0;
+$GLOBALS['tzsem_pass'] = 0;
 function ok( $name, $cond ) {
-	if ( $cond ) { $GLOBALS['tzfd_pass']++; return; }
-	$GLOBALS['tzfd_fail']++;
+	if ( $cond ) { $GLOBALS['tzsem_pass']++; return; }
+	$GLOBALS['tzsem_fail']++;
 	echo "FAIL: {$name}\n";
 }
 
 /** In-memory tenant storage with the same company scoping as the scoped option store. */
-final class TZFD_BFA_Memory implements TZFD_Tenant_Storage {
+final class TZSEM_BFA_Memory implements TZSEM_Tenant_Storage {
 	public $data = array();
 	public function read( $key, $company, $default ) {
 		return array_key_exists( $company . '|' . $key, $this->data ) ? $this->data[ $company . '|' . $key ] : $default;
@@ -36,15 +36,15 @@ $now     = 1767225600;
 
 /** Builds an adapter for one company, with the given setting values and published keys. */
 function bfa_build( $company, array $settings, array $publish_keys, $manager, $now ) {
-	$mem = new TZFD_BFA_Memory();
+	$mem = new TZSEM_BFA_Memory();
 	foreach ( $settings as $fact => $value ) {
-		$mem->write( TZFD_Business_Facts::ALLOWLIST[ $fact ]['key'], $company, $value );
+		$mem->write( TZSEM_Business_Facts::ALLOWLIST[ $fact ]['key'], $company, $value );
 	}
-	$facts = new TZFD_Business_Facts( $mem, $company, $manager, static function () use ( $now ) { return $now; } );
+	$facts = new TZSEM_Business_Facts( $mem, $company, $manager, static function () use ( $now ) { return $now; } );
 	foreach ( $publish_keys as $fact ) {
 		$facts->publish( $fact );
 	}
-	return array( 'mem' => $mem, 'facts' => $facts, 'adapter' => new TZFD_Business_Facts_Answer( $facts ) );
+	return array( 'mem' => $mem, 'facts' => $facts, 'adapter' => new TZSEM_Business_Facts_Answer( $facts ) );
 }
 
 $SETTINGS = array(
@@ -53,17 +53,17 @@ $SETTINGS = array(
 	'price_ranges'  => 'Drain clearing from $180',
 	'emergency_fee' => 'Emergency call-out fee $90 after hours',
 );
-$ALL_PUBLISHED = array_keys( TZFD_Business_Facts::ALLOWLIST );
+$ALL_PUBLISHED = array_keys( TZSEM_Business_Facts::ALLOWLIST );
 
 /* ---------- category detection ---------- */
-ok( 'category: services question', TZFD_Business_Facts_Answer::category_for_question( 'Do you offer hot water repairs?' ) === 'services' );
-ok( 'category: coverage question', TZFD_Business_Facts_Answer::category_for_question( 'Which suburbs do you cover?' ) === 'coverage' );
-ok( 'category: terms question', TZFD_Business_Facts_Answer::category_for_question( 'What is your call out fee and price?' ) === 'terms' );
-ok( 'category: locations question', TZFD_Business_Facts_Answer::category_for_question( 'What is your office address?' ) === 'locations' );
-ok( 'category: hours question', TZFD_Business_Facts_Answer::category_for_question( 'What time do you open on Saturday?' ) === 'hours' );
-ok( 'category: policy question', TZFD_Business_Facts_Answer::category_for_question( 'What is your cancellation policy?' ) === 'policies' );
-ok( 'category: a tie between two categories is not guessed', TZFD_Business_Facts_Answer::category_for_question( 'area fee' ) === null );
-ok( 'category: no category words gives null', TZFD_Business_Facts_Answer::category_for_question( 'Tell me a joke' ) === null );
+ok( 'category: services question', TZSEM_Business_Facts_Answer::category_for_question( 'Do you offer hot water repairs?' ) === 'services' );
+ok( 'category: coverage question', TZSEM_Business_Facts_Answer::category_for_question( 'Which suburbs do you cover?' ) === 'coverage' );
+ok( 'category: terms question', TZSEM_Business_Facts_Answer::category_for_question( 'What is your call out fee and price?' ) === 'terms' );
+ok( 'category: locations question', TZSEM_Business_Facts_Answer::category_for_question( 'What is your office address?' ) === 'locations' );
+ok( 'category: hours question', TZSEM_Business_Facts_Answer::category_for_question( 'What time do you open on Saturday?' ) === 'hours' );
+ok( 'category: policy question', TZSEM_Business_Facts_Answer::category_for_question( 'What is your cancellation policy?' ) === 'policies' );
+ok( 'category: a tie between two categories is not guessed', TZSEM_Business_Facts_Answer::category_for_question( 'area fee' ) === null );
+ok( 'category: no category words gives null', TZSEM_Business_Facts_Answer::category_for_question( 'Tell me a joke' ) === null );
 
 /* ---------- answered from published, verified facts ---------- */
 $t = bfa_build( 7, $SETTINGS, $ALL_PUBLISHED, $manager, $now );
@@ -84,7 +84,7 @@ ok( 'terms: both sources are listed', count( $r['sources'] ) === 2 );
 foreach ( array( 'What is your office address?' => 'locations', 'What time do you open on Saturday?' => 'hours', 'What is your cancellation policy?' => 'policies' ) as $q => $cat ) {
 	$r = $t['adapter']->answer( $q );
 	ok( "no verified source: {$cat} is refused", $r['status'] === 'refused' && $r['reason'] === 'no_verified_source' && $r['category'] === $cat );
-	ok( "no verified source: {$cat} gives the refusal text and no value", $r['answer'] === TZFD_Business_Facts_Answer::REFUSAL_TEXT );
+	ok( "no verified source: {$cat} gives the refusal text and no value", $r['answer'] === TZSEM_Business_Facts_Answer::REFUSAL_TEXT );
 }
 
 /* ---------- refusals ---------- */
@@ -105,7 +105,7 @@ ok( 'empty: a blank setting is refused as not set', $r['status'] === 'refused' &
 
 /* ---------- a fact edited after publication is stale ---------- */
 $t2 = bfa_build( 7, $SETTINGS, $ALL_PUBLISHED, $manager, $now );
-$t2['mem']->write( TZFD_Business_Facts::ALLOWLIST['services']['key'], 7, 'Gas fitting only' );
+$t2['mem']->write( TZSEM_Business_Facts::ALLOWLIST['services']['key'], 7, 'Gas fitting only' );
 $r = $t2['adapter']->answer( 'Do you offer repairs?' );
 ok( 'stale: a fact edited after publication is refused until published again', $r['status'] === 'refused' && $r['reason'] === 'changed_since_published' );
 $t2['facts']->publish( 'services' );
@@ -129,19 +129,19 @@ ok( 'length: the cut ends on a word boundary', substr( $value_full, strlen( $cut
 
 /* ---------- privacy note, and no hosted call ---------- */
 $r = $t['adapter']->answer( 'Do you offer hot water repairs?' );
-ok( 'privacy: every answer carries the privacy and consent note', $r['privacy_note'] === TZFD_Business_Facts_Answer::PRIVACY_NOTE );
+ok( 'privacy: every answer carries the privacy and consent note', $r['privacy_note'] === TZSEM_Business_Facts_Answer::PRIVACY_NOTE );
 $refused = $t['adapter']->answer( 'Tell me a joke' );
-ok( 'privacy: a refusal carries the privacy note too', $refused['privacy_note'] === TZFD_Business_Facts_Answer::PRIVACY_NOTE );
-ok( 'privacy: the note says no hosted AI service is used', strpos( TZFD_Business_Facts_Answer::PRIVACY_NOTE, 'not sent to a hosted AI service' ) !== false );
+ok( 'privacy: a refusal carries the privacy note too', $refused['privacy_note'] === TZSEM_Business_Facts_Answer::PRIVACY_NOTE );
+ok( 'privacy: the note says no hosted AI service is used', strpos( TZSEM_Business_Facts_Answer::PRIVACY_NOTE, 'not sent to a hosted AI service' ) !== false );
 
 /* ---------- tenant isolation ---------- */
-$mem = new TZFD_BFA_Memory();
-$mem->write( TZFD_Business_Facts::ALLOWLIST['services']['key'], 8, 'Company eight services' );
-$iso = new TZFD_Business_Facts( $mem, 7, $manager, static function () use ( $now ) { return $now; } );
-$iso_adapter = new TZFD_Business_Facts_Answer( $iso );
+$mem = new TZSEM_BFA_Memory();
+$mem->write( TZSEM_Business_Facts::ALLOWLIST['services']['key'], 8, 'Company eight services' );
+$iso = new TZSEM_Business_Facts( $mem, 7, $manager, static function () use ( $now ) { return $now; } );
+$iso_adapter = new TZSEM_Business_Facts_Answer( $iso );
 $r = $iso_adapter->answer( 'Do you offer repairs?' );
 ok( 'tenant: company 7 never sees company 8 settings', $r['status'] === 'refused' && $r['reason'] === 'not_set' );
 
 /* ---------- result ---------- */
-echo "Passed: {$GLOBALS['tzfd_pass']}  Failed: {$GLOBALS['tzfd_fail']}\n";
-exit( $GLOBALS['tzfd_fail'] > 0 ? 1 : 0 );
+echo "Passed: {$GLOBALS['tzsem_pass']}  Failed: {$GLOBALS['tzsem_fail']}\n";
+exit( $GLOBALS['tzsem_fail'] > 0 ? 1 : 0 );

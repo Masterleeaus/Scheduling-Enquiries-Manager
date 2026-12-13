@@ -1,14 +1,14 @@
 <?php
 /**
- * Release metadata check for issue #9. Confirms that the plugin header, the TZFD_VERSION constant,
+ * Release metadata check for issue #9. Confirms that the plugin header, the TZSEM_VERSION constant,
  * the readme.txt Stable tag and its latest changelog entry agree, that the text domain matches the
  * plugin slug, and that the readme follows WordPress.org limits (at most five tags).
  * Pure PHP, no WordPress needed. Run: php tests/release/check-release-metadata.php
  * Exits 0 when every check passes, 1 otherwise.
  */
 
-$plugin_dir = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
-$main_file  = $plugin_dir . '/titan-zero-front-desk.php';
+$plugin_dir = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+$main_file  = $plugin_dir . '/titan-zero-scheduling-enquiries-manager.php';
 $readme     = $plugin_dir . '/readme.txt';
 
 $failures = array();
@@ -34,7 +34,7 @@ $header_domain    = $header( $main, 'Text Domain' );
 $header_requires  = $header( $main, 'Requires at least' );
 $header_php       = $header( $main, 'Requires PHP' );
 
-$const_version = preg_match( "/define\(\s*'TZFD_VERSION',\s*'([^']+)'\s*\)/", $main, $m ) ? $m[1] : null;
+$const_version = preg_match( "/define\(\s*'TZSEM_VERSION',\s*'([^']+)'\s*\)/", $main, $m ) ? $m[1] : null;
 
 $stable_tag   = preg_match( '/^Stable tag:\s*(\S+)/mi', $readme_text, $m ) ? $m[1] : null;
 $readme_requires = preg_match( '/^Requires at least:\s*(\S+)/mi', $readme_text, $m ) ? $m[1] : null;
@@ -49,10 +49,10 @@ if ( preg_match( '/^== Changelog ==\s*$(.*?)^== /ms', $readme_text, $section ) )
 }
 
 $check( null !== $header_version, 'Plugin header has no Version field.' );
-$check( null !== $const_version, 'TZFD_VERSION constant not found in the main plugin file.' );
+$check( null !== $const_version, 'TZSEM_VERSION constant not found in the main plugin file.' );
 $check( null !== $stable_tag, 'readme.txt has no Stable tag.' );
 $check( null !== $changelog_top, 'readme.txt Changelog has no versioned entry.' );
-$check( $header_version === $const_version, sprintf( 'Header Version (%s) differs from TZFD_VERSION (%s).', $header_version, $const_version ) );
+$check( $header_version === $const_version, sprintf( 'Header Version (%s) differs from TZSEM_VERSION (%s).', $header_version, $const_version ) );
 $check( $header_version === $stable_tag, sprintf( 'Header Version (%s) differs from readme Stable tag (%s).', $header_version, $stable_tag ) );
 $check( $header_version === $changelog_top, sprintf( 'Header Version (%s) differs from the latest readme changelog entry (%s).', $header_version, $changelog_top ) );
 $check( $header_requires === $readme_requires, sprintf( 'Header Requires at least (%s) differs from readme (%s).', $header_requires, $readme_requires ) );

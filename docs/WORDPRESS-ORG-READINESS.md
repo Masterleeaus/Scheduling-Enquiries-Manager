@@ -1,22 +1,24 @@
 # WordPress.org readiness checklist (issues #3, #9, #44)
 
-Plugin: Scheduling & Enquiries Manager (folder and slug `titan-zero-trades-front-desk`, version 3.1.0).
+Plugin: Scheduling & Enquiries Manager (folder and slug `titan-zero-scheduling-enquiries-manager`, version 3.1.0).
+
+This plugin is to be submitted to WordPress.org as a new plugin with the slug `titan-zero-scheduling-enquiries-manager`, which matches the folder, main file and text domain. The owner decided on 2026-12-13 to make a new submission rather than rename the earlier one. The earlier submission (2026-10-10) is not used for this plugin, and its slug appears in this repository only in historical records.
 Recorded 2026-11-16 on branch `packaging-provenance-wporg`. Plugin Check style review (section 6) recorded 2026-11-17 on branch `readiness/plugincheck`.
 
-This checklist records what was checked, what was not, and why. **It does not claim WordPress.org review or approval.** No submission has been made. Status values: **Done** (checked here with evidence), **Partial**, **Not run** (needs a WordPress environment or a human), **Open** (known gap).
+This checklist records what was checked, what was not, and why. **It does not claim WordPress.org review or approval.** No submission has been made under the new slug. Status values: **Done** (checked here with evidence), **Partial**, **Not run** (needs a WordPress environment or a human), **Open** (known gap).
 
 ## 1. Package and header
 
 | Item | Status | Evidence |
 |---|---|---|
-| Plugin header Name is the official display name | Done | `titan-zero-front-desk.php` line 3: "Scheduling & Enquiries Manager" |
-| Text Domain is `titan-zero-trades-front-desk` and matches the folder | Done | Header line 11 |
+| Plugin header Name is the official display name | Done | `titan-zero-scheduling-enquiries-manager.php` line 3: "Scheduling & Enquiries Manager" |
+| Text Domain is `titan-zero-scheduling-enquiries-manager` and matches the folder | Done | Header line 11 |
 | Requires at least 6.6, Requires PHP 7.4, License GPL-2.0-only | Done | Header lines 6, 7 and 9 |
 | Stable tag equals plugin Version | Done | Both 3.1.0 (readme "Stable tag", header "Version") |
 | readme.txt title matches the display name | Done | `readme.txt` line 1 |
 | Contributors, Tags (5 or fewer), Tested up to | Done | `readme.txt` header lines |
 | Standard readme sections (Description, Installation, FAQ, Changelog, Upgrade Notice, License) | Done | Present in readme.txt |
-| Screenshots section | Open | Not added. No screenshot set has been prepared; `images/tz_fd_form.gif` is not a screenshot |
+| Screenshots section | Open | Not added. No screenshot set has been prepared; `images/tz_sem_form.gif` is not a screenshot |
 | Non-standard sections ("Optional upgrades", "Template metadata", "Smart admin wizards") | Open | Present; need a reviewer decision on keeping them |
 | Installation step 1 says "This is a new plugin, not an upgrade" | Open | Conflicts with the clean-update acceptance criterion. Decision for the lead |
 | Version bump and changelog entry for the rename | Open | Deferred to the release lane (see PROVENANCE-RECORD.md, Decisions) |
@@ -28,7 +30,7 @@ This checklist records what was checked, what was not, and why. **It does not cl
 
 | Item | Status | Evidence |
 |---|---|---|
-| `php -l` on every PHP file | Done | 266 files in `titan-zero-trades-front-desk/`, 0 failures, PHP 8.3.6 (re-run 2026-11-17; the earlier count of 219 was for an older tree). Also run inside the build script |
+| `php -l` on every PHP file | Done | 266 files in `titan-zero-scheduling-enquiries-manager/`, 0 failures, PHP 8.3.6 (re-run 2026-11-17; the earlier count of 219 was for an older tree). Also run inside the build script |
 | Compatibility with PHP 7.4 (the declared minimum) | Not run | Only PHP 8.3 is installed here |
 | WordPress 6.6 minimum and tested versions | Not run | No WordPress install here. readme says "Tested up to 7.1" |
 | WordPress Plugin Check | Not run | Plugin Check needs a WordPress site. Not installed, not run. No result is claimed |
@@ -37,9 +39,9 @@ This checklist records what was checked, what was not, and why. **It does not cl
 | Hard-coded strings in the touched files | Done | The only changed PHP line is the header. The readme display name is text, not code |
 | Hard-coded strings across all templates and admin markup | Open | Not audited |
 | Accessibility (WCAG) of booking forms and admin screens | Open | Not audited in this lane. #9 requires it |
-| Outbound HTTP call sites | Partial | Four live call sites match the readme list: missed-call SMS (`addons/messaging/missed-call.addon.php`), Twilio (`includes/class-tzfd-twilio-sms.php`), web import (`addons/core/onboarding.addon.php`), webhook (`includes/class-tzfd-webhooks.php`). A fifth call site, the AI connector transport (`includes/class-tzfd-ai-connector.php`, `wp_remote_post`), is not in the readme and has no caller in the shipped tree; see section 6. Gating code not traced in this pass |
+| Outbound HTTP call sites | Partial | Four live call sites match the readme list: missed-call SMS (`addons/messaging/missed-call.addon.php`), Twilio (`includes/class-tzsem-twilio-sms.php`), web import (`addons/core/onboarding.addon.php`), webhook (`includes/class-tzsem-webhooks.php`). A fifth call site, the AI connector transport (`includes/class-tzsem-ai-connector.php`, `wp_remote_post`), is not in the readme and has no caller in the shipped tree; see section 6. Gating code not traced in this pass |
 | Asset loads from external hosts on public pages | Done (grep) | Enqueue calls and CSS `url()`/`@import` contain no external host in plugin code. Dynamic URLs are not covered by grep. Not verified on a site |
-| Privacy exporter and eraser registered | Done (registration only) | `includes/class-tzfd-privacy-exporter.php` lines 22 and 23 register the filters. Behaviour not run |
+| Privacy exporter and eraser registered | Done (registration only) | `includes/class-tzsem-privacy-exporter.php` lines 22 and 23 register the filters. Behaviour not run |
 | Uninstaller | Not run | `uninstall.php` exists. Not executed |
 | Multisite | Not run | Not tested |
 | Runtime tests (`tests/runtime/`) | Not run | These need a disposable WordPress site (`wp eval-file`). `wp` is not installed here |
@@ -53,7 +55,7 @@ The readme "External services" section lists five services: an SMS gateway and p
 |---|---|---|
 | Every outbound call in code is disclosed | Partial | Four live call sites match a listed service. The WhatsApp and SMS buttons are links only. One dormant call site (AI connector transport) is not disclosed; see section 6, decision 3 |
 | Disclosure states that nothing is sent to the plugin author by default | Partial | Stated in readme. Not verified by tracing every path |
-| No hosted AI in the Free build | Done | `titan-zero-front-desk.php`: `tz_fd_ai_assistant` stub is not registered; `includes/class-tzfd-retired-shortcodes.php` strips its tag from content (#185). readme says "This version does not use AI" |
+| No hosted AI in the Free build | Done | `titan-zero-scheduling-enquiries-manager.php`: `tz_sem_ai_assistant` stub is not registered; `includes/class-tzsem-retired-shortcodes.php` strips its tag from content (#185). readme says "This version does not use AI" |
 | Hosted Assistant and Agent Team are optional and separate | Done (documentation) | readme "Optional upgrades" section. No hosted client code is shipped in this lane |
 | Consent controls for external services | Not run | Not traced |
 | Safe endpoints (HTTPS, safe remote requests) | Partial | Webhook and import use `wp_safe_remote_*`. SMS gateway uses `wp_safe_remote_post`. Twilio uses `wp_remote_post` with the Twilio URL |
@@ -106,8 +108,8 @@ Checked by grep and by reading the files named. No WordPress site was available,
 
 | Item | Status | Evidence |
 |---|---|---|
-| Plugin Name, Version, Requires at least, Requires PHP, Author, License, License URI, Text Domain | Done | `titan-zero-front-desk.php` lines 3 to 11 |
-| Text Domain matches the folder | Done | `titan-zero-trades-front-desk` |
+| Plugin Name, Version, Requires at least, Requires PHP, Author, License, License URI, Text Domain | Done | `titan-zero-scheduling-enquiries-manager.php` lines 3 to 11 |
+| Text Domain matches the folder | Done | `titan-zero-scheduling-enquiries-manager` |
 | Single-argument gettext calls | Done | grep found 0 |
 
 ### 6c. Direct-access guards
@@ -121,11 +123,11 @@ Checked by grep and by reading the files named. No WordPress site was available,
 
 | Item | Status | Evidence |
 |---|---|---|
-| `extract()` | Open | Five calls: `ui-pack/ui/tz-app-core.php:196` (phpcs-ignored), `addons/bookings/dashboard-box.addon.php:231`, `tzfd-main-class.inc.php:458`, `:702`, `:3534`. Reviewers flag `WordPress.PHP.DontExtract` |
-| `base64_decode()` | Open | `includes/class-tzfd-booking-validation-recovery.php:50` and `includes/class-tzfd-addon-support.php:591`. Used to decode stored tokens and secrets, not code. Still a discouraged function |
-| `error_log()` | Open (low) | Four calls in `includes/class-tzfd-post-commit-dispatch.php:14` and `tzfd-main-class.inc.php:3992, 4016, 4078` |
-| `tempnam()` and `file_put_contents()` | Open | Scheduled CSV reports, `tzfd-main-class.inc.php:4030-4032` and `:4098-4100`. Uses a private temp directory; review with the security lane |
-| `file_get_contents()` | Partial | Three calls, all on local files, each with a phpcs ignore comment: `includes/class-tzfd-builtin-verticals.php:128` (ignore on the preceding line), `includes/class-tzfd-ai-services.php:55` and `tzfd-main-class.inc.php:2887`. The fourth, in the legacy AI restore upload, was removed with the legacy screen under #360 (PR #467). |
+| `extract()` | Open | Five calls: `ui-pack/ui/tz-app-core.php:196` (phpcs-ignored), `addons/bookings/dashboard-box.addon.php:231`, `tzsem-main-class.inc.php:458`, `:702`, `:3534`. Reviewers flag `WordPress.PHP.DontExtract` |
+| `base64_decode()` | Open | `includes/class-tzsem-booking-validation-recovery.php:50` and `includes/class-tzsem-addon-support.php:591`. Used to decode stored tokens and secrets, not code. Still a discouraged function |
+| `error_log()` | Open (low) | Four calls in `includes/class-tzsem-post-commit-dispatch.php:14` and `tzsem-main-class.inc.php:3992, 4016, 4078` |
+| `tempnam()` and `file_put_contents()` | Open | Scheduled CSV reports, `tzsem-main-class.inc.php:4030-4032` and `:4098-4100`. Uses a private temp directory; review with the security lane |
+| `file_get_contents()` | Partial | Three calls, all on local files, each with a phpcs ignore comment: `includes/class-tzsem-builtin-verticals.php:128` (ignore on the preceding line), `includes/class-tzsem-ai-services.php:55` and `tzsem-main-class.inc.php:2887`. The fourth, in the legacy AI restore upload, was removed with the legacy screen under #360 (PR #467). |
 | `eval`, `exec`, `shell_exec`, `system`, `curl_*`, `ini_set`, `set_time_limit`, `create_function`, `unlink` | Done | No calls found in plugin code |
 | Superglobal access (`$_GET`, `$_POST`, `$_REQUEST`, `$_FILES`, `$_COOKIE`, `$_SERVER`) | Not run | About 376 references. Sanitising and nonce checks were not audited in this lane. Route to the security lane |
 
@@ -143,9 +145,9 @@ Checked by grep and by reading the files named. No WordPress site was available,
 
 | Item | Status | Evidence |
 |---|---|---|
-| Live call sites match the readme | Partial | Missed-call SMS (`wp_safe_remote_post`), Twilio (`wp_remote_post` to `api.twilio.com`, only when `TZFD_TWILIO_SMS_ENABLED` is true), web import (`wp_safe_remote_get`), webhook (`wp_safe_remote_post`). Gating of the SMS and webhook paths was not traced |
-| AI connector transport | Open (decision 3) | `includes/class-tzfd-ai-connector.php:285` calls `wp_remote_post()` (not the safe variant) when `TZFD_AI_Connector::request()` runs. No file in the shipped tree calls `request()` or `configure()`. The readme says the version "does not contact any AI provider" |
-| Hosted AI links in code | Done | `includes/class-tzfd-upgrades.php` holds two `titanzero.io` product URLs. The readme describes them under "Optional upgrades" |
+| Live call sites match the readme | Partial | Missed-call SMS (`wp_safe_remote_post`), Twilio (`wp_remote_post` to `api.twilio.com`, only when `TZSEM_TWILIO_SMS_ENABLED` is true), web import (`wp_safe_remote_get`), webhook (`wp_safe_remote_post`). Gating of the SMS and webhook paths was not traced |
+| AI connector transport | Open (decision 3) | `includes/class-tzsem-ai-connector.php:285` calls `wp_remote_post()` (not the safe variant) when `TZSEM_AI_Connector::request()` runs. No file in the shipped tree calls `request()` or `configure()`. The readme says the version "does not contact any AI provider" |
+| Hosted AI links in code | Done | `includes/class-tzsem-upgrades.php` holds two `titanzero.io` product URLs. The readme describes them under "Optional upgrades" |
 | `mailto:` support links | Done | `support@titanzero.io` only |
 
 ### 6g. PHP version floor
@@ -163,7 +165,7 @@ Checked by grep and by reading the files named. No WordPress site was available,
 
 1. **Licence wording.** Keep `GPL-2.0-only` (as now) or change the readme and header to `GPLv2 or later`. This is a licence decision for the owner. Not changed here.
 2. **Version.** 3.0.128 is not bumped. Any bump belongs to the release lane.
-3. **Dormant AI connector.** Either remove `includes/class-tzfd-ai-connector.php` before submission, or add it to "External services" and state that it is not called. Not changed here.
+3. **Dormant AI connector.** Either remove `includes/class-tzsem-ai-connector.php` before submission, or add it to "External services" and state that it is not called. Not changed here.
 4. **Installation wording.** "This is a new plugin, not an upgrade" is kept. Decide whether it stays before submission (see section 1).
 5. **Banned-function fixes** (`extract`, `base64_decode`, `error_log`) are not edited here. They change code, so they belong to a code lane with tests.
 
@@ -174,10 +176,10 @@ Each row is one checklist item from #329. Status values: **Verified** (run here,
 | #329 item | Status | Evidence or reason |
 |---|---|---|
 | Free build has no bundled AI execution (clean-install check and code map) | Partial | `php tests/runtime/ai-free-edition-unit-tests.php`: 14 passed, 0 failed. Its checks include "only the Twilio SMS transport and the gated AI connector make outbound HTTP calls" and "no AI provider host or endpoint in plugin PHP". `tests/runtime/clean-install-ai-check.php` needs WP-CLI: **Blocked**. The code map is not written here. Dormant connector: see 6f and decision 3 |
-| Legacy AI removal decision | Owner | Decision 3 in 6i. Removing `includes/class-tzfd-ai-connector.php` needs the owner |
+| Legacy AI removal decision | Owner | Decision 3 in 6i. Removing `includes/class-tzsem-ai-connector.php` needs the owner |
 | Old installs keep data access and the legacy AI data migration on a pre-AI site | Blocked | Needs a WordPress site. `tests/runtime/upgrade-from-3.0.128.sh` needs WP-CLI and a database. Not run |
 | Acceptance and cross-app compatibility for the AI removal | Owner | Needs the owner's acceptance decision and the Supercharged and Central contract owners. Not verified |
-| 17 Plugin Check ERRORs on main | In flight | Open PR #356 (`fix(plugin-check): clear the last three Plugin Check ERROR rows`). On main, `parse_url()` still appears at `titan-zero-trades-front-desk/tzfd-public-int.inc.php:11` and `includes/class-tzfd-ai-connector.php:316, 409`. Plugin Check itself is **Blocked** (needs WordPress) |
+| 17 Plugin Check ERRORs on main | In flight | Open PR #356 (`fix(plugin-check): clear the last three Plugin Check ERROR rows`). On main, `parse_url()` still appears at `titan-zero-scheduling-enquiries-manager/tzsem-public-int.inc.php:11` and `includes/class-tzsem-ai-connector.php:316, 409`. Plugin Check itself is **Blocked** (needs WordPress) |
 | 672 Plugin Check WARNINGs | Blocked / Owner | Plugin Check cannot run here. Known code items are listed in 6d (`extract()`, `base64_decode()`, `error_log()`, temp-file writes). PR #313 covers global prefixing. Those fixes change code and need a code lane with tests |
 | Licence and provenance records match the release | Partial | `tests/release/check-release-metadata.php`: 16 checks passed (version 3.0.128). Byte-for-byte check of `LICENSE.txt` against gnu.org is **Blocked** (agent proxy). Licence wording is decision 1 |
 | SHA-256 manifests for v3.0.128 (ca912ee) and main | In flight | Open PR #361 (`docs(provenance): commit SHA-256 baselines`). Not duplicated here |
@@ -189,7 +191,7 @@ Each row is one checklist item from #329. Status values: **Verified** (run here,
 
 Evidence run on 2026-11-23 (PHP 8.3.6, no WordPress, no database):
 
-- `php -l` on every `.php` file under `titan-zero-trades-front-desk/`: no errors.
+- `php -l` on every `.php` file under `titan-zero-scheduling-enquiries-manager/`: no errors.
 - `php tests/unit/run.php`: local-free suite passed 572, failed 0; Free AI cases: assertions passed 177, failed 0.
 - `php tests/release/check-release-metadata.php`: 16 checks passed.
 - `php tests/runtime/ai-free-edition-unit-tests.php`: 14 passed, 0 failed.

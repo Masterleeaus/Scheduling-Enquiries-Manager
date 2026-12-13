@@ -28,7 +28,7 @@ function is_wp_error( $t ) { return $t instanceof WP_Error; }
 class WP_REST_Response { public $data; public $status; public function __construct( $d = null, $s = 200 ) { $this->data = $d; $this->status = $s; } public function get_data() { return $this->data; } public function get_status() { return $this->status; } }
 
 /** Tenant the active site is running as. Changed per scenario. */
-final class TZFD_Scoped_Store { public static $company = 7; public static function company_id() { return self::$company; } }
+final class TZSEM_Scoped_Store { public static $company = 7; public static function company_id() { return self::$company; } }
 
 /** In-memory wp_options model: option_name is unique, as in the real table. */
 final class TZ_Test_Options_Wpdb {
@@ -59,11 +59,11 @@ final class TZ_Test_Options_Wpdb {
 }
 $GLOBALS['wpdb'] = new TZ_Test_Options_Wpdb();
 
-$base = __DIR__ . '/../../titan-zero-trades-front-desk/includes/';
-require_once $base . 'class-tzfd-rest-request-guard.php';
-require_once $base . 'class-tzfd-signed-request.php';
-require_once $base . 'class-tzfd-telephony-adapter.php';
-require_once $base . 'class-tzfd-messaging-replies.php';
+$base = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
+require_once $base . 'class-tzsem-rest-request-guard.php';
+require_once $base . 'class-tzsem-signed-request.php';
+require_once $base . 'class-tzsem-telephony-adapter.php';
+require_once $base . 'class-tzsem-messaging-replies.php';
 
 final class TZ_Test_Request {
     private $body; private $headers; private $params;
@@ -86,7 +86,7 @@ function check( $name, $ok ) {
 }
 
 $secret = str_repeat( 'k', 40 );
-$GLOBALS['tz_filters']['tzfd_telephony_provider_credentials_v1'] = function ( $creds, $key_id ) use ( $secret ) {
+$GLOBALS['tz_filters']['tzsem_telephony_provider_credentials_v1'] = function ( $creds, $key_id ) use ( $secret ) {
     return 'site-key-1' === $key_id ? array( 'enabled' => true, 'company_id' => 7, 'provider' => 'twilio', 'secret' => $secret ) : null;
 };
 $now = time();
@@ -102,40 +102,40 @@ function signed_reply( $event_id, $from, $secret, $now ) {
 // ---- 1. The claim is taken exactly once across N identical requests -------------------------------------------
 $sig = 'sha256=' . str_repeat( 'a', 64 );
 $wins = 0;
-for ( $i = 0; $i < 8; $i++ ) { if ( TZFD_Signed_Request::claim_signature( $sig, $now ) ) { $wins++; } }
+for ( $i = 0; $i < 8; $i++ ) { if ( TZSEM_Signed_Request::claim_signature( $sig, $now ) ) { $wins++; } }
 check( 'claim: of 8 identical signatures exactly one claim wins', 1 === $wins );
 
 // ---- 2. Messaging: a replay is acknowledged, not refused, and nothing is written twice ------------------------
-TZFD_Scoped_Store::$company = 7;
+TZSEM_Scoped_Store::$company = 7;
 $GLOBALS['wpdb'] = new TZ_Test_Options_Wpdb();
 $first_req  = signed_reply( 'msg-replay-1', '', $secret, $now );
-$first_auth = TZFD_Messaging_Replies::authorise( $first_req );
-$first      = TZFD_Messaging_Replies::receive( $first_req );
+$first_auth = TZSEM_Messaging_Replies::authorise( $first_req );
+$first      = TZSEM_Messaging_Replies::receive( $first_req );
 check( 'messaging: first signed reply is authorised', true === $first_auth );
 check( 'messaging: first signed reply is processed (200, not replayed)', $first instanceof WP_REST_Response && 200 === $first->get_status() && empty( $first->get_data()['replayed'] ) );
 
 $second_req  = signed_reply( 'msg-replay-1', '', $secret, $now );
-$second_auth = TZFD_Messaging_Replies::authorise( $second_req );
-$second      = TZFD_Messaging_Replies::receive( $second_req );
+$second_auth = TZSEM_Messaging_Replies::authorise( $second_req );
+$second      = TZSEM_Messaging_Replies::receive( $second_req );
 check( 'messaging: replay is authorised, then answered with replayed:true (not a 401 refusal)', true === $second_auth &&
     $second instanceof WP_REST_Response && 200 === $second->get_status() && true === ( $second->get_data()['replayed'] ?? false ) );
 
 // Negative control: an unsigned or tampered replay must still fail at authorisation.
 $tampered = new TZ_Test_Request( json_encode( array( 'event' => 'inbound_sms', 'event_id' => 'msg-replay-1', 'from' => '', 'body' => 'STOP', 'consent' => 'customer_initiated' ) ),
     array( 'X-TZFD-Key-Id' => 'site-key-1', 'X-TZFD-Timestamp' => (string) $now, 'X-TZFD-Signature' => str_repeat( '0', 64 ) ) );
-check( 'messaging: forged replay is refused at authorisation', is_wp_error( TZFD_Messaging_Replies::authorise( $tampered ) ) );
+check( 'messaging: forged replay is refused at authorisation', is_wp_error( TZSEM_Messaging_Replies::authorise( $tampered ) ) );
 
 // ---- 3. Messaging: a failed write releases the claim, so the provider's retry is processed --------------------
-TZFD_Scoped_Store::$company = 3; // the credentials are for company 7: the write is refused before any row is touched
+TZSEM_Scoped_Store::$company = 3; // the credentials are for company 7: the write is refused before any row is touched
 $GLOBALS['wpdb'] = new TZ_Test_Options_Wpdb();
 $fail_req  = signed_reply( 'msg-retry-1', '+61400000000', $secret, $now );
-$fail_auth = TZFD_Messaging_Replies::authorise( $fail_req );
-$fail_1    = TZFD_Messaging_Replies::receive( $fail_req );
+$fail_auth = TZSEM_Messaging_Replies::authorise( $fail_req );
+$fail_1    = TZSEM_Messaging_Replies::receive( $fail_req );
 check( 'messaging: a refused write returns its error (403)', is_wp_error( $fail_1 ) && 403 === ( $fail_1->data['status'] ?? 0 ) );
 
 $retry_req  = signed_reply( 'msg-retry-1', '+61400000000', $secret, $now );
-$retry_auth = TZFD_Messaging_Replies::authorise( $retry_req );
-$retry      = TZFD_Messaging_Replies::receive( $retry_req );
+$retry_auth = TZSEM_Messaging_Replies::authorise( $retry_req );
+$retry      = TZSEM_Messaging_Replies::receive( $retry_req );
 check( 'messaging: the provider retry after a failed write is processed, not answered as a replay', true === $fail_auth && true === $retry_auth &&
     is_wp_error( $retry ) && 403 === ( $retry->data['status'] ?? 0 ) );
 

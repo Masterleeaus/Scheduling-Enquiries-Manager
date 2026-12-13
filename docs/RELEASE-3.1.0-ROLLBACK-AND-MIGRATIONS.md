@@ -1,6 +1,6 @@
 # Release 3.1.0: rollback and migrations
 
-Scope: Titan Zero Trades: Front Desk 3.1.0 (`titan-zero-front-desk.php`, `TZFD_VERSION`), upgraded from 3.0.128.
+Scope: Scheduling & Enquiries Manager 3.1.0 (`titan-zero-scheduling-enquiries-manager.php`, `TZSEM_VERSION`), upgraded from 3.0.128.
 Issue #462 (open item: "Document rollback and migrations for this release"). This document records what the code does.
 It is not evidence that a live upgrade or rollback has been run. The runtime checks named below were not executed for
 this document.
@@ -17,33 +17,33 @@ Keep the 3.0.128 ZIP and its SHA-256 before the 3.1.0 install. Check the ZIP aga
 
 ## 2. Migrations in this release
 
-Versioned migration steps: none. `TZFD_Migrations::definitions()` (`includes/class-tzfd-migrations.php`) returns an
+Versioned migration steps: none. `TZSEM_Migrations::definitions()` (`includes/class-tzsem-migrations.php`) returns an
 empty array, so `plan()` reports zero steps and `run()` completes without changing anything. The coordinator is
 reserved for future steps, which need reviewed callbacks and individual backups.
 
-Schema work happens on activation. `tzfd_activate()` (`titan-zero-front-desk.php`) runs these idempotent steps, with no
+Schema work happens on activation. `tzsem_activate()` (`titan-zero-scheduling-enquiries-manager.php`) runs these idempotent steps, with no
 logged-in administrator required:
 
-- `TZFD_Slot_Holds::create_schema()`: slot-hold table (dbDelta).
-- `TZFD_Booking_Action_Outbox::create_schema()`: booking action outbox (dbDelta, then a column check).
-- `TZFD_Call_Lifecycle::run_install()`, `TZFD_Business_Schema::run()` and `$tzfd_plugin->install( false )`: tables for
+- `TZSEM_Slot_Holds::create_schema()`: slot-hold table (dbDelta).
+- `TZSEM_Booking_Action_Outbox::create_schema()`: booking action outbox (dbDelta, then a column check).
+- `TZSEM_Call_Lifecycle::run_install()`, `TZSEM_Business_Schema::run()` and `$tzsem_plugin->install( false )`: tables for
   those components.
 
 Forward-only column changes, each guarded so it runs once:
 
 | Change | Where | Guard | Reversible by rollback? |
 | --- | --- | --- | --- |
-| `company_id` column and key added to existing tables; rows with `company_id = 0` set to the site's default company | `TZFD_Business_Schema::ensure_company_column()` | Column missing | The column stays. Old code does not read it. The backfill is not undone. |
-| Legacy site-wide unique key `addon_kind_ref` dropped from the addon records table | `TZFD_Addon_Records` | Both old and new keys present | Not automatically. Restoring the old key can fail if rows now share a reference across companies. |
-| Column privacy consent added to the lead intake table | `TZFD_Lead_Intake` | Column missing | The column stays. Old code ignores it. |
-| TEXT column added when missing (`add_field_verify`) | `classes/tzfd-base-class.inc.php` | Column missing | The column stays. |
+| `company_id` column and key added to existing tables; rows with `company_id = 0` set to the site's default company | `TZSEM_Business_Schema::ensure_company_column()` | Column missing | The column stays. Old code does not read it. The backfill is not undone. |
+| Legacy site-wide unique key `addon_kind_ref` dropped from the addon records table | `TZSEM_Addon_Records` | Both old and new keys present | Not automatically. Restoring the old key can fail if rows now share a reference across companies. |
+| Column privacy consent added to the lead intake table | `TZSEM_Lead_Intake` | Column missing | The column stays. Old code ignores it. |
+| TEXT column added when missing (`add_field_verify`) | `classes/tzsem-base-class.inc.php` | Column missing | The column stays. |
 
 Not a migration: the collation change on the bookings and forms tables (`ALTER TABLE ... CHANGE`, four column types)
-runs only from the admin "fixarea" save in `tzfd-main-class.inc.php`. That handler checks a nonce
-(`tz_fd_actions_admin`) and the `tz_fd_access` capability, and it runs only when an administrator submits a charset.
+runs only from the admin "fixarea" save in `tzsem-main-class.inc.php`. That handler checks a nonce
+(`tz_sem_actions_admin`) and the `tz_sem_access` capability, and it runs only when an administrator submits a charset.
 It does not run on upgrade, and a rollback does not reverse it.
 
-`DROP TABLE` statements (legacy tables and the AI chat table) run only in `TZFD_Uninstaller`, on an explicit opt-in
+`DROP TABLE` statements (legacy tables and the AI chat table) run only in `TZSEM_Uninstaller`, on an explicit opt-in
 uninstall. A rollback does not restore data removed by that path. Plan a backup before any uninstall.
 
 ## 3. Rollback procedure
@@ -57,10 +57,10 @@ uninstall. A rollback does not restore data removed by that path. Plan a backup 
 What remains after rollback:
 
 - Tables and columns added by 3.1.0 stay in place. 3.0.128 ignores them.
-- Options introduced in 3.1.0 stay in place (for example the location registry under the `tzfd_locations_` prefix).
+- Options introduced in 3.1.0 stay in place (for example the location registry under the `tzsem_locations_` prefix).
 - Hooks: 3.1.0 renames hooks (issue #455) and still fires each old name after the new one. Listeners written against
   the new names will not run on 3.0.128.
-- The removed-since-3.0.128 list in `titan-zero-trades-front-desk/changelog.txt` describes code that a rollback brings back.
+- The removed-since-3.0.128 list in `titan-zero-scheduling-enquiries-manager/changelog.txt` describes code that a rollback brings back.
 
 ## 4. Known limits (not verified here)
 

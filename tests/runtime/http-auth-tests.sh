@@ -3,14 +3,14 @@
 # forged public enquiry refusal, and an optional signed missed-call replay check.
 # A secure endpoint must NOT return 2xx for a request that lacks the credential under test.
 # A route that is not registered (rest_no_route) is reported as FAIL: a 404 there proves nothing about authorization.
-# Env: B (base URL, set by the CI workflow; TZFD_RT_URL is accepted as a fallback), TZFD_RT_ADMIN_PASS, TZFD_RT_SUB_PASS (from provision-wp-site.sh),
+# Env: B (base URL, set by the CI workflow; TZSEM_RT_URL is accepted as a fallback), TZSEM_RT_ADMIN_PASS, TZSEM_RT_SUB_PASS (from provision-wp-site.sh),
 # SECRET (optional: the stored missed-call inbound secret; enables the signed replay check). The missed-call route
-# needs its addon (tzfd-MissedCall) active.
+# needs its addon (tzsem-MissedCall) active.
 # REST is called as ?rest_route= because pretty /wp-json/ paths are not routed on the test server.
 # The script refuses to run without a base URL. A request that gets no response (curl status 000, or an empty code) is a FAIL, never a PASS.
-B="${B:-${TZFD_RT_URL:-}}"
+B="${B:-${TZSEM_RT_URL:-}}"
 if [ -z "$B" ]; then
-  echo "FAIL harness -- base URL not set: export B (or TZFD_RT_URL) before running http-auth-tests.sh" >&2
+  echo "FAIL harness -- base URL not set: export B (or TZSEM_RT_URL) before running http-auth-tests.sh" >&2
   exit 2
 fi
 pass=0; fail=0; skip=0
@@ -57,15 +57,15 @@ rest() { # name, curl args...
 }
 
 # Unauthenticated refusals.
-rest "missed-call, no secret" -X POST -H 'Content-Type: application/json' -d '{"event":"missed","from":"+61400000000"}' "$B/?rest_route=/titan-zero-front-desk/v1/missed-call"
-rest "missed-call, bad signature" -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $(date +%s)" -H 'X-TZFD-Signature: sha256=0000000000000000000000000000000000000000000000000000000000000000' -d '{"event":"missed","from":"+61400000000"}' "$B/?rest_route=/titan-zero-front-desk/v1/missed-call"
-rest "twilio-status, unsigned" -X POST -d 'MessageSid=SM1&MessageStatus=delivered' "$B/?rest_route=/tzfd/v1/twilio-status"
-rest "call-events, unsigned" -X POST -H 'Content-Type: application/json' -d '{"call_id":"c1","event_id":"e1","event":"ended"}' "$B/?rest_route=/titan-zero-front-desk/v1/call-events"
-rest "messaging-events (SMS reply), unsigned" -X POST -H 'Content-Type: application/json' -d '{"event":"inbound_sms","event_id":"m1","from":"+61400000000","body":"STOP","consent":"customer_initiated"}' "$B/?rest_route=/titan-zero-front-desk/v1/messaging-events"
-rest "messaging-events (SMS reply), forged signature" -X POST -H 'Content-Type: application/json' -H 'X-TZFD-Key-Id: forged-key' -H "X-TZFD-Timestamp: $(date +%s)" -H 'X-TZFD-Signature: 0000000000000000000000000000000000000000000000000000000000000000' -d '{"event":"inbound_sms","event_id":"m2","from":"+61400000000","body":"STOP","consent":"customer_initiated"}' "$B/?rest_route=/titan-zero-front-desk/v1/messaging-events"
-rest "booking status, anonymous" "$B/?rest_route=/titan-zero-front-desk/v1/bookings/1"
-rest "resources catalog, anonymous" "$B/?rest_route=/titan-zero-front-desk/v1/resources/catalog"
-rest "resources preview, anonymous" -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-front-desk/v1/resources/preview"
+rest "missed-call, no secret" -X POST -H 'Content-Type: application/json' -d '{"event":"missed","from":"+61400000000"}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/missed-call"
+rest "missed-call, bad signature" -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $(date +%s)" -H 'X-TZFD-Signature: sha256=0000000000000000000000000000000000000000000000000000000000000000' -d '{"event":"missed","from":"+61400000000"}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/missed-call"
+rest "twilio-status, unsigned" -X POST -d 'MessageSid=SM1&MessageStatus=delivered' "$B/?rest_route=/tzsem/v1/twilio-status"
+rest "call-events, unsigned" -X POST -H 'Content-Type: application/json' -d '{"call_id":"c1","event_id":"e1","event":"ended"}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/call-events"
+rest "messaging-events (SMS reply), unsigned" -X POST -H 'Content-Type: application/json' -d '{"event":"inbound_sms","event_id":"m1","from":"+61400000000","body":"STOP","consent":"customer_initiated"}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/messaging-events"
+rest "messaging-events (SMS reply), forged signature" -X POST -H 'Content-Type: application/json' -H 'X-TZFD-Key-Id: forged-key' -H "X-TZFD-Timestamp: $(date +%s)" -H 'X-TZFD-Signature: 0000000000000000000000000000000000000000000000000000000000000000' -d '{"event":"inbound_sms","event_id":"m2","from":"+61400000000","body":"STOP","consent":"customer_initiated"}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/messaging-events"
+rest "booking status, anonymous" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/bookings/1"
+rest "resources catalog, anonymous" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/catalog"
+rest "resources preview, anonymous" -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/preview"
 
 # Signed replay: a valid signature is accepted once, then refused. Needs SECRET.
 if [[ -n "${SECRET:-}" ]]; then
@@ -73,18 +73,18 @@ if [[ -n "${SECRET:-}" ]]; then
   sig="sha256=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')"
   # Route registration: the REST index must list the route, otherwise the signed checks prove nothing.
   # The index is JSON, so slashes may arrive escaped as \/ : the pattern allows an optional backslash.
-  if curl -s "$B/?rest_route=/" | grep -Eq 'titan-zero-front-desk\\?/v1\\?/missed-call'; then
+  if curl -s "$B/?rest_route=/" | grep -Eq 'titan-zero-scheduling-enquiries-manager\\?/v1\\?/missed-call'; then
     report PASS "missed-call route registered" "listed in REST index"
   else
-    report FAIL "missed-call route registered" "not in REST index at $B (is the tzfd-MissedCall addon active?)"
+    report FAIL "missed-call route registered" "not in REST index at $B (is the tzsem-MissedCall addon active?)"
   fi
   # -sS shows a curl error (e.g. connection refused) on stderr instead of a bare 000; --max-time stops a hang.
-  signed() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-front-desk/v1/missed-call" 2>&1 | tr '\n' ' '; }
+  signed() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/missed-call" 2>&1 | tr '\n' ' '; }
   first=$(signed)
   # The replay is answered 200 with replayed:true, the same contract as the other signed endpoints (issue #188),
   # and nothing is written for it. A replay that comes back without that marker counts as accepted again.
   replay_out="$(mktemp)"
-  second=$(curl -s --max-time 30 -o "$replay_out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-front-desk/v1/missed-call" || true)
+  second=$(curl -s --max-time 30 -o "$replay_out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/missed-call" || true)
   if [[ "$first" =~ ^2 ]]; then report PASS "missed-call, valid signature accepted first time" "HTTP $first"; else report FAIL "missed-call, valid signature rejected" "HTTP $first"; fi
   if [[ "$second" = 200 ]] && grep -q '"replayed":true' "$replay_out"; then report PASS "missed-call, replayed signature answered as replayed, not applied" "HTTP $second, replayed:true"; else report FAIL "missed-call, replayed signature accepted" "HTTP $second"; fi
   rm -f "$replay_out"
@@ -92,11 +92,11 @@ else
   report SKIP "missed-call signed replay" "SECRET not set"
 fi
 # No plugin AJAX action is registered in the current source (no wp_ajax_ hook), so this is a weak check: it only shows the core admin-ajax refusal.
-check "unregistered admin-ajax action, anonymous (weak check)" "$(code -X POST -d 'action=tzfd_workspace_customer_sites&nonce=x' "$B/wp-admin/admin-ajax.php")"
+check "unregistered admin-ajax action, anonymous (weak check)" "$(code -X POST -d 'action=tzsem_workspace_customer_sites&nonce=x' "$B/wp-admin/admin-ajax.php")"
 
 # Logged-in checks: capability and nonce. Skipped when the credentials were not provisioned.
-if [ -z "${TZFD_RT_ADMIN_PASS:-}" ] || [ -z "${TZFD_RT_SUB_PASS:-}" ]; then
-  report SKIP "logged-in nonce and capability checks" "TZFD_RT_ADMIN_PASS / TZFD_RT_SUB_PASS not set (run provision-wp-site.sh)"
+if [ -z "${TZSEM_RT_ADMIN_PASS:-}" ] || [ -z "${TZSEM_RT_SUB_PASS:-}" ]; then
+  report SKIP "logged-in nonce and capability checks" "TZSEM_RT_ADMIN_PASS / TZSEM_RT_SUB_PASS not set (run provision-wp-site.sh)"
 else
   login() { # user pass jar
     curl -s -o /dev/null -c "$3" -H 'Cookie: wordpress_test_cookie=WP%20Cookie%20check' \
@@ -107,10 +107,10 @@ else
     curl -s -b "$1" "$B/wp-admin/index.php" | grep -o '"nonce":"[a-f0-9]\{10\}"' | head -1 | cut -d'"' -f4
   }
   JAR_ADMIN=$(mktemp); JAR_SUB=$(mktemp)
-  if login rtadmin "$TZFD_RT_ADMIN_PASS" "$JAR_ADMIN"; then
+  if login rtadmin "$TZSEM_RT_ADMIN_PASS" "$JAR_ADMIN"; then
     # DIAG: the login response's redirect and cookie names and paths (cookie values are redacted).
     dh=$(mktemp)
-    curl -s -o /dev/null -D "$dh" -H 'Cookie: wordpress_test_cookie=WP%20Cookie%20check' --data-urlencode "log=rtadmin" --data-urlencode "pwd=$TZFD_RT_ADMIN_PASS" -d 'wp-submit=Log+In&testcookie=1' "$B/wp-login.php" || true
+    curl -s -o /dev/null -D "$dh" -H 'Cookie: wordpress_test_cookie=WP%20Cookie%20check' --data-urlencode "log=rtadmin" --data-urlencode "pwd=$TZSEM_RT_ADMIN_PASS" -d 'wp-submit=Log+In&testcookie=1' "$B/wp-login.php" || true
     tr -d '\r' < "$dh" | grep -i '^location:\|^set-cookie:' | sed -E 's/^(Set-Cookie: [^=]*)=[^;]*/\1=<redacted>/I' | sed 's/^/DIAG login response /'
     rm -f "$dh"
     diag "admin dashboard /wp-admin/index.php (admin cookie)" -b "$JAR_ADMIN" "$B/wp-admin/index.php"
@@ -118,11 +118,11 @@ else
     ADMIN_NONCE=$(nonce_of "$JAR_ADMIN")
     if [ -n "$ADMIN_NONCE" ]; then
       report PASS "admin login yields a REST nonce" "positive control"
-      c=$(code -b "$JAR_ADMIN" -H "X-WP-Nonce: $ADMIN_NONCE" "$B/?rest_route=/titan-zero-front-desk/v1/resources/catalog")
+      c=$(code -b "$JAR_ADMIN" -H "X-WP-Nonce: $ADMIN_NONCE" "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/catalog")
       [[ "$c" =~ ^2 ]] && report PASS "admin with valid nonce reads resource catalog" "HTTP $c (positive control)" || report FAIL "admin with valid nonce reads resource catalog" "HTTP $c"
-      c=$(code -b "$JAR_ADMIN" -H 'X-WP-Nonce: 0123456789' -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-front-desk/v1/resources/preview")
+      c=$(code -b "$JAR_ADMIN" -H 'X-WP-Nonce: 0123456789' -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/preview")
       check "admin cookie with invalid nonce, POST preview" "$c"
-      c=$(code -b "$JAR_ADMIN" -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-front-desk/v1/resources/preview")
+      c=$(code -b "$JAR_ADMIN" -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/preview")
       check "admin cookie with no nonce, POST preview" "$c"
     else
       report SKIP "admin nonce checks" "no REST nonce found on /wp-admin/index.php for this WordPress version"
@@ -130,21 +130,21 @@ else
   else
     report FAIL "admin login" "could not sign in as rtadmin"
   fi
-  if login rtsub "$TZFD_RT_SUB_PASS" "$JAR_SUB"; then
+  if login rtsub "$TZSEM_RT_SUB_PASS" "$JAR_SUB"; then
     SUB_NONCE=$(nonce_of "$JAR_SUB")
-    c=$(code -b "$JAR_SUB" ${SUB_NONCE:+-H "X-WP-Nonce: $SUB_NONCE"} "$B/?rest_route=/titan-zero-front-desk/v1/resources/catalog")
+    c=$(code -b "$JAR_SUB" ${SUB_NONCE:+-H "X-WP-Nonce: $SUB_NONCE"} "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/catalog")
     check "subscriber reads resource catalog (capability refusal)" "$c"
-    c=$(code -b "$JAR_SUB" ${SUB_NONCE:+-H "X-WP-Nonce: $SUB_NONCE"} -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-front-desk/v1/resources/preview")
+    c=$(code -b "$JAR_SUB" ${SUB_NONCE:+-H "X-WP-Nonce: $SUB_NONCE"} -X POST -H 'Content-Type: application/json' -d '{}' "$B/?rest_route=/titan-zero-scheduling-enquiries-manager/v1/resources/preview")
     check "subscriber POST preview (capability refusal)" "$c"
   else
     report FAIL "subscriber login" "could not sign in as rtsub"
   fi
   # FAQ gap admin screen and admin-post handler: capability refused first, then nonce. Refusals are exact 403s.
   ADMIN_POST="$B/wp-admin/admin-post.php"
-  ADMIN_PAGE="$B/wp-admin/admin.php?page=tzfd-ai-gaps"
-  POST_BODY='action=tzfd_ai_gap_merge&proposal_id=none&decision=reject'
-  ADMIN_PAGE_REVIEW="$B/wp-admin/admin.php?page=tzfd-ai-faq-review"
-  POST_BODY_REVIEW='action=tzfd_ai_faq_decide&proposal_id=none&decision=reject'
+  ADMIN_PAGE="$B/wp-admin/admin.php?page=tzsem-ai-gaps"
+  POST_BODY='action=tzsem_ai_gap_merge&proposal_id=none&decision=reject'
+  ADMIN_PAGE_REVIEW="$B/wp-admin/admin.php?page=tzsem-ai-faq-review"
+  POST_BODY_REVIEW='action=tzsem_ai_faq_decide&proposal_id=none&decision=reject'
   # DIAG: status and Location for each FAQ gap and review request (admin, subscriber, anonymous, no or bad nonce).
   diag "FAQ gap screen, anonymous" "$ADMIN_PAGE"
   diag "FAQ gap screen, admin" -b "$JAR_ADMIN" "$ADMIN_PAGE"
@@ -167,16 +167,16 @@ else
   [[ "$c" =~ ^2 ]] && report PASS "FAQ gap screen, admin (positive control)" "HTTP $c" || report FAIL "FAQ gap screen, admin (positive control)" "HTTP $c"
   expect "FAQ gap screen, subscriber (capability refusal)" 403 "$(code -b "$JAR_SUB" "$ADMIN_PAGE")"
   # Setup wizard roles and step recovery over HTTP (#402 setup tests, #171, #254; deferred to #533).
-  # The wizard is a hidden page that needs tz_fd_access. An unknown step offers the way back to step 1 and writes nothing.
+  # The wizard is a hidden page that needs tz_sem_access. An unknown step offers the way back to step 1 and writes nothing.
   # Admin pages carry their own script tags, so the markup check looks for the step value itself.
-  WIZARD="$B/wp-admin/admin.php?page=tzfd-setup"
+  WIZARD="$B/wp-admin/admin.php?page=tzsem-setup"
   c=$(code -b "$JAR_ADMIN" "$WIZARD&step=1")
   [[ "$c" =~ ^2 ]] && report PASS "setup wizard, admin (positive control)" "HTTP $c" || report FAIL "setup wizard, admin (positive control)" "HTTP $c"
   expect "setup wizard, subscriber (capability refusal)" 403 "$(code -b "$JAR_SUB" "$WIZARD&step=1")"
   c=$(code "$WIZARD&step=1")
   [[ "$c" =~ ^2 ]] && report FAIL "setup wizard, anonymous is not shown" "HTTP $c" || report PASS "setup wizard, anonymous is not shown" "HTTP $c"
   WIZ_BODY=$(curl -s --max-time 30 -b "$JAR_ADMIN" "$WIZARD&step=no-such-step%3Cscript%3E" || true)
-  if grep -Eq 'page=tzfd-setup(&|&amp;|&#038;|&#38;)step=1' <<<"$WIZ_BODY" && ! grep -q 'no-such-step<script>' <<<"$WIZ_BODY"; then
+  if grep -Eq 'page=tzsem-setup(&|&amp;|&#038;|&#38;)step=1' <<<"$WIZ_BODY" && ! grep -q 'no-such-step<script>' <<<"$WIZ_BODY"; then
     report PASS "setup wizard, unknown step offers the way back to step 1" ""
   else
     report FAIL "setup wizard, unknown step offers the way back to step 1" "no step 1 link, or the step value echoed as markup"
@@ -226,8 +226,8 @@ fi
 # Forged public enquiry: the nonce gate must answer exactly 403. A success path redirects (302), so require the exact code.
 forged_body='name=Forged&email=forged@example.test&enquiry=forged&website='
 for label in "no nonce" "wrong nonce"; do
-  if [ "$label" = "no nonce" ]; then extra=''; else extra='&_tzfd_enquiry_nonce=0000000000'; fi
-  fcode=$(code -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d "action=tzfd_public_enquiry&$forged_body$extra" "$B/wp-admin/admin-post.php")
+  if [ "$label" = "no nonce" ]; then extra=''; else extra='&_tzsem_enquiry_nonce=0000000000'; fi
+  fcode=$(code -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d "action=tzsem_public_enquiry&$forged_body$extra" "$B/wp-admin/admin-post.php")
   if [ "$fcode" = "403" ]; then report PASS "forged public enquiry ($label) refused" "HTTP $fcode"; else report FAIL "forged public enquiry ($label)" "HTTP $fcode (expected 403)"; fi
 done
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Regression checks for issue #2: the Front Desk free edition has no AI execution path.
+ * Regression checks for issue #2: the Scheduling & Enquiries Manager free edition has no AI execution path.
  *
  * Runs with the PHP CLI only, no WordPress install needed:
  *   php tests/runtime/ai-free-edition-unit-tests.php
@@ -10,7 +10,7 @@
 
 define( 'ABSPATH', __DIR__ . '/' );
 
-$root   = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+$root   = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 $inc    = $root . '/includes';
 $pass   = 0;
 $fail   = 0;
@@ -43,41 +43,41 @@ if ( ! function_exists( 'apply_filters' ) ) {
 	}
 }
 
-require_once $inc . '/class-tzfd-addon-loader.php';
+require_once $inc . '/class-tzsem-addon-loader.php';
 
 // 1. Add-on manifest and catalogue.
 $ai_files = array();
-foreach ( array_keys( TZFD_Addon_Loader::manifest() ) as $relative ) {
+foreach ( array_keys( TZSEM_Addon_Loader::manifest() ) as $relative ) {
 	if ( preg_match( '/(^|\/)(ai|assistant|agent)[-.]/i', $relative ) ) {
 		$ai_files[] = $relative;
 	}
 }
 ai_check( 'manifest lists no AI add-on file', array() === $ai_files, implode( ',', $ai_files ) );
 
-$ids = TZFD_Addon_Loader::domain_ids();
-ai_check( 'catalogue has no tzfd-AIAssistant', ! isset( $ids['tzfd-AIAssistant'] ) );
-ai_check( 'catalogue has no tzfd-AISetup', ! isset( $ids['tzfd-AISetup'] ) );
-ai_check( 'catalogue keeps booking add-ons', isset( $ids['tzfd-Reminder'], $ids['tzfd-Onboarding'] ) );
+$ids = TZSEM_Addon_Loader::domain_ids();
+ai_check( 'catalogue has no tzsem-AIAssistant', ! isset( $ids['tzsem-AIAssistant'] ) );
+ai_check( 'catalogue has no tzsem-AISetup', ! isset( $ids['tzsem-AISetup'] ) );
+ai_check( 'catalogue keeps booking add-ons', isset( $ids['tzsem-Reminder'], $ids['tzsem-Onboarding'] ) );
 
 // 2. Negative: a legacy saved AI selection is dropped on the next catalogue save.
-$kept = TZFD_Addon_Loader::preserve_compatibility_selections(
-	array( 'tzfd-AIAssistant', 'tzfd-AISetup' ),
+$kept = TZSEM_Addon_Loader::preserve_compatibility_selections(
+	array( 'tzsem-AIAssistant', 'tzsem-AISetup' ),
 	array()
 );
 ai_check( 'legacy AI selections are not preserved on save', array() === $kept, implode( ',', $kept ) );
 
-$kept = TZFD_Addon_Loader::preserve_compatibility_selections(
-	array( 'tzfd-AIAssistant', 'tzfd-Reminder' ),
-	array( 'tzfd-Reminder', 'tzfd-AIAssistant' )
+$kept = TZSEM_Addon_Loader::preserve_compatibility_selections(
+	array( 'tzsem-AIAssistant', 'tzsem-Reminder' ),
+	array( 'tzsem-Reminder', 'tzsem-AIAssistant' )
 );
-ai_check( 'booking add-on survives while AI ID is dropped', array( 'tzfd-Reminder' ) === $kept, implode( ',', $kept ) );
+ai_check( 'booking add-on survives while AI ID is dropped', array( 'tzsem-Reminder' ) === $kept, implode( ',', $kept ) );
 
 // 3. Negative: an unlisted file in the add-ons folder can never load.
-$tmp = sys_get_temp_dir() . '/tzfd-ai-test-' . getmypid();
+$tmp = sys_get_temp_dir() . '/tzsem-ai-test-' . getmypid();
 @mkdir( $tmp . '/core', 0777, true );
 file_put_contents( $tmp . '/core/ai-assistant.addon.php', '<?php' );
 file_put_contents( $tmp . '/core/base.addon.php', '<?php' );
-$loaded = TZFD_Addon_Loader::files( $tmp );
+$loaded = TZSEM_Addon_Loader::files( $tmp );
 ai_check( 'unlisted AI file is not loaded', ! in_array( $tmp . '/core/ai-assistant.addon.php', $loaded, true ) );
 ai_check( 'listed base file is loaded', in_array( $tmp . '/core/base.addon.php', $loaded, true ) );
 @unlink( $tmp . '/core/ai-assistant.addon.php' );
@@ -86,18 +86,18 @@ ai_check( 'listed base file is loaded', in_array( $tmp . '/core/base.addon.php',
 @rmdir( $tmp );
 
 // 4. Upgrade links: the upgrade class is removed in the free build (main), so no sales or checkout URL can render.
-ai_check( 'upgrade class is removed in the free build', ! file_exists( $inc . '/class-tzfd-upgrades.php' ) && ! class_exists( 'TZFD_Upgrades', false ) );
+ai_check( 'upgrade class is removed in the free build', ! file_exists( $inc . '/class-tzsem-upgrades.php' ) && ! class_exists( 'TZSEM_Upgrades', false ) );
 
 // 5. Notice dismissal accepts only the speed reminder.
-$notices = file_get_contents( $inc . '/class-tzfd-admin-notices.php' );
+$notices = file_get_contents( $inc . '/class-tzsem-admin-notices.php' );
 ai_check( 'dismiss handler allows only speed notice', false !== strpos( $notices, "\$known    = array( 'speed' );" ) );
 ai_check( 'no AI key reminder left in notices', false === strpos( $notices, 'ai_key' ) );
 
 // 6. The retired assistant stub is not a registered shortcode; its tag is stripped from content instead (#185).
-$main = file_get_contents( $root . '/titan-zero-front-desk.php' );
+$main = file_get_contents( $root . '/titan-zero-scheduling-enquiries-manager.php' );
 ai_check(
 	'retired AI shortcode is not registered',
-	false === strpos( $main, "add_shortcode( 'tz_fd_ai_assistant'" ) && false !== strpos( $main, 'TZFD_Retired_Shortcodes::boot();' )
+	false === strpos( $main, "add_shortcode( 'tz_sem_ai_assistant'" ) && false !== strpos( $main, 'TZSEM_Retired_Shortcodes::boot();' )
 );
 
 // 7. Static scan: no outbound AI provider calls anywhere in the plugin PHP.
@@ -120,7 +120,7 @@ foreach ( $php_files as $file ) {
 // The AI connector POSTs only after an admin configures an https endpoint, site id and secret (main's gated connector).
 // The pairing class (issue #347) POSTs only when a pairing endpoint is set by constant or filter, and is off by default.
 sort( $remote );
-$expected_remote = array( 'includes/class-tzfd-ai-connector.php', 'includes/class-tzfd-ai-pairing.php', 'includes/class-tzfd-twilio-sms.php' );
+$expected_remote = array( 'includes/class-tzsem-ai-connector.php', 'includes/class-tzsem-ai-pairing.php', 'includes/class-tzsem-twilio-sms.php' );
 ai_check( 'only the Twilio SMS transport, the gated AI connector and the off-by-default pairing make outbound HTTP calls', $expected_remote === $remote, implode( ',', $remote ) );
 ai_check( 'no AI provider host or endpoint in plugin PHP', array() === $ai_hosts, implode( ',', $ai_hosts ) );
 

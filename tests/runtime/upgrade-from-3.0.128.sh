@@ -7,12 +7,12 @@
 # WordPress does not run the activation hook on a file-replacement update; deactivate and reactivate is the
 # closest reproducible equivalent, and it is what the plugin's install routines run on.
 #
-# Usage: tests/runtime/upgrade-from-3.0.128.sh      Env: SAME_VERSION_OK (default 1, same-version release ZIP), BASE_SHA (default 22dc106^), BASE_ZIP (release ZIP path at BASE_SHA), WP_CLI, TZFD_RT_DB_ADMIN, UPGRADE_MULTISITE=1 (provision a network with a second site, seed both sites, and run the same upgrade and downgrade on each)
+# Usage: tests/runtime/upgrade-from-3.0.128.sh      Env: SAME_VERSION_OK (default 1, same-version release ZIP), BASE_SHA (default 22dc106^), BASE_ZIP (release ZIP path at BASE_SHA), WP_CLI, TZSEM_RT_DB_ADMIN, UPGRADE_MULTISITE=1 (provision a network with a second site, seed both sites, and run the same upgrade and downgrade on each)
 # Exit:  0 all upgrade checks passed; 1 a check failed; 3 prerequisites missing.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NEW_PLUGIN="$(cd "$HERE/../../titan-zero-trades-front-desk" && pwd)"
+NEW_PLUGIN="$(cd "$HERE/../../titan-zero-scheduling-enquiries-manager" && pwd)"
 REPO_DIR="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null)"
 # The base is a real earlier release, read from git history. The default is the v3.0.128 release ZIP, read from the
 # commit before its extraction (22dc106^). This checkout is also 3.0.128, so SAME_VERSION_OK defaults to 1 and the
@@ -22,7 +22,7 @@ BASE_ZIP="${BASE_ZIP:-titan-zero-trades-front-desk-3.0.128-r16.zip}"
 SAME_VERSION_OK="${SAME_VERSION_OK:-1}"
 WP_CLI="${WP_CLI:-wp}"
 PORT="${PORT:-8080}"
-WORK="$(mktemp -d /tmp/tzfd-upg.XXXXXX)"
+WORK="$(mktemp -d /tmp/tzsem-upg.XXXXXX)"
 OLD_DIR="$WORK/old"
 mkdir -p "$OLD_DIR" "$WORK/wp"
 LOG="$WORK/upgrade.log"
@@ -32,13 +32,13 @@ SERVER_PID=""
 say() { echo "$*" | tee -a "$LOG"; }
 cleanup() {
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
-  if [ -n "${DB:-}" ]; then mysql -u"${TZFD_RT_DB_ADMIN:-root}" -e "DROP DATABASE IF EXISTS \`$DB\`" 2>/dev/null; fi
+  if [ -n "${DB:-}" ]; then mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e "DROP DATABASE IF EXISTS \`$DB\`" 2>/dev/null; fi
   rm -rf "$WORK/wp"
 }
 trap cleanup EXIT
 
 $WP_CLI --allow-root --version >/dev/null 2>&1 || { say "SKIP upgrade -- WP-CLI not runnable"; exit 3; }
-command -v mysql >/dev/null 2>&1 && mysql -u"${TZFD_RT_DB_ADMIN:-root}" -e 'SELECT 1' >/dev/null 2>&1 || { say "SKIP upgrade -- no reachable MySQL"; exit 3; }
+command -v mysql >/dev/null 2>&1 && mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e 'SELECT 1' >/dev/null 2>&1 || { say "SKIP upgrade -- no reachable MySQL"; exit 3; }
 [ -n "$REPO_DIR" ] || { say "SKIP upgrade -- not inside a git checkout"; exit 3; }
 
 # 1. Earlier release from git history, extracted into a new empty folder. BASE_ZIP is a release archive committed at
@@ -49,11 +49,13 @@ if [ -n "$BASE_ZIP" ]; then
 else
   git -C "$REPO_DIR" archive "$BASE_SHA" titan-zero-trades-front-desk | tar -x -C "$OLD_DIR" || { say "FAIL upgrade -- cannot read $BASE_SHA"; exit 1; }
 fi
+# Releases before the identifier rename (2026-12-13) ship in the folder titan-zero-trades-front-desk; the site links whichever build is under test
+# at the current folder name, so WordPress sees one plugin swapped in place.
 OLD_PLUGIN="$OLD_DIR/titan-zero-trades-front-desk"
 [ -d "$OLD_PLUGIN" ] || { say "FAIL upgrade -- base archive has no titan-zero-trades-front-desk folder"; exit 1; }
 OLD_MAIN="$(grep -l 'Plugin Name:' "$OLD_PLUGIN"/*.php 2>/dev/null | head -1)"
 OLD_VER="$(sed -n 's/^.*Version: *//p' "$OLD_MAIN" | head -1)"
-NEW_VER="$(sed -n 's/^.*Version: *//p' "$NEW_PLUGIN/titan-zero-front-desk.php" | head -1)"
+NEW_VER="$(sed -n 's/^.*Version: *//p' "$NEW_PLUGIN/titan-zero-scheduling-enquiries-manager.php" | head -1)"
 say "Baseline $BASE_SHA${BASE_ZIP:+ ($BASE_ZIP)} reports version $OLD_VER; this checkout reports $NEW_VER"
 # Safety: the base must be a different version, otherwise the check does not exercise an upgrade.
 # SAME_VERSION_OK=1 allows a same-version base (the 3.0.128 release ZIP against a 3.0.128 checkout). The folder swap is
@@ -67,9 +69,9 @@ fi
 MS_ARGS=()
 if [ "${UPGRADE_MULTISITE:-0}" = 1 ]; then MS_ARGS=(--multisite); say "Network (multisite) run: UPGRADE_MULTISITE=1"; fi
 PROV="$("$HERE/provision-wp-site.sh" "$WORK/wp" "$OLD_PLUGIN" "${MS_ARGS[@]}" 2>>"$LOG")" || { say "FAIL provision -- see $LOG"; exit 1; }
-eval "$(echo "$PROV" | grep '^TZFD_RT_')"
-DB="$TZFD_RT_DB_NAME"
-PLUGIN_LINK="$WORK/wp/wp-content/plugins/titan-zero-trades-front-desk"
+eval "$(echo "$PROV" | grep '^TZSEM_RT_')"
+DB="$TZSEM_RT_DB_NAME"
+PLUGIN_LINK="$WORK/wp/wp-content/plugins/titan-zero-scheduling-enquiries-manager"
 say "PASS provision on $OLD_VER${MS_ARGS:+ (multisite)}"
 
 # Network run (issue #430): a second site with its own tables and its own activation, so the upgrade is proven across sites,
@@ -77,24 +79,24 @@ say "PASS provision on $OLD_VER${MS_ARGS:+ (multisite)}"
 SITE2_URL=""
 if [ "${UPGRADE_MULTISITE:-0}" = 1 ]; then
   $WP_CLI --allow-root --path="$WORK/wp" site create --slug=second --title="Second site" --email=rt-second@example.test --quiet 2>>"$LOG" || { say "FAIL second site -- could not create it; see $LOG"; exit 1; }
-  SITE2_URL="${TZFD_RT_URL%/}/second/"
-  $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin activate titan-zero-trades-front-desk --user=1 --quiet 2>>"$LOG" || { say "FAIL second site -- activation on $OLD_VER failed; see $LOG"; exit 1; }
+  SITE2_URL="${TZSEM_RT_URL%/}/second/"
+  $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin activate titan-zero-scheduling-enquiries-manager --user=1 --quiet 2>>"$LOG" || { say "FAIL second site -- activation on $OLD_VER failed; see $LOG"; exit 1; }
   say "PASS [site 2] second site created and the plugin activated on it"
 fi
 site2() { sed -u 's/^\(PASS\|FAIL\|GAP\|SKIP\) /\1 [site 2] /'; }
 
 FP="$WORK/fingerprint.json"
-run_php() { TZFD_RT_PHASE="$1" TZFD_RT_FINGERPRINT="$FP" TZFD_RT_EXPECT_DIR="$CURRENT_SRC" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"; }
-run_php2() { TZFD_RT_PHASE="$1" TZFD_RT_FINGERPRINT="$WORK/fingerprint-site2.json" TZFD_RT_EXPECT_DIR="$CURRENT_SRC" $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | site2 | tee -a "$LOG"; }
+run_php() { TZSEM_RT_PHASE="$1" TZSEM_RT_FINGERPRINT="$FP" TZSEM_RT_EXPECT_DIR="$CURRENT_SRC" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"; }
+run_php2() { TZSEM_RT_PHASE="$1" TZSEM_RT_FINGERPRINT="$WORK/fingerprint-site2.json" TZSEM_RT_EXPECT_DIR="$CURRENT_SRC" $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | site2 | tee -a "$LOG"; }
 # Schema check on the active folder: expected version from the plugin header, and the current release's tables when asked.
 run_schema() { # expected version, check tables (1 or 0)
-  TZFD_RT_PHASE=schema TZFD_RT_EXPECT_DIR="$CURRENT_SRC" TZFD_RT_EXPECT_VERSION="$1" TZFD_RT_CHECK_TABLES="$2" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"
+  TZSEM_RT_PHASE=schema TZSEM_RT_EXPECT_DIR="$CURRENT_SRC" TZSEM_RT_EXPECT_VERSION="$1" TZSEM_RT_CHECK_TABLES="$2" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"
   if [ -n "$SITE2_URL" ]; then
-    TZFD_RT_PHASE=schema TZFD_RT_EXPECT_DIR="$CURRENT_SRC" TZFD_RT_EXPECT_VERSION="$1" TZFD_RT_CHECK_TABLES="$2" $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | site2 | tee -a "$LOG"
+    TZSEM_RT_PHASE=schema TZSEM_RT_EXPECT_DIR="$CURRENT_SRC" TZSEM_RT_EXPECT_VERSION="$1" TZSEM_RT_CHECK_TABLES="$2" $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | site2 | tee -a "$LOG"
   fi
 }
 CURRENT_SRC="$OLD_PLUGIN"
-# The booking data seed and verify use the 3.x booking schema (includes/class-tzfd-tables.php). A base that does not have it
+# The booking data seed and verify use the 3.x booking schema (includes/class-tzfd-tables.php in 3.x releases before the identifier rename). A base that does not have it
 # (the 2.0.1 release keeps bookings in its own tables) gets the version and table checks only, and the log says so.
 SEEDED=0
 if [ -f "$OLD_PLUGIN/includes/class-tzfd-tables.php" ]; then
@@ -114,7 +116,7 @@ fi
 # 3.x code writes a registry after the upgrade, and the same raw options must read back identical after the downgrade.
 LOC_FP="$WORK/locations-fingerprint.json"
 run_loc() { # phase, check the 3.x location API (1 or 0)
-  TZFD_RT_PHASE="$1" TZFD_RT_LOC_FINGERPRINT="$LOC_FP" TZFD_RT_LOC_API="$2" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"
+  TZSEM_RT_PHASE="$1" TZSEM_RT_LOC_FINGERPRINT="$LOC_FP" TZSEM_RT_LOC_API="$2" $WP_CLI --allow-root --path="$WORK/wp" eval-file "$HERE/upgrade-seed-verify.php" --user=1 2>/dev/null | tee -a "$LOG"
 }
 say "--- location registry on $OLD_VER"
 run_loc locbase 0
@@ -122,12 +124,18 @@ run_loc locbase 0
 # 3. Upgrade: replace the plugin folder, deactivate, reactivate.
 swap_to() { # folder
   CURRENT_SRC="$1"
-  rm -f "$PLUGIN_LINK" && ln -s "$1" "$PLUGIN_LINK" || return 1
-  $WP_CLI --allow-root --path="$WORK/wp" plugin deactivate titan-zero-trades-front-desk --quiet 2>>"$LOG" || return 1
-  $WP_CLI --allow-root --path="$WORK/wp" plugin activate titan-zero-trades-front-desk --user=1 --quiet 2>>"$LOG" || return 1
+  # Deactivate before the swap: releases before the identifier rename have a different main file name, so after the
+  # swap the active entry would name a file that is gone. --skip-plugins keeps the outgoing build's code from loading
+  # here, as on main where the swap came first: 3.0.128 deletes a stored AI key when its code runs without the
+  # migration flag that this build sets on activation.
+  $WP_CLI --allow-root --path="$WORK/wp" plugin deactivate titan-zero-scheduling-enquiries-manager --skip-plugins --quiet 2>>"$LOG" || return 1
   if [ -n "$SITE2_URL" ]; then
-    $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin deactivate titan-zero-trades-front-desk --quiet 2>>"$LOG" || return 1
-    $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin activate titan-zero-trades-front-desk --user=1 --quiet 2>>"$LOG" || return 1
+    $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin deactivate titan-zero-scheduling-enquiries-manager --skip-plugins --quiet 2>>"$LOG" || return 1
+  fi
+  rm -f "$PLUGIN_LINK" && ln -s "$1" "$PLUGIN_LINK" || return 1
+  $WP_CLI --allow-root --path="$WORK/wp" plugin activate titan-zero-scheduling-enquiries-manager --user=1 --quiet 2>>"$LOG" || return 1
+  if [ -n "$SITE2_URL" ]; then
+    $WP_CLI --allow-root --path="$WORK/wp" --url="$SITE2_URL" plugin activate titan-zero-scheduling-enquiries-manager --user=1 --quiet 2>>"$LOG" || return 1
   fi
 }
 say "--- upgrade to this checkout ($NEW_VER)"

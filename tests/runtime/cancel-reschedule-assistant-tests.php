@@ -5,8 +5,8 @@
  * Uses the real wp_salt('auth') secret and the real $wpdb, against the disposable test site only.
  */
 // Path from WordPress itself, so it matches the file the plugin loads (issue #191: was a hard-coded server path).
-$tz_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-foreach ( array( 'class-tzfd-tables.php', 'class-tzfd-scoped-store.php', 'class-tzfd-customer-cancellation.php', 'class-tzfd-cancel-reschedule-assistant.php' ) as $tz_file ) {
+$tz_inc = WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/';
+foreach ( array( 'class-tzsem-tables.php', 'class-tzsem-scoped-store.php', 'class-tzsem-customer-cancellation.php', 'class-tzsem-cancel-reschedule-assistant.php' ) as $tz_file ) {
     require_once $tz_inc . $tz_file;
 }
 global $wpdb;
@@ -16,16 +16,16 @@ function ra_check( $name, $ok, $detail = '' ) {
     echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
 }
 
-$A      = 'TZFD_Cancel_Reschedule_Assistant';
-$C      = 'TZFD_Customer_Cancellation';
+$A      = 'TZSEM_Cancel_Reschedule_Assistant';
+$C      = 'TZSEM_Customer_Cancellation';
 wp_set_current_user( 1 );
-$company = (int) TZFD_Scoped_Store::company_id();
+$company = (int) TZSEM_Scoped_Store::company_id();
 ra_check( 'company resolves for admin', $company > 0, 'company=' . $company );
 
 $secret  = wp_salt( 'auth' );
 $email   = 'ra-' . substr( md5( uniqid( '', true ) ), 0, 10 ) . '@example.test';
 $booking = 987654321; // Not a real row on this site.
-$table   = $wpdb->prefix . TZFD_Tables::BOOKINGS;
+$table   = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
 
 // Nonexistent booking: the real DB lookup returns nothing, so the assistant refuses.
 $row = $wpdb->get_row( $wpdb->prepare( "SELECT id, formid, notifyto, posted_data, data FROM $table WHERE id = %d", $booking ) );

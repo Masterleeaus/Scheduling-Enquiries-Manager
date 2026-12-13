@@ -9,17 +9,17 @@ Transport, signing, identity and proxy contract: owned by #16, #4 and #43. This 
 
 | Piece | Path | Behaviour |
 |---|---|---|
-| Level logic | `titan-zero-trades-front-desk/includes/class-tzfd-ai-services.php` | Pure PHP. Resolves a cached, already verified entitlement payload into `free_ai`, `assistant` or `agent_team`. No network, no storage writes. |
-| Capability descriptors | `titan-zero-trades-front-desk/data/ai-services/capabilities-v1.json` | Describes each level, what it includes, its remote services and disclosure text. Prices are `null`. |
-| Dashboard view | `titan-zero-trades-front-desk/includes/class-tzfd-ai-services-page.php` | Submenu `AI Services` under Front Desk, capability `tz_fd_access`. Shows status, comparison and a local downgrade. |
-| Bootstrap hook | `titan-zero-trades-front-desk/tzfd-bootstrap.inc.php` | Two lines that load and register the page. |
+| Level logic | `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services.php` | Pure PHP. Resolves a cached, already verified entitlement payload into `free_ai`, `assistant` or `agent_team`. No network, no storage writes. |
+| Capability descriptors | `titan-zero-scheduling-enquiries-manager/data/ai-services/capabilities-v1.json` | Describes each level, what it includes, its remote services and disclosure text. Prices are `null`. |
+| Dashboard view | `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php` | Submenu `AI Services` under Scheduling & Enquiries Manager, capability `tz_sem_access`. Shows status, comparison and a local downgrade. |
+| Bootstrap hook | `titan-zero-scheduling-enquiries-manager/tzsem-bootstrap.inc.php` | Two lines that load and register the page. |
 | Contract tests | `tests/ai-services/run-contract-tests.php` with `tests/ai-services/fixtures/*.json` | 12 entitlement fixtures plus matrix and descriptor checks. Run with `php tests/ai-services/run-contract-tests.php`. |
 
 Not in this repo, on purpose: checkout, billing, card or payment data, subscription management, the hosted server, signature verification, and the consent store. Billing is out of scope for this lane.
 
 ## Entitlement payload (consumer view)
 
-The connector (#16) delivers a signed payload. This plugin reads it only after the connector has verified it, and stores it in the option `tzfd_ai_services_entitlement`.
+The connector (#16) delivers a signed payload. This plugin reads it only after the connector has verified it, and stores it in the option `tzsem_ai_services_entitlement`.
 
 | Field | Type | Rule |
 |---|---|---|
@@ -56,7 +56,7 @@ Decisions made here, for review:
 
 ## Local features are never gated
 
-`TZFD_AI_Services::local_features_enabled()` returns `true` for every level and every state. The tests check this for each fixture. Booking, service, customer, calendar, reminder, rules, FAQ, reports, privacy export and local audit stay on in every case. This follows WordPress.org guidelines 5 to 8, as set out in the architecture doc.
+`TZSEM_AI_Services::local_features_enabled()` returns `true` for every level and every state. The tests check this for each fixture. Booking, service, customer, calendar, reminder, rules, FAQ, reports, privacy export and local audit stay on in every case. This follows WordPress.org guidelines 5 to 8, as set out in the architecture doc.
 
 ## Remote service matrix
 
@@ -66,13 +66,13 @@ Decisions made here, for review:
 | `assistant` (conversation, drafts, summaries) | no | yes | yes |
 | `agent_team` (autonomous agents, approvals, receipts) | no | no | yes |
 
-Remote calls are requested only through `TZFD_AI_Services::remote_service_allowed()`. Consent for each data category is a separate control that is not built in this lane (see the open items below).
+Remote calls are requested only through `TZSEM_AI_Services::remote_service_allowed()`. Consent for each data category is a separate control that is not built in this lane (see the open items below).
 
 ## Downgrade contract
 
 Downgrade means the remote service stops. It never means local data or local features are removed.
 
-`TZFD_AI_Services::downgrade_actions( $from, $to )` returns three lists:
+`TZSEM_AI_Services::downgrade_actions( $from, $to )` returns three lists:
 
 - `preserved`: bookings, customers, services, staff, resources, calendars, reminders, FAQ knowledge, local rules, local reports, privacy exports and the local audit log. These are kept on every downgrade.
 - `stopped_remote`: for example `agent_schedules_and_queued_agent_tasks` when leaving Agent Team, and `assistant_conversations_and_drafts_requests` when leaving Assistant.
@@ -80,8 +80,8 @@ Downgrade means the remote service stops. It never means local data or local fea
 
 Local downgrade on the dashboard (`Switch this site to Free`):
 
-1. Requires capability `tz_fd_access` and a valid nonce.
-2. Deletes the cached entitlement option `tzfd_ai_services_entitlement`, and revokes the hosted data consent when one is granted (issue #423). The stored secret and endpoint are kept, so no hosted request is sent after the downgrade.
+1. Requires capability `tz_sem_access` and a valid nonce.
+2. Deletes the cached entitlement option `tzsem_ai_services_entitlement`, and revokes the hosted data consent when one is granted (issue #423). The stored secret and endpoint are kept, so no hosted request is sent after the downgrade.
 3. Changes no booking, customer, service, calendar, rule or reminder rows.
 4. Does not cancel billing. The owner cancels the subscription in the Titan account, and the connector then sends a state change.
 
@@ -103,7 +103,7 @@ Decisions made here, for review:
 - Signed payload verification, the connector transport, and identity pairing: #16, #4, #43.
 - Consent store per data category, with an audit trail and revocation: #46 (consent items).
 - Owner approve/deny and Agent Team pause/resume controls: #48.
-- Audit log entry for downgrade: needs the local audit API (see `class-tzfd-local-audit.php`, not wired here).
+- Audit log entry for downgrade: needs the local audit API (see `class-tzsem-local-audit.php`, not wired here).
 - Multisite and per-company tests beyond the company-id check in pure logic.
 - Plugin Check and a live WordPress run of the admin page. This lane ran PHP lint and the pure logic tests only.
 
@@ -121,7 +121,7 @@ Outage means the connector cannot be reached. The only input is the cached optio
 
 Downgrade on expiry uses `downgrade_actions()`, and the test checks that every local data list stays in `preserved`.
 
-Malformed payloads must resolve to Free with no PHP warning. The checks cover a string or int payload, a non-string `state`, `entitlements` as a bare string or nested array, an unknown entitlement name, a negative company, a future schema version and a non-numeric `expires_at`. Two defects were found and fixed in `class-tzfd-ai-services.php`:
+Malformed payloads must resolve to Free with no PHP warning. The checks cover a string or int payload, a non-string `state`, `entitlements` as a bare string or nested array, an unknown entitlement name, a negative company, a future schema version and a non-numeric `expires_at`. Two defects were found and fixed in `class-tzsem-ai-services.php`:
 
 - A non-string `state` (for example an array) raised "Array to string conversion" and produced the reason `Array`. It now resolves to `unknown_state`.
 - `entitlements` given as a bare string (for example `"agent_team"`) was cast to a list and granted Agent Team. Only an array of strings is read now, so a bare string resolves to Free.
@@ -144,6 +144,6 @@ Evidenced: pure-logic resolution, downgrade preservation, outage and malformed-i
 
 Not evidenced: signed payload verification and the connector transport (#16, #4, #43); a live WordPress run of the AI Services admin page; consent records and the downgrade audit entry.
 
-Owner decisions recorded (issue #371, 2026-11-23): the public wording for the Free, Titan Zero AI Assistant and Titan Zero AI Agent Team plan descriptions and the setup consent notice (`wording_status` `owner_approved_issue_348` in `includes/class-tzfd-ai-connector.php`, already on main from #348); the usage and fair-use text ("fair use with published hosted budgets; not unlimited", from `data/ai-services/capabilities-v1.json`). The consent terms link is still a draft pending legal review and is not covered by this sign-off.
+Owner decisions recorded (issue #371, 2026-11-23): the public wording for the Free, Titan Zero AI Assistant and Titan Zero AI Agent Team plan descriptions and the setup consent notice (`wording_status` `owner_approved_issue_348` in `includes/class-tzsem-ai-connector.php`, already on main from #348); the usage and fair-use text ("fair use with published hosted budgets; not unlimited", from `data/ai-services/capabilities-v1.json`). The consent terms link is still a draft pending legal review and is not covered by this sign-off.
 
 Owner decisions still needed (not made here): production readiness sign-off, the release decision, the retention for the hosted data categories, and the live Titan account and billing go-live (depends on the connector being live).

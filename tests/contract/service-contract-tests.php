@@ -1,13 +1,13 @@
 <?php
 /**
- * CLI contract tests for TZFD_Service_Contract. Run: php tests/contract/service-contract-tests.php
+ * CLI contract tests for TZSEM_Service_Contract. Run: php tests/contract/service-contract-tests.php
  * Not shipped in the plugin package (lives outside the plugin folder).
  */
-define( 'TZFD_CONTRACT_TEST', 1 );
+define( 'TZSEM_CONTRACT_TEST', 1 );
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-service-contract.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-service-contract.php';
 
-$C       = 'TZFD_Service_Contract';
+$C       = 'TZSEM_Service_Contract';
 $key     = str_repeat( 'k', 32 );
 $now     = 1800000000;
 $pass    = 0;
@@ -21,8 +21,8 @@ function check( $name, $cond ) {
     echo "FAIL: {$name}\n";
 }
 
-$owner = array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => array( 'tz_fd_access', 'manage_options' ) );
-$owner_limited = array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => array( 'tz_fd_access' ) );
+$owner = array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => array( 'tz_sem_access', 'manage_options' ) );
+$owner_limited = array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => array( 'tz_sem_access' ) );
 $agent = array( 'type' => 'agent', 'tenant_id' => 7, 'scopes' => array( 'read_bookings', 'write_bookings', 'privacy_export' ), 'approved' => false );
 $agent_ok = $agent; $agent_ok['approved'] = true;
 
@@ -44,8 +44,8 @@ check( 'tenant string denied', ! $C::authorize( 'booking.list', $owner, '7' )['a
 check( 'unknown op denied', ! $C::authorize( 'booking.delete_all', $owner, 7 )['allowed'] );
 check( 'null op denied', ! $C::authorize( null, $owner, 7 )['allowed'] );
 check( 'visitor denied read', ! $C::authorize( 'service.catalogue.list', array( 'type' => 'visitor', 'tenant_id' => 7 ), 7 )['allowed'] );
-check( 'unknown actor type denied', ! $C::authorize( 'booking.list', array( 'type' => 'root', 'tenant_id' => 7, 'caps' => array( 'tz_fd_access' ) ), 7 )['allowed'] );
-check( 'owner with string caps array ignored', ! $C::authorize( 'booking.list', array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => 'tz_fd_access' ), 7 )['allowed'] );
+check( 'unknown actor type denied', ! $C::authorize( 'booking.list', array( 'type' => 'root', 'tenant_id' => 7, 'caps' => array( 'tz_sem_access' ) ), 7 )['allowed'] );
+check( 'owner with string caps array ignored', ! $C::authorize( 'booking.list', array( 'type' => 'owner', 'tenant_id' => 7, 'caps' => 'tz_sem_access' ), 7 )['allowed'] );
 
 // Authorisation: agent.
 check( 'agent scoped read allowed', $C::authorize( 'booking.list', $agent, 7 )['allowed'] );

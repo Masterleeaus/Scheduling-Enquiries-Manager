@@ -1,13 +1,13 @@
 <?php
 /**
- * Unit tests for TZFD_Contact_Rules (issues #30 and #31). Pure PHP, no WordPress needed.
+ * Unit tests for TZSEM_Contact_Rules (issues #30 and #31). Pure PHP, no WordPress needed.
  * Run: php tests/unit/contact-rules-tests.php   (from the repository root)
  * The database and REST paths are not covered here. They need a WordPress test site (see tests/runtime).
  */
 define( 'ABSPATH', __DIR__ );
 
 if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); } }
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-contact-rules.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-contact-rules.php';
 
 $GLOBALS['tz_pass'] = 0;
 $GLOBALS['tz_fail'] = 0;
@@ -15,7 +15,7 @@ function tz_check( $name, $ok ) {
     if ( $ok ) { $GLOBALS['tz_pass']++; } else { $GLOBALS['tz_fail']++; }
     echo esc_html( ( $ok ? 'PASS ' : 'FAIL ' ) . $name ) . "\n";
 }
-$R = 'TZFD_Contact_Rules';
+$R = 'TZSEM_Contact_Rules';
 
 // --- Phone normalisation (format, country, caller privacy) ---
 tz_check( 'E.164 with plus kept', $R::normalise_e164( '+61 400 000 000' ) === '+61400000000' );

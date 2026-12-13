@@ -1,6 +1,6 @@
 <?php
 /**
- * Offline tests for TZFD_Central_Tenant (issue #376): site-to-Central company pairing.
+ * Offline tests for TZSEM_Central_Tenant (issue #376): site-to-Central company pairing.
  *
  * Run: php -l on the changed files, then  php tests/central-tenant/run-central-tenant-tests.php
  * No WordPress install and no network. Option storage and filters are in-memory shims. Each simulated
@@ -30,11 +30,11 @@ function apply_filters( $tag, $value, ...$args ) {
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-central-tenant.php';
-require __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
+require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
 
-$T = 'TZFD_Central_Tenant';
-$C = 'TZFD_AI_Connector';
+$T = 'TZSEM_Central_Tenant';
+$C = 'TZSEM_AI_Connector';
 
 define( 'SECRET_A', bin2hex( random_bytes( 32 ) ) ); // generated at run time, never a literal
 define( 'SECRET_B', bin2hex( random_bytes( 32 ) ) );
@@ -42,7 +42,7 @@ const SITE_A    = 'site-a';
 const SITE_B    = 'site-b';
 const COMPANY_X = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f';
 const COMPANY_Y = '9a8b7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d';
-const LOCAL_ID  = 1; // TZFD_Local_Business::id(): site-local integer, never a Central UUID
+const LOCAL_ID  = 1; // TZSEM_Local_Business::id(): site-local integer, never a Central UUID
 
 $GLOBALS['tz_fail'] = 0;
 $GLOBALS['tz_pass'] = 0;
@@ -72,13 +72,13 @@ function make_assertion( array $o = array() ) {
     $headers = array(
         'X-TZFD-Timestamp' => $ts,
         'X-TZFD-Nonce'     => $nonce,
-        'X-TZFD-Signature' => TZFD_Central_Tenant::sign( $sig_secret, $ts, $nonce, $body ),
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $sig_secret, $ts, $nonce, $body ),
     );
     return array( 'body' => $body, 'headers' => $headers, 'now' => $now, 'nonce' => $nonce );
 }
 /** Verifies or connects with an assertion built by make_assertion(). */
 function try_connect( array $a, $site = SITE_A, $secret = SECRET_A, $reassign = false ) {
-    return TZFD_Central_Tenant::connect( $a['body'], $a['headers'], $site, $secret, $a['now'], $reassign );
+    return TZSEM_Central_Tenant::connect( $a['body'], $a['headers'], $site, $secret, $a['now'], $reassign );
 }
 function reset_site() { $GLOBALS['tz_opts'] = array(); $GLOBALS['tz_calls'] = array(); }
 
@@ -186,27 +186,27 @@ check( 'missing credential refuses resolve', 'credential_missing' === $T::resolv
 
 /* ---------- 6b. Stored validity filter ---------- */
 check( 'stored validity defaults to 365 days', 365 * 86400 === $T::valid_seconds() );
-add_filter( 'tzfd_central_pairing_valid_seconds', function () { return 60; } );
+add_filter( 'tzsem_central_pairing_valid_seconds', function () { return 60; } );
 check( 'stored validity is never shorter than one hour', 3600 === $T::valid_seconds() );
-$GLOBALS['tz_filters']['tzfd_central_pairing_valid_seconds'] = array( function () { return 10 * 365 * 86400; } );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return 10 * 365 * 86400; } );
 check( 'stored validity is never longer than 400 days', 400 * 86400 === $T::valid_seconds() );
-$GLOBALS['tz_filters']['tzfd_central_pairing_valid_seconds'] = array( function () { return '999'; } );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return '999'; } );
 check( 'a non-integer validity falls back to the default', 365 * 86400 === $T::valid_seconds() );
-$GLOBALS['tz_filters']['tzfd_central_pairing_valid_seconds'] = array( function () { return 7 * 86400; } );
+$GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] = array( function () { return 7 * 86400; } );
 reset_site();
 try_connect( make_assertion( array( 'now' => $now ) ) );
 check( 'a filtered validity sets the stored expiry', $now + 7 * 86400 === (int) get_option( $T::OPTION )['expires_at'] );
-unset( $GLOBALS['tz_filters']['tzfd_central_pairing_valid_seconds'] );
+unset( $GLOBALS['tz_filters']['tzsem_central_pairing_valid_seconds'] );
 
 /* ---------- 7. Disconnect keeps local data ---------- */
 reset_site();
 try_connect( make_assertion( array( 'now' => $now ) ) );
-$GLOBALS['tz_opts']['tzfd_local_bookings'] = array( array( 'id' => 7, 'company_id' => LOCAL_ID, 'customer' => 'Local customer' ) );
-$GLOBALS['tz_opts']['tzfd_business_name']  = 'Local Business';
-$before = $GLOBALS['tz_opts']['tzfd_local_bookings'];
+$GLOBALS['tz_opts']['tzsem_local_bookings'] = array( array( 'id' => 7, 'company_id' => LOCAL_ID, 'customer' => 'Local customer' ) );
+$GLOBALS['tz_opts']['tzsem_business_name']  = 'Local Business';
+$before = $GLOBALS['tz_opts']['tzsem_local_bookings'];
 check( 'disconnect returns true', true === $T::disconnect( $now ) );
 check( 'disconnect removes the pairing and the credential', 'not_paired' === $T::resolve( SITE_A, 'hosted.request', $now )['reason'] && false === get_option( $T::SECRET_OPTION, false ) );
-check( 'disconnect leaves local bookings and the integer company_id untouched', $before === $GLOBALS['tz_opts']['tzfd_local_bookings'] && 'Local Business' === $GLOBALS['tz_opts']['tzfd_business_name'] );
+check( 'disconnect leaves local bookings and the integer company_id untouched', $before === $GLOBALS['tz_opts']['tzsem_local_bookings'] && 'Local Business' === $GLOBALS['tz_opts']['tzsem_business_name'] );
 $trail = $T::audit_log();
 check( 'disconnect is audited', 'disconnect' === end( $trail )['action'] );
 
@@ -219,7 +219,7 @@ check( 'status and audit never contain the credential', false === strpos( json_e
 
 /* ---------- 9. Connector gate: no hosted call without a valid pairing ---------- */
 reset_site();
-add_filter( 'tzfd_ai_connector_transport', function ( $value, $req ) {
+add_filter( 'tzsem_ai_connector_transport', function ( $value, $req ) {
     $GLOBALS['tz_calls'][] = $req;
     return array( 'error' => 'offline' );
 }, 10, 2 );
@@ -239,9 +239,9 @@ check( 'expired pairing stops the hosted call again', 'not_configured' === $r['s
 
 /* ---------- 10. Offline hosted service leaves local booking working ---------- */
 $GLOBALS['tz_opts'][ $T::OPTION ]['expires_at'] = time() + 600;
-$GLOBALS['tz_opts']['tzfd_local_bookings'] = array( array( 'id' => 8, 'company_id' => LOCAL_ID ) );
+$GLOBALS['tz_opts']['tzsem_local_bookings'] = array( array( 'id' => 8, 'company_id' => LOCAL_ID ) );
 $r = $C::request( 'faq.answer', array( 'q' => 'hours' ) );
-$local_ok = is_array( get_option( 'tzfd_local_bookings' ) ) && 1 === count( get_option( 'tzfd_local_bookings' ) );
+$local_ok = is_array( get_option( 'tzsem_local_bookings' ) ) && 1 === count( get_option( 'tzsem_local_bookings' ) );
 check( 'hosted outage returns use_local and local booking data is still readable', true === $r['use_local'] && $local_ok );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";

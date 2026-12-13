@@ -89,6 +89,21 @@ tzfd_br_ok( 'booking-report: administrator sees the totals', false !== strpos( $
 tzfd_br_ok( 'booking-report: screen says what is not measured', false !== strpos( $br_html, 'Not measured yet' ) && false !== strpos( $br_html, 'lead source' ) );
 tzfd_br_ok( 'booking-report: screen shows no customer name or email', false === strpos( $br_html, 'rt-report@example.test' ) && false === strpos( $br_html, 'RT Customer' ) );
 
+// 2a. Utilisation (owner decision, issue #533): no rate until an active location has bookable hours per week.
+tzfd_br_ok( 'booking-report: no utilisation rate without bookable hours', false !== strpos( $br_html, 'No utilisation rate is shown' ) );
+$br_loc_option = TZFD_Location_Store::LOCATIONS_PREFIX . $br_company;
+$br_loc_before = get_option( $br_loc_option, null );
+$br_loc_added  = TZFD_Location_Store::add( (string) $br_company, 1, array( 'id' => 'rt-util', 'name' => 'RT Utilisation', 'timezone' => 'UTC', 'weekly_hours' => 168 ), time() );
+$_GET['from'] = $br_from; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- test input only.
+$_GET['to']   = $br_to;   // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- test input only.
+ob_start();
+TZFD_Booking_Report_Admin::render();
+$br_util_html = ob_get_clean();
+unset( $_GET['from'], $_GET['to'] );
+$br_days = (int) ( new DateTime( $br_from ) )->diff( new DateTime( $br_to ) )->days + 1;
+tzfd_br_ok( 'booking-report: utilisation rate uses the bookable hours', ! empty( $br_loc_added['ok'] ) && false !== strpos( $br_util_html, 'of bookable time was booked: ' . $br_summary['totals']['booked_minutes'] . ' of ' . ( $br_days * 24 * 60 ) . ' minutes' ) );
+if ( null === $br_loc_before ) { delete_option( $br_loc_option ); } else { update_option( $br_loc_option, $br_loc_before, false ); }
+
 // 2b. Enquiries by lead source: counted per source for this company and range only. Another company's
 // enquiry and one just outside the range must not change the figures. No enquirer name or email is shown.
 $br_enq_table = $wpdb->prefix . 'tz_enquiries';

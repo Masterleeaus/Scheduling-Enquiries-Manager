@@ -55,6 +55,10 @@ class TZFD_Privacy_Exporter {
 				__( 'Each booking or form submission stores what the customer entered, such as name, email address, phone number, address, booking date and time, and the answers to the form fields. While the setting "Store user\'s IP address?" is on (it is on by default), the IP address of the request is stored with the booking too. The activity log records booking changes with the booking number, the time and the logged-in user who made the change. Booking records are kept until you delete them in Scheduling & Enquiries Manager. Calendar invitation files that contain booking details are saved in your uploads folder and are normally deleted once the email is sent.', 'titan-zero-trades-front-desk' ),
 			),
 			array(
+				__( 'Guided booking and the change-or-cancel assistant', 'titan-zero-trades-front-desk' ),
+				__( 'If guided booking is turned on (it is off by default), the words a visitor types are used on your site to find a matching service and to show the free times. Before anything is saved, the visitor sees a summary and presses Confirm. Their name, contact details and notes are then stored with the booking, as they are for the standard booking form. The change-or-cancel assistant only explains the steps, such as using the link in the booking email or asking staff for help. It does not change a booking, it stores nothing, and it does not send the visitor\'s message to any outside service.', 'titan-zero-trades-front-desk' ),
+			),
+			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-trades-front-desk' ),
 				__( 'Website enquiries store the name, email address, phone number, preferred contact method and enquiry text. Enquiry triage stores the intent, urgency and spam assessment for each enquiry, a draft quote, and a hashed IP address. Local customer records store the name, email address, phone number, address and notes you enter. The staff contact list stores the name, phone number and email address of each staff member you add. These records are kept until you delete them in Scheduling & Enquiries Manager.', 'titan-zero-trades-front-desk' ),
 			),

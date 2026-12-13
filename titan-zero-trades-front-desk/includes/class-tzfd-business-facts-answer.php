@@ -8,7 +8,7 @@
  * - A fact that was edited after publication is 'changed_since_published' and is not used.
  * - Fact text is shown as quoted data. It is cut to MAX_ANSWER characters and never sent to a model.
  * - Nothing is stored, sent or logged by this class. It makes no hosted call, so no consent is needed for it.
- * GPL-2.0-or-later.
+ * GPL-2.0-only.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-business-facts.php';

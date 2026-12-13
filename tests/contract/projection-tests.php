@@ -99,5 +99,24 @@ $bad = false;
 try { TZFD_Booking_Report_Summary::summarise( $items, '2025-01-01', '2026-12-31' ); } catch ( InvalidArgumentException $e ) { $bad = 'range_too_long' === $e->getMessage(); }
 pj_check( 'report: range over 366 days refused by the summary class', $bad );
 
+// form_fields.list projection (owner decision, issue #533): name, label, type and required only.
+require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-service-contract-rest.php';
+$R = 'TZFD_Service_Contract_REST';
+$structure = json_encode( array( array(
+	array( 'name' => 'fieldname1', 'ftype' => 'fapp', 'title' => 'Appointment', 'services' => array( array( 'name' => 'Clean', 'price' => '99' ) ), 'openhours' => array( 'h1' => 8 ), 'userhelp' => 'help text' ),
+	array( 'name' => 'email', 'ftype' => 'femail', 'title' => '<b>Your email</b>', 'required' => true, 'predefined' => 'owner@example.com' ),
+	array( 'name' => 'notes', 'ftype' => 'ftextarea', 'title' => 'Notes', 'required' => 'false' ),
+	array( 'name' => 'bad name; drop', 'ftype' => 'ftext', 'title' => 'Bad' ),
+	array( 'ftype' => 'ftext', 'title' => 'No name' ),
+), array( 'formtemplate' => 'x' ) ) );
+$fields = $R::field_projection( $structure );
+pj_check( 'form fields: three valid fields kept, malformed ones skipped', 3 === count( $fields ) );
+pj_check( 'form fields: only name, label, type and required', array( 'name', 'label', 'type', 'required' ) === array_keys( $fields[0] ) );
+pj_check( 'form fields: label has no markup', 'Your email' === $fields[1]['label'] );
+pj_check( 'form fields: required flag read', true === $fields[1]['required'] && false === $fields[0]['required'] && false === $fields[2]['required'] );
+$json = json_encode( $fields );
+pj_check( 'form fields: no services, prices, hours, help text or default values', false === strpos( $json, 'Clean' ) && false === strpos( $json, '99' ) && false === strpos( $json, 'help text' ) && false === strpos( $json, 'example.com' ) );
+pj_check( 'form fields: unreadable structure gives no fields', array() === $R::field_projection( 'not json' ) );
+
 echo "\nPASS {$pass}  FAIL {$fail}\n";
 exit( $fail > 0 ? 1 : 0 );

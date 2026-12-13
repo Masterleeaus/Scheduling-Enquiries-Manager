@@ -98,6 +98,25 @@ final class TZFD_Booking_Report_Admin {
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only date range for the report; no state changes.
+	/**
+	 * Site-wide utilisation for the range (owner decision, issue #533, 2026-12-13): booked minutes on active
+	 * appointments divided by the bookable minutes of active locations that have weekly hours set, capped at 100%.
+	 * Null when no active location has weekly hours, so no rate is guessed.
+	 *
+	 * @return array{rate:float,capacity_minutes:int}|null
+	 */
+	public static function utilisation( $booked_minutes, $from, $to ) {
+		$company = TZFD_Company_Read_Context::id();
+		if ( $company < 1 || ! class_exists( 'TZFD_Location_Store' ) || ! class_exists( 'TZFD_Location_Registry' ) ) { return null; }
+		$start = date_create_immutable( (string) $from );
+		$end   = date_create_immutable( (string) $to );
+		if ( false === $start || false === $end || $end < $start ) { return null; }
+		$days     = (int) $start->diff( $end )->days + 1;
+		$capacity = array_sum( TZFD_Location_Registry::capacity_minutes( TZFD_Location_Store::locations( (string) $company )['locations'], $days ) );
+		if ( $capacity < 1 ) { return null; }
+		return array( 'rate' => min( 1.0, max( 0, (int) $booked_minutes ) / $capacity ), 'capacity_minutes' => (int) $capacity );
+	}
+
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) { return; }
 		list( $from, $to ) = self::range(
@@ -177,8 +196,20 @@ final class TZFD_Booking_Report_Admin {
 			echo '</tbody></table>';
 		}
 
+		$util = self::utilisation( (int) $totals['booked_minutes'], $from, $to );
+		echo '<h2>' . esc_html__( 'Utilisation', 'titan-zero-trades-front-desk' ) . '</h2>';
+		if ( null === $util ) {
+			echo '<p>' . esc_html__( 'No utilisation rate is shown. Set bookable hours per week on your active locations (Locations screen) to see one.', 'titan-zero-trades-front-desk' ) . '</p>';
+		} else {
+			echo '<p>' . esc_html( sprintf(
+				/* translators: 1: utilisation percentage, 2: booked minutes, 3: bookable minutes. */
+				__( '%1$s%% of bookable time was booked: %2$d of %3$d minutes, across active locations with bookable hours set.', 'titan-zero-trades-front-desk' ),
+				number_format_i18n( $util['rate'] * 100, 1 ), (int) $totals['booked_minutes'], $util['capacity_minutes']
+			) ) . '</p>';
+		}
+
 		echo '<h2>' . esc_html__( 'Not measured yet', 'titan-zero-trades-front-desk' ) . '</h2>';
-		echo '<p>' . esc_html__( 'This plugin does not store these, so the report does not show them: first-response time, revenue and refunds, utilisation rate (no location capacity is stored), and enquiry-to-booking conversion.', 'titan-zero-trades-front-desk' ) . '</p>';
+		echo '<p>' . esc_html__( 'This plugin does not store these yet, so the report does not show them: first-response time, revenue and refunds, and enquiry-to-booking conversion.', 'titan-zero-trades-front-desk' ) . '</p>';
 		echo '</div>';
 	}
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended

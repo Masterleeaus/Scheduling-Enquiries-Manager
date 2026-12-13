@@ -63,7 +63,7 @@ function make_assertion( array $o = array() ) {
         'nonce'        => isset( $o['claim_nonce'] ) ? $o['claim_nonce'] : $nonce,
         'issued_at'    => isset( $o['issued_at'] ) ? $o['issued_at'] : $now,
         'expires_at'   => isset( $o['expires_at'] ) ? $o['expires_at'] : $now + 600,
-        'feature_endpoint' => isset( $o['feature_endpoint'] ) ? $o['feature_endpoint'] : 'https://central.titanzero.io/api/tzfd/ai',
+        'feature_endpoint' => isset( $o['feature_endpoint'] ) ? $o['feature_endpoint'] : 'https://titanzero.pro/api/tzfd/ai',
     );
     if ( array_key_exists( 'drop', $o ) ) { unset( $claims[ $o['drop'] ] ); }
     $body = isset( $o['body'] ) ? $o['body'] : json_encode( $claims );
@@ -122,7 +122,7 @@ $noep = make_assertion( array( 'now' => $now, 'drop' => 'feature_endpoint' ) );
 check( 'assertion without the eighth field feature_endpoint is rejected (missing_field)', 'missing_field' === $T::verify_assertion( $noep['body'], $noep['headers'], SITE_A, SECRET_A, $now )['reason'] );
 $ep = make_assertion( array( 'now' => $now ) );
 $ep_claims = json_decode( $ep['body'], true );
-$ep_claims['feature_endpoint'] = 'https://central.titanzero.io/api/tzfd/other';
+$ep_claims['feature_endpoint'] = 'https://titanzero.pro/api/tzfd/other';
 $ep_changed = json_encode( $ep_claims );
 check( 'feature_endpoint is covered by the signature (changed endpoint is bad_signature)', 'bad_signature' === $T::verify_assertion( $ep_changed, $ep['headers'], SITE_A, SECRET_A, $now )['reason'] );
 $echo = make_assertion( array( 'claim_nonce' => str_repeat( 'a', 32 ) ) );

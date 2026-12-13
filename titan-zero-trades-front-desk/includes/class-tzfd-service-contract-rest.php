@@ -98,7 +98,105 @@ final class TZFD_Service_Contract_REST {
 			'booking.list'           => array( __CLASS__, 'booking_list' ),
 			'booking.get'            => array( __CLASS__, 'booking_get' ),
 			'report.summary'         => array( __CLASS__, 'report_summary' ),
+			'settings.get'           => array( __CLASS__, 'settings_get' ),
+			'form_fields.list'       => array( __CLASS__, 'form_fields' ),
 		);
+	}
+
+	/**
+	 * settings.get (scope read_settings, admin). Owner decision (issue #533, 2026-12-13): an allowlist only.
+	 * Returns the business name, the site time zone, the currency code and the opening hours. Opening hours are
+	 * kept per calendar, not as one site setting, so hours is null here; form_fields.list does not return them
+	 * either. No other option is read, so no key, secret, address or customer data can be returned.
+	 *
+	 * @param array $env Verified envelope (unused: the tenant comes from the site).
+	 * @return array
+	 */
+	public static function settings_get( $env ) {
+		$name = class_exists( 'TZFD_Local_Business' ) ? TZFD_Local_Business::name() : (string) get_bloginfo( 'name' );
+		return array(
+			'settings' => array(
+				'business_name' => (string) $name,
+				'timezone'      => function_exists( 'wp_timezone_string' ) ? (string) wp_timezone_string() : 'UTC',
+				'currency'      => class_exists( 'TZFD_Local_Money' ) ? TZFD_Local_Money::currency_code() : 'AUD',
+				'hours'         => null,
+			),
+		);
+	}
+
+	/**
+	 * form_fields.list (scope read_forms). Owner decision (issue #533, 2026-12-13): each field's name, label, type and
+	 * required flag only. Services, prices, opening hours, help text and default values are left out.
+	 * Optional payload.calendar_id limits the answer to one calendar of the local company; payload.limit (1-200,
+	 * default 50) caps the calendars returned.
+	 *
+	 * @param array $env Verified envelope.
+	 * @return array|WP_Error
+	 */
+	public static function form_fields( $env ) {
+		global $wpdb;
+		$payload  = self::payload( $env );
+		$calendar = TZFD_Contract_Projection::calendar_id( $payload );
+		if ( ! $calendar['ok'] ) {
+			return self::refuse( 400, 'payload_invalid' );
+		}
+		if ( ! class_exists( 'TZFD_Tables' ) || ! is_object( $wpdb ) ) {
+			return self::refuse( 503, 'forms_unavailable' );
+		}
+		$company = (int) self::local_tenant();
+		$table   = $wpdb->prefix . TZFD_Tables::FORMS;
+		$limit   = self::payload_limit( $env );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct $wpdb access to the plugin's own forms table; the answer must reflect the stored calendars.
+		$rows = $calendar['value'] > 0
+			? $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_name, form_structure FROM %i WHERE company_id = %d AND id = %d', $table, $company, $calendar['value'] ), ARRAY_A )
+			: $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_name, form_structure FROM %i WHERE company_id = %d ORDER BY id ASC LIMIT %d', $table, $company, $limit ), ARRAY_A );
+		if ( ! is_array( $rows ) ) {
+			return self::refuse( 503, 'forms_unavailable' );
+		}
+		if ( $calendar['value'] > 0 && array() === $rows ) {
+			return self::refuse( 404, 'calendar_not_found' );
+		}
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[] = array(
+				'calendar_id' => (int) $row['id'],
+				'name'        => (string) $row['form_name'],
+				'fields'      => self::field_projection( (string) $row['form_structure'] ),
+			);
+		}
+		return array( 'forms' => $out );
+	}
+
+	/**
+	 * Field definitions from a stored form structure: name, label, type and required only. Fields without a
+	 * name or type are skipped. Public for the unit test; it reads nothing but its argument.
+	 *
+	 * @param string $structure Stored form_structure JSON.
+	 * @return array<int,array{name:string,label:string,type:string,required:bool}>
+	 */
+	public static function field_projection( $structure ) {
+		$data = json_decode( $structure, true );
+		if ( ! is_array( $data ) ) {
+			$data = json_decode( stripslashes( $structure ), true );
+		}
+		$fields = is_array( $data ) && isset( $data[0] ) && is_array( $data[0] ) ? $data[0] : array();
+		$out    = array();
+		foreach ( $fields as $field ) {
+			if ( ! is_array( $field ) || ! isset( $field['name'], $field['ftype'] ) || ! is_string( $field['name'] ) || ! is_string( $field['ftype'] ) ) {
+				continue;
+			}
+			if ( ! preg_match( '/^[A-Za-z0-9_]{1,64}$/D', $field['name'] ) || ! preg_match( '/^[a-z]{1,32}$/D', $field['ftype'] ) ) {
+				continue;
+			}
+			$label = isset( $field['title'] ) && is_string( $field['title'] ) ? $field['title'] : '';
+			$out[] = array(
+				'name'     => $field['name'],
+				'label'    => function_exists( 'wp_strip_all_tags' ) ? wp_strip_all_tags( $label ) : strip_tags( $label ),
+				'type'     => $field['ftype'],
+				'required' => ! empty( $field['required'] ) && 'false' !== $field['required'],
+			);
+		}
+		return $out;
 	}
 
 	const BOOKING_LIST_MAX_DAYS = 31;

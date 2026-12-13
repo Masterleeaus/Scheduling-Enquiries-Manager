@@ -4,9 +4,9 @@
  * Run from the repository root: php -d error_reporting=-1 tests/unit/enquiry-review-groups-test.php
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-enquiry-triage-rules.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-triage-rules.php';
 
-$R    = 'TZFD_Enquiry_Triage_Rules';
+$R    = 'TZSEM_Enquiry_Triage_Rules';
 $pass = 0;
 $fail = array();
 

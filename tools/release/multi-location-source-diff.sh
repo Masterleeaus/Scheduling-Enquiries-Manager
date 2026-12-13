@@ -10,7 +10,7 @@ set -eu
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 BASE_SHA="${BASE_SHA:-22dc106^}"
 BASE_ZIP="${BASE_ZIP:-titan-zero-trades-front-desk-3.0.128-r16.zip}"
-PLUGIN=titan-zero-trades-front-desk
+PLUGIN=titan-zero-scheduling-enquiries-manager
 OUT="${1:-}"
 
 WORK="$(mktemp -d)"
@@ -21,12 +21,12 @@ unzip -q "$WORK/base.zip" -d "$WORK/base-x" || { echo "cannot unzip $BASE_ZIP" >
 
 # Plugin files in the multi-location revision (paths relative to the repository root).
 PLUGIN_FILES=(
-  "$PLUGIN/includes/class-tzfd-multi-location.php"
-  "$PLUGIN/includes/class-tzfd-location-registry.php"
-  "$PLUGIN/includes/class-tzfd-location-store.php"
-  "$PLUGIN/includes/class-tzfd-location-policy.php"
-  "$PLUGIN/includes/class-tzfd-location-admin.php"
-  "$PLUGIN/includes/class-tzfd-staff-assignment.php"
+  "$PLUGIN/includes/class-tzsem-multi-location.php"
+  "$PLUGIN/includes/class-tzsem-location-registry.php"
+  "$PLUGIN/includes/class-tzsem-location-store.php"
+  "$PLUGIN/includes/class-tzsem-location-policy.php"
+  "$PLUGIN/includes/class-tzsem-location-admin.php"
+  "$PLUGIN/includes/class-tzsem-staff-assignment.php"
 )
 TEST_FILES=(
   tests/unit/test-multi-location.php
@@ -40,10 +40,11 @@ TEST_FILES=(
 emit() {
   echo "# Multi-location source diff: $BASE_ZIP ($BASE_SHA) -> repository working tree"
   echo "# Plugin files: diff -uN (an absent side is empty). Test files are not in the release ZIP: SHA-256 only."
-  echo "# The evaluator $PLUGIN/includes/class-tzfd-multi-location.php is compared like the other files; an empty diff means unchanged."
+  echo "# The evaluator $PLUGIN/includes/class-tzsem-multi-location.php is compared like the other files; an empty diff means unchanged."
   echo
   for f in "${PLUGIN_FILES[@]}"; do
-    local base="$WORK/base-x/$f" head="$REPO/$f"
+    # The 3.0.128 ZIP uses the earlier folder and file prefix (titan-zero-trades-front-desk, class-tzfd-).
+    local base="$WORK/base-x/$(printf '%s' "$f" | sed "s#^$PLUGIN/#titan-zero-trades-front-desk/#; s#/class-tzsem-#/class-tzfd-#")" head="$REPO/$f"
     [ -f "$base" ] || base=/dev/null
     [ -f "$head" ] || head=/dev/null
     diff -uN --label "a/$f" --label "b/$f" "$base" "$head" || true

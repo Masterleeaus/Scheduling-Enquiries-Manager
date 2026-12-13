@@ -3,8 +3,8 @@
 
 $clock = 1000;
 $now   = static function () use ( &$clock ) { return $clock; };
-$mem   = new TZFD_Test_Memory_Cache();
-$cache = new TZFD_Answer_Cache( $mem, 600, $now );
+$mem   = new TZSEM_Test_Memory_Cache();
+$cache = new TZSEM_Answer_Cache( $mem, 600, $now );
 
 $answer = array( 'status' => 'answered', 'answer' => 'Our call out fee is $80.', 'source' => array( 'type' => 'faq', 'id' => 'faq_a' ) );
 
@@ -14,7 +14,7 @@ t_eq( $answer, $cache->get( 1, 7, 'r1', 'en', 'call out fee?' ), 'exact repeat i
 
 // Normalised query: case, punctuation and spacing do not create a new key.
 t_eq( $answer, $cache->get( 1, 7, 'r1', 'en', '  CALL out   FEE!! ' ), 'normalised variant is a hit' );
-t_eq( TZFD_Answer_Cache::key( 1, 7, 'r1', 'en', 'call out fee?' ), TZFD_Answer_Cache::key( 1, 7, 'r1', 'en', 'Call out fee' ), 'normalised keys match' );
+t_eq( TZSEM_Answer_Cache::key( 1, 7, 'r1', 'en', 'call out fee?' ), TZSEM_Answer_Cache::key( 1, 7, 'r1', 'en', 'Call out fee' ), 'normalised keys match' );
 
 // Every key component separates entries.
 t_eq( null, $cache->get( 2, 7, 'r1', 'en', 'call out fee?' ), 'different site misses' );
@@ -23,7 +23,7 @@ t_eq( null, $cache->get( 1, 7, 'r1', 'fr', 'call out fee?' ), 'different languag
 t_eq( null, $cache->get( 1, 7, 'r2', 'en', 'call out fee?' ), 'different knowledge version misses' );
 
 // Version invalidation: a stored answer whose version no longer matches is not served, even if the key collides.
-$stored_key = TZFD_Answer_Cache::key( 1, 7, 'r1', 'en', 'call out fee?' );
+$stored_key = TZSEM_Answer_Cache::key( 1, 7, 'r1', 'en', 'call out fee?' );
 $mem->items[ $stored_key ]['knowledge_version'] = 'r0';
 t_eq( null, $cache->get( 1, 7, 'r1', 'en', 'call out fee?' ), 'stale stored version is refused' );
 t_eq( false, isset( $mem->items[ $stored_key ] ), 'stale entry is removed on read' );
@@ -46,5 +46,5 @@ $cache->forget( 1, 7, 'r1', 'en', 'call out fee?' );
 t_eq( null, $cache->get( 1, 7, 'r1', 'en', 'call out fee?' ), 'forget removes the answer' );
 
 // Keys carry no raw query text and stay within transient key length limits.
-$k = TZFD_Answer_Cache::key( 1, 7, 'r1', 'en', 'my email is jane@example.com' );
+$k = TZSEM_Answer_Cache::key( 1, 7, 'r1', 'en', 'my email is jane@example.com' );
 t_ok( false === strpos( $k, 'jane' ) && strlen( $k ) <= 172, 'key hides query text and fits transient limits' );

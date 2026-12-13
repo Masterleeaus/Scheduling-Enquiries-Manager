@@ -10,9 +10,9 @@
  * tests/integration/enquiry-triage-db-test.php (not run by CI yet; see the issue #34 PR).
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-enquiry-triage-rules.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-triage-rules.php';
 
-$R    = 'TZFD_Enquiry_Triage_Rules';
+$R    = 'TZSEM_Enquiry_Triage_Rules';
 $pass = 0;
 $fail = array();
 
@@ -28,8 +28,8 @@ $TEXT = 'Can you come and fix the kitchen tap on Tuesday morning please';
 
 function sb_prior( $text, $email, $ip, $ts ) {
     return array(
-        'signature' => TZFD_Enquiry_Triage_Rules::signature( $text ),
-        'tokens'    => TZFD_Enquiry_Triage_Rules::tokens( $text ),
+        'signature' => TZSEM_Enquiry_Triage_Rules::signature( $text ),
+        'tokens'    => TZSEM_Enquiry_Triage_Rules::tokens( $text ),
         'email'     => $email,
         'ip_hash'   => $ip,
         'ts'        => $ts,

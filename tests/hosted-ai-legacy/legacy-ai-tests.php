@@ -90,8 +90,8 @@ class FakeWpdb {
 $wpdb = new FakeWpdb();
 $GLOBALS['wpdb'] = $wpdb;
 
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-hosted-ai-connector.php';
-require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-legacy-privacy.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-hosted-ai-connector.php';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-legacy-privacy.php';
 
 // ---- Tiny test runner ----------------------------------------------------------------------------------------------
 $GLOBALS['pass'] = 0; $GLOBALS['fail'] = 0;
@@ -113,60 +113,60 @@ function reset_state() {
 
 // ---- 1. Hosted connector stub -------------------------------------------------------------------------------------
 reset_state();
-check( 'connector: unavailable by default', ! TZFD_Hosted_AI_Connector::is_available() );
-$r = TZFD_Hosted_AI_Connector::request( 'assistant', array( 'text' => 'hi' ) );
-check( 'connector: request refused without consent', is_wp_error( $r ) && 'tzfd_hosted_ai_no_consent' === $r->code );
-$GLOBALS['OPTS']['tzfd_hosted_ai_consent'] = 'granted';
-$r = TZFD_Hosted_AI_Connector::request( 'assistant', array() );
-check( 'connector: consent alone is not a connection', is_wp_error( $r ) && 'tzfd_hosted_ai_not_connected' === $r->code );
-$r = TZFD_Hosted_AI_Connector::request( 'rogue_capability', array() );
-check( 'connector: unknown capability rejected', is_wp_error( $r ) && 'tzfd_hosted_ai_unknown_capability' === $r->code );
-$GLOBALS['FILTERS']['tzfd_hosted_ai_connector'] = function ( $c ) {
+check( 'connector: unavailable by default', ! TZSEM_Hosted_AI_Connector::is_available() );
+$r = TZSEM_Hosted_AI_Connector::request( 'assistant', array( 'text' => 'hi' ) );
+check( 'connector: request refused without consent', is_wp_error( $r ) && 'tzsem_hosted_ai_no_consent' === $r->code );
+$GLOBALS['OPTS']['tzsem_hosted_ai_consent'] = 'granted';
+$r = TZSEM_Hosted_AI_Connector::request( 'assistant', array() );
+check( 'connector: consent alone is not a connection', is_wp_error( $r ) && 'tzsem_hosted_ai_not_connected' === $r->code );
+$r = TZSEM_Hosted_AI_Connector::request( 'rogue_capability', array() );
+check( 'connector: unknown capability rejected', is_wp_error( $r ) && 'tzsem_hosted_ai_unknown_capability' === $r->code );
+$GLOBALS['FILTERS']['tzsem_hosted_ai_connector'] = function ( $c ) {
     return new class() { public $calls = 0; public function send( $cap, $payload ) { return array( 'ok' => true, 'capability' => $cap ); } };
 };
-$r = TZFD_Hosted_AI_Connector::request( 'free_ai', array() );
+$r = TZSEM_Hosted_AI_Connector::request( 'free_ai', array() );
 check( 'connector: registered connector with consent gets the request', is_array( $r ) && true === $r['ok'] && 'free_ai' === $r['capability'] );
-unset( $GLOBALS['OPTS']['tzfd_hosted_ai_consent'] );
-check( 'connector: revoking consent blocks again', is_wp_error( TZFD_Hosted_AI_Connector::request( 'free_ai', array() ) ) );
+unset( $GLOBALS['OPTS']['tzsem_hosted_ai_consent'] );
+check( 'connector: revoking consent blocks again', is_wp_error( TZSEM_Hosted_AI_Connector::request( 'free_ai', array() ) ) );
 
 // ---- 2. Privacy export for historic chats ----------------------------------------------------------------------
 reset_state();
-$p = TZFD_Legacy_Privacy::privacy_export( 'A@example.test', 1 );
+$p = TZSEM_Legacy_Privacy::privacy_export( 'A@example.test', 1 );
 check( 'privacy export: matches case-insensitively and returns both rows', 2 === count( $p['data'] ) && true === $p['done'] );
-check( 'privacy export: rows are grouped under the legacy chat group', 'tzfd-legacy-ai-chats' === $p['data'][0]['group_id'] );
-check( 'privacy export: invalid email returns nothing', array() === TZFD_Legacy_Privacy::privacy_export( 'not-an-email', 1 )['data'] );
-check( 'privacy export: a non-integer page returns nothing', array() === TZFD_Legacy_Privacy::privacy_export( 'a@example.test', 'two' )['data'] );
-check( 'privacy export: an address with no chats returns nothing', array() === TZFD_Legacy_Privacy::privacy_export( 'nobody@example.test', 1 )['data'] );
+check( 'privacy export: rows are grouped under the legacy chat group', 'tzsem-legacy-ai-chats' === $p['data'][0]['group_id'] );
+check( 'privacy export: invalid email returns nothing', array() === TZSEM_Legacy_Privacy::privacy_export( 'not-an-email', 1 )['data'] );
+check( 'privacy export: a non-integer page returns nothing', array() === TZSEM_Legacy_Privacy::privacy_export( 'a@example.test', 'two' )['data'] );
+check( 'privacy export: an address with no chats returns nothing', array() === TZSEM_Legacy_Privacy::privacy_export( 'nobody@example.test', 1 )['data'] );
 
 // ---- 3. Privacy erase: exact address only, no backup copy ------------------------------------------------------
 reset_state();
-$e = TZFD_Legacy_Privacy::privacy_erase( 'a@example.test', 1 );
+$e = TZSEM_Legacy_Privacy::privacy_erase( 'a@example.test', 1 );
 check( 'privacy erase: deletes both chats for the address and keeps other people\'s chats', true === $e['items_removed'] && false === $e['items_retained'] && 1 === count( $wpdb->rows ) && 'b@example.test' === $wpdb->rows[0]['user_email'] );
-check( 'privacy erase: no chats left for the address', 0 === count( TZFD_Legacy_Privacy::privacy_export( 'a@example.test', 1 )['data'] ) );
-check( 'privacy erase: no backup or export is written', ! array_key_exists( 'tzfd_legacy_ai_backup_receipt', $GLOBALS['OPTS'] ) );
-$e = TZFD_Legacy_Privacy::privacy_erase( 'nobody@example.test', 1 );
+check( 'privacy erase: no chats left for the address', 0 === count( TZSEM_Legacy_Privacy::privacy_export( 'a@example.test', 1 )['data'] ) );
+check( 'privacy erase: no backup or export is written', ! array_key_exists( 'tzsem_legacy_ai_backup_receipt', $GLOBALS['OPTS'] ) );
+$e = TZSEM_Legacy_Privacy::privacy_erase( 'nobody@example.test', 1 );
 check( 'privacy erase: an address with no chats removes nothing', false === $e['items_removed'] && false === $e['items_retained'] );
 
 // ---- 4. Outage: the chat table is missing ------------------------------------------------------------------------
 reset_state();
 $wpdb->exists = false;
-check( 'outage: privacy export with no table returns no rows', array() === TZFD_Legacy_Privacy::privacy_export( 'a@example.test', 1 )['data'] );
-$e = TZFD_Legacy_Privacy::privacy_erase( 'a@example.test', 1 );
+check( 'outage: privacy export with no table returns no rows', array() === TZSEM_Legacy_Privacy::privacy_export( 'a@example.test', 1 )['data'] );
+$e = TZSEM_Legacy_Privacy::privacy_erase( 'a@example.test', 1 );
 check( 'outage: privacy erase with no table is a clean no-op', false === $e['items_removed'] && false === $e['items_retained'] && 3 === count( $wpdb->rows ) );
 $wpdb->exists = true;
 
 // ---- 5. Static guarantees: nothing deletes on load, no network, no credential fields ----------------------------
 $files = array(
-    dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-legacy-privacy.php',
-    dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-hosted-ai-connector.php',
+    dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-legacy-privacy.php',
+    dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-hosted-ai-connector.php',
 );
 $src = implode( "\n", array_map( 'file_get_contents', $files ) );
 check( 'static: no admin_init or init hook in the new files', false === strpos( $src, "'admin_init'" ) && false === strpos( $src, "'init'" ) );
 check( 'static: no HTTP client calls in the new files', ! preg_match( '/wp_remote_|curl_|fsockopen|stream_context_create/', $src ) );
-check( 'static: privacy class has no admin screen, option or restore code', ! preg_match( '/add_submenu_page|admin_post_|update_option|add_option|delete_option|tz_fd_ai_/', file_get_contents( $files[0] ) ) );
+check( 'static: privacy class has no admin screen, option or restore code', ! preg_match( '/add_submenu_page|admin_post_|update_option|add_option|delete_option|tz_sem_ai_/', file_get_contents( $files[0] ) ) );
 check( 'static: connector has no credential fields', false === strpos( file_get_contents( $files[1] ), 'api_key' ) );
 reset_state();
-TZFD_Legacy_Privacy::register();
+TZSEM_Legacy_Privacy::register();
 check( 'static: register() adds only the privacy filters, no admin_init or init hook', ! in_array( 'admin_init', $GLOBALS['HOOKS'], true ) && ! in_array( 'init', $GLOBALS['HOOKS'], true ) && in_array( 'wp_privacy_personal_data_exporters', $GLOBALS['HOOKS'], true ) && in_array( 'wp_privacy_personal_data_erasers', $GLOBALS['HOOKS'], true ) );
 
 echo "\n{$GLOBALS['pass']} passed, {$GLOBALS['fail']} failed\n";

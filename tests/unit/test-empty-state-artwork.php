@@ -6,16 +6,16 @@
 require_once __DIR__ . '/wp-stubs.php';
 
 if ( ! function_exists( 'esc_url' ) ) { function esc_url( $url ) { return (string) $url; } }
-if ( ! function_exists( 'plugin_dir_url' ) ) { function plugin_dir_url( $file ) { return 'https://example.test/wp-content/plugins/titan-zero-trades-front-desk/'; } }
+if ( ! function_exists( 'plugin_dir_url' ) ) { function plugin_dir_url( $file ) { return 'https://example.test/wp-content/plugins/titan-zero-scheduling-enquiries-manager/'; } }
 
-function tzfd_test_empty_state_artwork() {
-	$root    = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
+function tzsem_test_empty_state_artwork() {
+	$root    = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
 	$art_dir = $root . '/images/ui-graphics/05-Empty-States/';
-	require_once $root . '/includes/class-tzfd-local-brand.php';
+	require_once $root . '/includes/class-tzsem-local-brand.php';
 
 	$render = function ( $type ) {
 		ob_start();
-		TZFD_Local_Brand::empty_state( $type, 'message' );
+		TZSEM_Local_Brand::empty_state( $type, 'message' );
 		return ob_get_clean();
 	};
 	$asset_for = function ( $type ) use ( $render ) {
@@ -31,15 +31,15 @@ function tzfd_test_empty_state_artwork() {
 	);
 	foreach ( $expected as $type => $pair ) {
 		list( $file, $caption ) = $pair;
-		tzfd_assert_same( $file, $asset_for( $type ), "empty state '$type' uses $file" );
-		tzfd_assert( is_file( $art_dir . $file ), "artwork file $file exists" );
+		tzsem_assert_same( $file, $asset_for( $type ), "empty state '$type' uses $file" );
+		tzsem_assert( is_file( $art_dir . $file ), "artwork file $file exists" );
 		$svg = str_replace( '.png', '.svg', $file );
-		tzfd_assert( is_file( $art_dir . $svg ), "source $svg exists" );
+		tzsem_assert( is_file( $art_dir . $svg ), "source $svg exists" );
 		if ( is_file( $art_dir . $svg ) ) {
-			tzfd_assert( false !== strpos( file_get_contents( $art_dir . $svg ), '>' . $caption . '<' ), "artwork $svg is captioned '$caption'" );
+			tzsem_assert( false !== strpos( file_get_contents( $art_dir . $svg ), '>' . $caption . '<' ), "artwork $svg is captioned '$caption'" );
 		}
 	}
 
-	tzfd_assert( false === strpos( file_get_contents( $art_dir . 'workers-empty.svg' ), 'No customers' ), 'workers artwork does not say No customers' );
-	tzfd_assert( false === strpos( file_get_contents( $art_dir . 'equipment-empty.svg' ), 'No services' ), 'equipment artwork does not say No services' );
+	tzsem_assert( false === strpos( file_get_contents( $art_dir . 'workers-empty.svg' ), 'No customers' ), 'workers artwork does not say No customers' );
+	tzsem_assert( false === strpos( file_get_contents( $art_dir . 'equipment-empty.svg' ), 'No services' ), 'equipment artwork does not say No services' );
 }

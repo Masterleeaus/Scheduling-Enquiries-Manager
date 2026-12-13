@@ -8,7 +8,7 @@
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 
 $root     = dirname( __DIR__, 2 );
-$plugin   = $root . '/titan-zero-trades-front-desk';
+$plugin   = $root . '/titan-zero-scheduling-enquiries-manager';
 $manifest = $root . '/docs/provenance/SHA256SUMS-v3.0.128.txt';
 $record   = $root . '/docs/PROVENANCE-RECORD.md';
 
@@ -36,9 +36,14 @@ $check  = function ( $ok, $name ) use ( &$fails, &$passes ) {
 	if ( $ok ) { ++$passes; echo "PASS $name\n"; } else { ++$fails; echo "FAIL $name\n"; }
 };
 
-// 1. Each removed path is absent from the shipped plugin folder.
+// Since the identifier rename the plugin's own file prefix is tzsem (it was tzfd), so each removed file is checked under both names.
+$renamed = function ( $rel ) {
+	return str_replace( 'tzfd', 'tzsem', $rel );
+};
+
+// 1. Each removed path is absent from the shipped plugin folder, under its 3.0.128 name and its current name.
 foreach ( $removed as $rel ) {
-	$check( ! file_exists( $plugin . '/' . $rel ), 'removed file is absent: ' . $rel );
+	$check( ! file_exists( $plugin . '/' . $rel ) && ! file_exists( $plugin . '/' . $renamed( $rel ) ), 'removed file is absent: ' . $rel );
 }
 
 // 2. The v3.0.128 baseline manifest still lists each removed path (the record of what was removed).
@@ -66,8 +71,10 @@ foreach ( $files as $file ) {
 	if ( in_array( $file->getFilename(), $release_notes, true ) ) { continue; }
 	$body = (string) file_get_contents( $file->getPathname() );
 	foreach ( $removed as $rel ) {
-		if ( strpos( $body, basename( $rel ) ) !== false ) {
-			$hits[] = substr( $file->getPathname(), strlen( $plugin ) + 1 ) . ' names ' . basename( $rel );
+		foreach ( array_unique( array( basename( $rel ), basename( $renamed( $rel ) ) ) ) as $base ) {
+			if ( strpos( $body, $base ) !== false ) {
+				$hits[] = substr( $file->getPathname(), strlen( $plugin ) + 1 ) . ' names ' . $base;
+			}
 		}
 	}
 }

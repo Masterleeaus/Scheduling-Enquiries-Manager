@@ -5,7 +5,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-plugin="$root/titan-zero-trades-front-desk"
+plugin="$root/titan-zero-scheduling-enquiries-manager"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

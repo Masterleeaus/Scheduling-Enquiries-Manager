@@ -105,13 +105,13 @@ jobs:
       # WP-CLI lives outside the folder that holds WordPress. When it sits in the parent folder, `core install` stores
       # siteurl and home as http://localhost:8080/wp-site (WordPress guesses the path from the phar's folder), so the
       # login cookie is scoped to /wp-site/ and the logged-in checks are redirected to login (issue #190).
-      WP_CLI: /tmp/tzfd-ci/wp-cli.phar
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
       WP_PORT: "8080"
       WP_URL: http://localhost:8080
       DB_NAME: wp_fd_ci
       DB_USER: wpfd
       DB_PASS: wpfdpass
-      PLUGIN_SRC: ${{ github.workspace }}/titan-zero-trades-front-desk
+      PLUGIN_SRC: ${{ github.workspace }}/titan-zero-scheduling-enquiries-manager
     steps:
       - uses: actions/checkout@v4
         with:
@@ -138,8 +138,8 @@ jobs:
           test "$(php "$WP_CLI" --allow-root option get home)" = "$WP_URL" || { echo "home is not $WP_URL"; exit 1; }
       - name: Install plugin
         run: |
-          cp -r "$PLUGIN_SRC" "$WP_DIR/wp-content/plugins/titan-zero-trades-front-desk"
-          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin activate titan-zero-trades-front-desk
+          cp -r "$PLUGIN_SRC" "$WP_DIR/wp-content/plugins/titan-zero-scheduling-enquiries-manager"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin activate titan-zero-scheduling-enquiries-manager
       - name: Clean-install AI check (no AI call, no credential prompt)
         run: |
           cd "$WP_DIR"
@@ -152,11 +152,11 @@ jobs:
       - name: Enable missed-call addon and store secret
         run: |
           cd "$WP_DIR"
-          php "$WP_CLI" --allow-root --path="$WP_DIR" eval '$l = array("tzfd-MissedCall","tzfd-Onboarding","tzfd-DashboardWidget"); TZFD_Scoped_Store::update("tz_fd_addons_active_list", $l); update_option("tz_fd_addons_active_list", $l); echo "ok\n";'
+          php "$WP_CLI" --allow-root --path="$WP_DIR" eval '$l = array("tzsem-MissedCall","tzsem-Onboarding","tzsem-DashboardWidget"); TZSEM_Scoped_Store::update("tz_sem_addons_active_list", $l); update_option("tz_sem_addons_active_list", $l); echo "ok\n";'
       - name: Store missed-call secret
         run: |
           cd "$WP_DIR"
-          php "$WP_CLI" --allow-root --path="$WP_DIR" eval '$s = bin2hex(random_bytes(32)); TZFD_Addon_Support::save_global_settings("missed_call", TZFD_MissedCall::defaults(), array("inbound_secret" => $s)); file_put_contents("/tmp/fd-secret.txt", $s); echo "ok\n";'
+          php "$WP_CLI" --allow-root --path="$WP_DIR" eval '$s = bin2hex(random_bytes(32)); TZSEM_Addon_Support::save_global_settings("missed_call", TZSEM_MissedCall::defaults(), array("inbound_secret" => $s)); file_put_contents("/tmp/fd-secret.txt", $s); echo "ok\n";'
       - name: Discovery links on an empty site (runs before any suite creates records, issue #366)
         run: |
           set -o pipefail
@@ -174,7 +174,7 @@ jobs:
           php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/runtime-tests.php" | tee "$LOG"
           if grep -q '^FAIL ' "$LOG"; then echo "Runtime checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           # The missed-call section (issue #30 call events and the refusal checks) must have run and passed.
-          for check in 'signed missed call is accepted' 'anonymous caller task is marked no_callback_number' 'identical signed request is answered as replayed' 'ambiguous caller match still creates a task'; do
+          for check in 'signed missed call is accepted' 'anonymous caller task is marked no_callback_number' 'identical signed request is answered as replayed' 'ambiguous caller match still creates a task' 'missed-call STOP reaches the shared outbox' 'missed call is not texted after a STOP on the replies route'; do
             grep -q "^PASS .*$check" "$LOG" || { echo "Missed-call check did not pass or did not run: $check"; exit 1; }
           done
       - name: Logged-in test users for the HTTP auth checks (as provision-wp-site.sh does)
@@ -183,8 +183,8 @@ jobs:
           # Random per-run passwords: passed to later steps through GITHUB_ENV and never printed.
           ADMIN_PASS="rt_admin_$(openssl rand -hex 9)"
           SUB_PASS="rt_sub_$(openssl rand -hex 9)"
-          echo "TZFD_RT_ADMIN_PASS=$ADMIN_PASS" >> "$GITHUB_ENV"
-          echo "TZFD_RT_SUB_PASS=$SUB_PASS" >> "$GITHUB_ENV"
+          echo "TZSEM_RT_ADMIN_PASS=$ADMIN_PASS" >> "$GITHUB_ENV"
+          echo "TZSEM_RT_SUB_PASS=$SUB_PASS" >> "$GITHUB_ENV"
           php "$WP_CLI" --allow-root --path="$WP_DIR" user create rtadmin rt-admin@example.test --role=administrator --user_pass="$ADMIN_PASS" --quiet
           php "$WP_CLI" --allow-root --path="$WP_DIR" user create rtsub rt-sub@example.test --role=subscriber --user_pass="$SUB_PASS" --quiet
       - name: Site URL and version (diagnostics for the HTTP auth checks, issue #190)
@@ -210,7 +210,7 @@ jobs:
       - name: Callback form HTTP checks (published page with the shortcode)
         run: |
           cd "$WP_DIR"
-          PAGE_ID=$(php "$WP_CLI" --allow-root --path="$WP_DIR" post create --post_type=page --post_status=publish --post_title="Callback request" --post_content='[tzfd_callback_form]' --porcelain)
+          PAGE_ID=$(php "$WP_CLI" --allow-root --path="$WP_DIR" post create --post_type=page --post_status=publish --post_title="Callback request" --post_content='[tzsem_callback_form]' --porcelain)
           cd "$GITHUB_WORKSPACE/tests/runtime"
           B="$WP_URL" PAGE="$WP_URL/?page_id=$PAGE_ID" bash handoff-http-tests.sh
       - name: Oversell prevention and customer cancel end to end over HTTP (issue #389, A18 and B13)
@@ -225,6 +225,23 @@ jobs:
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash customer-reschedule-http-tests.sh 2>&1 | tee -a "$LOG"
           if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           for check in 'A18 the first booking for a free slot is stored' 'A18 a second booking for a full slot is refused' 'A18 a different free slot is still bookable' 'B13 the customer event is dispatched from the outbox' 'B13 replayed confirmation is refused' 'R7 both reschedule events are dispatched' 'R6 completed view shows the change is saved'; do
+            grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+      - name: Name-only booking, FAQ review and monthly insights over HTTP (issues #420, #437, #402)
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          LOG="$RUNNER_TEMP/http-extra.log"
+          : > "$LOG"
+          # These scripts were run only by run-wp-runtime.sh. Each prints PASS and FAIL lines and exits non-zero on a failure;
+          # the step gates on both, and on the checks that must have run.
+          rc=0
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          [ "$rc" -eq 0 ] || { echo "A script exited with a failure status"; exit 1; }
+          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
       - name: Extra WordPress test files (if any)
@@ -257,10 +274,10 @@ jobs:
           test "$(grep -c '^PASS ' "$LOG")" -gt 0 || { echo "No PASS lines: the files did not run"; exit 1; }
       - name: Database integration tests (scratch databases on the service container)
         run: |
-          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzfd_lane_test; CREATE DATABASE IF NOT EXISTS tzfd_triage_test;"
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
           cd "$GITHUB_WORKSPACE"
-          TZFD_TEST_DB_HOST=127.0.0.1 TZFD_TEST_DB_USER=root TZFD_TEST_DB_PASS=root TZFD_TEST_DB_NAME=tzfd_lane_test php -d error_reporting=-1 tests/integration/contact-db-tests.php
-          TZFD_TEST_DB_HOST=127.0.0.1 TZFD_TEST_DB_USER=root TZFD_TEST_DB_PASS=root TZFD_TEST_DB_NAME=tzfd_triage_test php -d error_reporting=-1 tests/integration/enquiry-triage-db-test.php
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_lane_test php -d error_reporting=-1 tests/integration/contact-db-tests.php
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_triage_test php -d error_reporting=-1 tests/integration/enquiry-triage-db-test.php
       - name: Opt-in uninstall check (destructive, own process, last on this site)
         run: |
           cd "$WP_DIR"
@@ -271,7 +288,20 @@ jobs:
           printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
           chmod 600 "$HOME/.my.cnf"
           cd "$GITHUB_WORKSPACE"
-          TZFD_RT_DB_HOST=127.0.0.1 TZFD_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh
+          TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh
+      - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-network.log"
+          set -o pipefail
+          UPGRADE_MULTISITE=1 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          # The second site must have been seeded, upgraded and read back, not skipped.
+          for check in 'PASS \[site 2\] second site created' 'PASS \[site 2\] seed'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+          # Its bookings must read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS \[site 2\] bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Second-site bookings were checked $n time(s), expected 2"; exit 1; }
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true
@@ -290,9 +320,9 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      TZFD_TEST_DB_HOST: 127.0.0.1
-      TZFD_TEST_DB_USER: root
-      TZFD_TEST_DB_PASS: root
+      TZSEM_TEST_DB_HOST: 127.0.0.1
+      TZSEM_TEST_DB_USER: root
+      TZSEM_TEST_DB_PASS: root
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -301,11 +331,11 @@ jobs:
           extensions: mysqli
       - name: Create scratch databases
         run: |
-          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzfd_lane_test; CREATE DATABASE IF NOT EXISTS tzfd_triage_test;"
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
       - name: Contact action and SMS conversation DB tests
-        run: TZFD_TEST_DB_NAME=tzfd_lane_test php tests/integration/contact-db-tests.php
+        run: TZSEM_TEST_DB_NAME=tzsem_lane_test php tests/integration/contact-db-tests.php
       - name: Enquiry triage DB tests
-        run: TZFD_TEST_DB_NAME=tzfd_triage_test php tests/integration/enquiry-triage-db-test.php
+        run: TZSEM_TEST_DB_NAME=tzsem_triage_test php tests/integration/enquiry-triage-db-test.php
 
   wordpress-multisite:
     # Issue #389: the multisite network runs on the same PHP and WordPress matrix as the single-site job.
@@ -331,8 +361,8 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      TZFD_RT_DB_HOST: 127.0.0.1
-      TZFD_RT_DB_GRANT_HOST: "%"
+      TZSEM_RT_DB_HOST: 127.0.0.1
+      TZSEM_RT_DB_GRANT_HOST: "%"
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -349,7 +379,7 @@ jobs:
         env:
           WP_CLI: php ${{ runner.temp }}/wp-cli.phar
           # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
-          TZFD_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
+          TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
         run: bash tests/runtime/run-wp-runtime.sh --multisite
 
   clean-install-zip:
@@ -367,7 +397,7 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      WP_CLI: /tmp/tzfd-ci/wp-cli.phar
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
       WP_DIR: ${{ github.workspace }}/wp-site
       WP_PORT: "8080"
       WP_URL: http://localhost:8080
@@ -383,7 +413,7 @@ jobs:
       - name: Build the free ZIP (the same builder as the reproducible-build gate)
         run: |
           mkdir -p "$RUNNER_TEMP/zip"
-          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-trades-front-desk" "$RUNNER_TEMP/zip/titan-zero-trades-front-desk.zip"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
@@ -402,7 +432,7 @@ jobs:
           for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w "%{http_code}" $WP_URL/ || true); [ "$code" = "200" ] && break; sleep 1; done
           test "$code" = "200"
       - name: Clean install from the built ZIP (unpack, activate, AI check, front page)
-        run: WP_CLI="php $WP_CLI" WP_URL="$WP_URL" bash tests/runtime/clean-install-zip.sh "$RUNNER_TEMP/zip/titan-zero-trades-front-desk.zip" "$WP_DIR"
+        run: WP_CLI="php $WP_CLI" WP_URL="$WP_URL" bash tests/runtime/clean-install-zip.sh "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" "$WP_DIR"
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true
@@ -424,14 +454,14 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      WP_CLI: /tmp/tzfd-ci/wp-cli.phar
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
       WP_DIR: ${{ github.workspace }}/wp-site
       WP_PORT: "8080"
       WP_URL: http://localhost:8080
       DB_NAME: wp_pc_ci
       DB_USER: wppc
       DB_PASS: wppcpass
-      PLUGIN_SRC: ${{ github.workspace }}/titan-zero-trades-front-desk
+      PLUGIN_SRC: ${{ github.workspace }}/titan-zero-scheduling-enquiries-manager
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -452,16 +482,16 @@ jobs:
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD PC CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
       - name: Install plugin under test and the Plugin Check tool
         run: |
-          cp -r "$PLUGIN_SRC" "$WP_DIR/wp-content/plugins/titan-zero-trades-front-desk"
+          cp -r "$PLUGIN_SRC" "$WP_DIR/wp-content/plugins/titan-zero-scheduling-enquiries-manager"
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install plugin-check --activate
-          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin activate titan-zero-trades-front-desk
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin activate titan-zero-scheduling-enquiries-manager
       - name: Run Plugin Check and write the report
         run: |
           set -o pipefail
           cd "$WP_DIR"
           REPORT="$RUNNER_TEMP/plugin-check.csv"
-          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-trades-front-desk --format=csv > "$REPORT" || true
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-scheduling-enquiries-manager --format=csv > "$REPORT" || true
           echo "Plugin Check rows (ERROR): $(grep -c ',ERROR,' "$REPORT" || true)"
           echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
           cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"

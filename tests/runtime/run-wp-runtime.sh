@@ -2,7 +2,7 @@
 # Runs the real-WordPress runtime suite against a disposable site. Nothing here calls a live external service.
 #
 # Usage: tests/runtime/run-wp-runtime.sh [--multisite]
-# Env:   WP_CLI (default: wp)  PORT (default: 8080)  TZFD_RT_DB_ADMIN (default: root)  KEEP_SITE=1 keeps the site
+# Env:   WP_CLI (default: wp)  PORT (default: 8080)  TZSEM_RT_DB_ADMIN (default: root)  KEEP_SITE=1 keeps the site
 #
 # Exit:  0 every executed check passed (SKIP and GAP lines do not fail the run)
 #        1 at least one executed check FAILED
@@ -10,7 +10,7 @@
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PLUGIN_DIR="$(cd "$HERE/../../titan-zero-trades-front-desk" && pwd)"
+PLUGIN_DIR="$(cd "$HERE/../../titan-zero-scheduling-enquiries-manager" && pwd)"
 WP_CLI="${WP_CLI:-wp}"
 PORT="${PORT:-8080}"
 URL="http://127.0.0.1:$PORT"
@@ -30,9 +30,9 @@ command -v php >/dev/null 2>&1 || skip_all "php not found"
 command -v curl >/dev/null 2>&1 || skip_all "curl not found"
 command -v mysql >/dev/null 2>&1 || skip_all "mysql client not found"
 $WP_CLI --allow-root --version >/dev/null 2>&1 || skip_all "WP-CLI not runnable (set WP_CLI)"
-mysql -u"${TZFD_RT_DB_ADMIN:-root}" -e 'SELECT 1' >/dev/null 2>&1 || skip_all "no reachable MySQL/MariaDB for ${TZFD_RT_DB_ADMIN:-root}"
+mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e 'SELECT 1' >/dev/null 2>&1 || skip_all "no reachable MySQL/MariaDB for ${TZSEM_RT_DB_ADMIN:-root}"
 
-WORK="$(mktemp -d /tmp/tzfd-rt.XXXXXX)"
+WORK="$(mktemp -d /tmp/tzsem-rt.XXXXXX)"
 WP_ROOT="$WORK/wp"
 mkdir -p "$WP_ROOT"
 LOG="$WORK/run.log"
@@ -43,28 +43,28 @@ cleanup() {
   # Logs stay in $WORK; the disposable site and its database are removed unless KEEP_SITE=1.
   if [ "${KEEP_SITE:-0}" != "1" ]; then
     rm -rf "$WP_ROOT"
-    [ -n "${TZFD_RT_DB_NAME:-}" ] && mysql -u"${TZFD_RT_DB_ADMIN:-root}" -e "DROP DATABASE IF EXISTS \`$TZFD_RT_DB_NAME\`" 2>/dev/null
-    [ -n "${TZFD_RT_DB_USER:-}" ] && mysql -u"${TZFD_RT_DB_ADMIN:-root}" -e "DROP USER IF EXISTS '$TZFD_RT_DB_USER'@'localhost'" 2>/dev/null
+    [ -n "${TZSEM_RT_DB_NAME:-}" ] && mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e "DROP DATABASE IF EXISTS \`$TZSEM_RT_DB_NAME\`" 2>/dev/null
+    [ -n "${TZSEM_RT_DB_USER:-}" ] && mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e "DROP USER IF EXISTS '$TZSEM_RT_DB_USER'@'localhost'" 2>/dev/null
   fi
 }
 trap cleanup EXIT
 
 # Per-run names: a shared database user would let two concurrent runs overwrite each other's password.
-export TZFD_RT_DB_NAME="tzfd_rt_$$"  # chosen here so cleanup can drop it even if provisioning fails
-export TZFD_RT_DB_USER="${TZFD_RT_DB_USER:-tzfd_rt_$$}"
-PROVISION_OUT="$(TZFD_RT_URL="$URL" "$HERE/provision-wp-site.sh" "$WP_ROOT" "$PLUGIN_DIR" $MULTISITE_FLAG 2>"$WORK/provision.err")"
+export TZSEM_RT_DB_NAME="tzsem_rt_$$"  # chosen here so cleanup can drop it even if provisioning fails
+export TZSEM_RT_DB_USER="${TZSEM_RT_DB_USER:-tzsem_rt_$$}"
+PROVISION_OUT="$(TZSEM_RT_URL="$URL" "$HERE/provision-wp-site.sh" "$WP_ROOT" "$PLUGIN_DIR" $MULTISITE_FLAG 2>"$WORK/provision.err")"
 if [ $? -ne 0 ]; then
   echo "FAIL provision -- $(cat "$WORK/provision.err")"
   echo "Summary: provisioning failed; nothing executed"
   exit 1
 fi
-eval "$(echo "$PROVISION_OUT" | grep '^TZFD_RT_')"
-export TZFD_RT_URL="$URL" TZFD_RT_ADMIN_PASS TZFD_RT_SUB_PASS
+eval "$(echo "$PROVISION_OUT" | grep '^TZSEM_RT_')"
+export TZSEM_RT_URL="$URL" TZSEM_RT_ADMIN_PASS TZSEM_RT_SUB_PASS
 echo "PASS provision -- WordPress $(grep -m1 -o "wp_version = '[^']*'" "$WP_ROOT/wp-includes/version.php" | cut -d"'" -f2) on PHP $PHP_VER, plugin linked from source$( [ -n "$MULTISITE_FLAG" ] && echo ', multisite' )"
 
 # Same setup as the CI WordpressRuntime job: enable the missed-call add-on and store its inbound secret.
-$WP_CLI --allow-root --path="$WP_ROOT" eval '$l = array("tzfd-MissedCall","tzfd-Onboarding","tzfd-DashboardWidget"); TZFD_Scoped_Store::update("tz_fd_addons_active_list", $l); update_option("tz_fd_addons_active_list", $l); echo "ok\n";' >/dev/null 2>&1 || echo "FAIL addon setup -- could not enable the missed-call add-on"
-$WP_CLI --allow-root --path="$WP_ROOT" eval '$s = bin2hex(random_bytes(32)); TZFD_Addon_Support::save_global_settings("missed_call", TZFD_MissedCall::defaults(), array("inbound_secret" => $s)); echo "ok\n";' >/dev/null 2>&1 || echo "FAIL addon setup -- could not store the missed-call secret"
+$WP_CLI --allow-root --path="$WP_ROOT" eval '$l = array("tzsem-MissedCall","tzsem-Onboarding","tzsem-DashboardWidget"); TZSEM_Scoped_Store::update("tz_sem_addons_active_list", $l); update_option("tz_sem_addons_active_list", $l); echo "ok\n";' >/dev/null 2>&1 || echo "FAIL addon setup -- could not enable the missed-call add-on"
+$WP_CLI --allow-root --path="$WP_ROOT" eval '$s = bin2hex(random_bytes(32)); TZSEM_Addon_Support::save_global_settings("missed_call", TZSEM_MissedCall::defaults(), array("inbound_secret" => $s)); echo "ok\n";' >/dev/null 2>&1 || echo "FAIL addon setup -- could not store the missed-call secret"
 
 # Several workers so the concurrent replay check can race (PHP's default single worker serialises requests).
 PHP_CLI_SERVER_WORKERS=8 php -S "127.0.0.1:$PORT" -t "$WP_ROOT" >"$WORK/server.log" 2>&1 &
@@ -74,20 +74,20 @@ sleep 2
 # Same setup as the CI workflow: the missed-call addon is enabled and given an inbound secret before any
 # suite runs, so its route and refusal checks are exercised rather than skipped.
 echo "--- missed-call addon enabled with inbound secret (as CI)"
-$WP_CLI --allow-root --path="$WP_ROOT" eval '$l = array("tzfd-MissedCall","tzfd-Onboarding","tzfd-DashboardWidget"); TZFD_Scoped_Store::update("tz_fd_addons_active_list", $l); update_option("tz_fd_addons_active_list", $l); echo "ok\n";' --user=1 2>&1 | tee -a "$LOG"
+$WP_CLI --allow-root --path="$WP_ROOT" eval '$l = array("tzsem-MissedCall","tzsem-Onboarding","tzsem-DashboardWidget"); TZSEM_Scoped_Store::update("tz_sem_addons_active_list", $l); update_option("tz_sem_addons_active_list", $l); echo "ok\n";' --user=1 2>&1 | tee -a "$LOG"
 # Store the inbound secret through the plugin's own save path (as the CI workflow does, which encrypts secret
 # fields). Provision-wp-site.sh writes its secret raw with update_option, and signed checks then get HTTP 401.
 # Do not store a second secret after this, or the one the checks send no longer matches the stored one.
-SECRET_LINE="$($WP_CLI --allow-root --path="$WP_ROOT" eval '$s = bin2hex(random_bytes(32)); TZFD_Addon_Support::save_global_settings("missed_call", TZFD_MissedCall::defaults(), array("inbound_secret" => $s)); echo "\nTZFD_RT_INBOUND_SECRET=" . $s . "\n";' --user=1 2>>"$LOG" | grep '^TZFD_RT_INBOUND_SECRET=')"
+SECRET_LINE="$($WP_CLI --allow-root --path="$WP_ROOT" eval '$s = bin2hex(random_bytes(32)); TZSEM_Addon_Support::save_global_settings("missed_call", TZSEM_MissedCall::defaults(), array("inbound_secret" => $s)); echo "\nTZSEM_RT_INBOUND_SECRET=" . $s . "\n";' --user=1 2>>"$LOG" | grep '^TZSEM_RT_INBOUND_SECRET=')"
 [ -n "$SECRET_LINE" ] && eval "$SECRET_LINE" || echo "FAIL addon setup -- could not store the missed-call secret"
 
-# Hosted-service contract (issue #285): a test key and a read_settings-only agent scope, so the signed route is exercised.
-CONTRACT_LINES="$($WP_CLI --allow-root --path="$WP_ROOT" eval '$k = bin2hex(random_bytes(32)); update_option("tzfd_hosted_contract_key", $k, false); update_option("tzfd_hosted_contract_scopes", array("read_settings", "read_services", "read_locations"), false); echo "\nTZFD_RT_CONTRACT_KEY=" . $k . "\nTZFD_RT_CONTRACT_TENANT=" . (int) TZFD_Scoped_Store::company_id() . "\n";' --user=1 2>>"$LOG" | grep '^TZFD_RT_CONTRACT_')"
+# Hosted-service contract (issue #285, #458): a test key and the read-only agent scopes, so the signed route is exercised.
+CONTRACT_LINES="$($WP_CLI --allow-root --path="$WP_ROOT" eval '$k = bin2hex(random_bytes(32)); update_option("tzsem_hosted_contract_key", $k, false); update_option("tzsem_hosted_contract_scopes", array("read_settings", "read_services", "read_locations", "read_bookings", "read_reports", "read_forms", "read_transactions"), false); echo "\nTZSEM_RT_CONTRACT_KEY=" . $k . "\nTZSEM_RT_CONTRACT_TENANT=" . (int) TZSEM_Scoped_Store::company_id() . "\n";' --user=1 2>>"$LOG" | grep '^TZSEM_RT_CONTRACT_')"
 [ -n "$CONTRACT_LINES" ] && eval "$CONTRACT_LINES" || echo "FAIL contract setup -- could not store the test contract key"
 
 echo "--- hosted-service contract over HTTP (service-contract-http-tests.sh, issue #285)"
-if [ -n "${TZFD_RT_CONTRACT_KEY:-}" ]; then
-  B="$URL" KEY="$TZFD_RT_CONTRACT_KEY" TENANT="$TZFD_RT_CONTRACT_TENANT" "$HERE/service-contract-http-tests.sh" 2>&1 | tee -a "$LOG"
+if [ -n "${TZSEM_RT_CONTRACT_KEY:-}" ]; then
+  B="$URL" KEY="$TZSEM_RT_CONTRACT_KEY" TENANT="$TZSEM_RT_CONTRACT_TENANT" "$HERE/service-contract-http-tests.sh" 2>&1 | tee -a "$LOG"
   CONTRACT_RC=${PIPESTATUS[0]}
   [ "$CONTRACT_RC" -eq 0 ] || echo "FAIL service-contract-http -- exit status $CONTRACT_RC" | tee -a "$LOG"
 else
@@ -95,13 +95,13 @@ else
 fi
 
 echo "--- http-auth-tests"
-SECRET="${TZFD_RT_INBOUND_SECRET:-}" TZFD_RT_URL="$URL" "$HERE/http-auth-tests.sh" 2>&1 | tee -a "$LOG"
+SECRET="${TZSEM_RT_INBOUND_SECRET:-}" TZSEM_RT_URL="$URL" "$HERE/http-auth-tests.sh" 2>&1 | tee -a "$LOG"
 HTTP_RC=${PIPESTATUS[0]}
 [ "$HTTP_RC" -eq 0 ] || echo "FAIL http-auth-tests -- exit status $HTTP_RC (aborted or failed; see above)" | tee -a "$LOG"
 
 echo "--- concurrent replay of a signed missed-call (replay-concurrency-test.sh, issue #52)"
-if [ -n "${TZFD_RT_INBOUND_SECRET:-}" ]; then
-  B="$URL" SECRET="$TZFD_RT_INBOUND_SECRET" N=8 "$HERE/replay-concurrency-test.sh" 2>&1 | tee -a "$LOG"
+if [ -n "${TZSEM_RT_INBOUND_SECRET:-}" ]; then
+  B="$URL" SECRET="$TZSEM_RT_INBOUND_SECRET" N=8 "$HERE/replay-concurrency-test.sh" 2>&1 | tee -a "$LOG"
   CONC_RC=${PIPESTATUS[0]}
   [ "$CONC_RC" -eq 0 ] || echo "FAIL replay-concurrency -- exit status $CONC_RC" | tee -a "$LOG"
 else
@@ -142,8 +142,12 @@ echo "--- staff access (staff-access-runtime-tests.php)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/staff-access-runtime-tests.php" --user=1 2>/dev/null | tee -a "$LOG"
 echo "--- location admin (location-admin-runtime-tests.php, issue #362)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/location-admin-runtime-tests.php" --user=1 2>/dev/null | tee -a "$LOG"
+echo "--- recurring booking series writer (booking-series-runtime-tests.php, issue #363 T3)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/booking-series-runtime-tests.php" --user=1 2>/dev/null | tee -a "$LOG"
 echo "--- AI answer box form (ai-answer-box-form-runtime-tests.php, issue #185)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/ai-answer-box-form-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
+echo "--- knowledge builder and weekly FAQ review over HTTP (knowledge-builder-http-tests.sh, issue #437)"
+B="$URL" WP_ROOT="$WP_ROOT" WP_CLI="$WP_CLI" bash "$HERE/knowledge-builder-http-tests.sh" 2>&1 | tee -a "$LOG"
 echo "--- slot-holds schema (slot-holds-schema-runtime-tests.php, issue #186)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/slot-holds-schema-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
 echo "--- unreadable booking row (bad-booking-row-runtime-tests.php, issue #183)"
@@ -167,6 +171,24 @@ echo "--- get started (setup-page-runtime-tests.php)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/setup-page-runtime-tests.php" --user=1 2>/dev/null | tee -a "$LOG"
 echo "--- AI-guided setup (ai-guided-setup-runtime-tests.php, issue #450)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/ai-guided-setup-runtime-tests.php" --user=1 2>/dev/null | tee -a "$LOG"
+echo "--- smart reply owner screen (smart-reply-screen-wp-tests.php, issue #402)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/smart-reply-screen-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
+
+echo "--- reply languages, company isolation and hosted-translation gate (tests/ai-assist/run-multilingual-wp-tests.php, issue #402)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/../ai-assist/run-multilingual-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
+MULTI_RC=${PIPESTATUS[0]}
+[ "$MULTI_RC" -eq 0 ] || echo "FAIL multilingual-wp -- exit status $MULTI_RC" | tee -a "$LOG"
+echo "--- conversation summary screen, privacy export and erase, tenant and access (ai-summary-screen-wp-tests.php, issue #402)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/ai-summary-screen-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
+echo "--- monthly insights admin page over HTTP (monthly-insights-http-tests.sh, issue #402 A13)"
+B="$URL" TZSEM_RT_ADMIN_PASS="$TZSEM_RT_ADMIN_PASS" TZSEM_RT_SUB_PASS="$TZSEM_RT_SUB_PASS" "$HERE/monthly-insights-http-tests.sh" 2>&1 | tee -a "$LOG"
+INSIGHTS_RC=${PIPESTATUS[0]}
+[ "$INSIGHTS_RC" -eq 0 ] || echo "FAIL monthly-insights-http -- exit status $INSIGHTS_RC" | tee -a "$LOG"
+
+echo "--- guided booking core (guided-booking-runtime-tests.php, issue #440)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/guided-booking-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
+echo "--- guided booking form: panel, confirmation, submit gate, REST nonce, tenants (guided-booking-form-runtime-tests.php, issue #441)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/guided-booking-form-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
 
 # Destructive: last, in its own process.
 echo "--- opt-in uninstall (uninstall-wipe-check.php)"
@@ -176,7 +198,7 @@ $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/uninstall-wipe-check.php
   echo "--- coverage not executed here"
   # Issue #389: the CI workflow provisions this network on PHP 8.1 to 8.4 and on WordPress latest and 6.6, so the
   # matrix is no longer a SKIP. This line only records what this one run executed.
-  echo "INFO matrix -- this run: PHP $PHP_VER, WordPress ${TZFD_RT_WP_VERSION:-latest}; CI covers PHP 8.1, 8.2, 8.3, 8.4 and WordPress latest and 6.6 (tests.yml, wordpress-multisite)"
+  echo "INFO matrix -- this run: PHP $PHP_VER, WordPress ${TZSEM_RT_WP_VERSION:-latest}; CI covers PHP 8.1, 8.2, 8.3, 8.4 and WordPress latest and 6.6 (tests.yml, wordpress-multisite)"
   [ -n "$MULTISITE_FLAG" ] || echo "SKIP multisite -- run with --multisite to provision and test a network"
   echo "SKIP live-provider -- SMS, e-mail transport, telephony and hosted AI are not called by design"
 } | tee -a "$LOG"

@@ -1,0 +1,58 @@
+/* Workspace booking page and client portal presentation presets. */
+.tzsem-booking-builder,.tzsem-portal{--tzsem-builder-radius:14px;--tzsem-builder-border:#d8dee8;--tzsem-builder-surface:#fff;--tzsem-builder-accent:#1769aa;color:inherit}
+.tzsem-booking-builder.tzsem-booking-style-modern,.tzsem-portal.tzsem-portal-style-modern{font-family:inherit}
+.tzsem-booking-builder.tzsem-booking-style-modern .ahb_m2,.tzsem-booking-builder.tzsem-booking-style-modern form,.tzsem-portal.tzsem-portal-style-modern{border-radius:var(--tzsem-builder-radius)}
+.tzsem-booking-builder.tzsem-booking-style-classic,.tzsem-portal.tzsem-portal-style-classic{--tzsem-builder-radius:2px;--tzsem-builder-border:#888;--tzsem-builder-accent:#333}
+.tzsem-booking-builder.tzsem-booking-style-compact,.tzsem-portal.tzsem-portal-style-minimal{--tzsem-builder-radius:6px;--tzsem-builder-border:#e1e5eb;--tzsem-builder-accent:#40536a}
+.tzsem-builder-heading{margin:0 0 1.25rem;font-size:clamp(1.5rem,3vw,2rem);line-height:1.25}
+.tzsem-builder-card.tzsem-booking-builder{padding:clamp(16px,3vw,32px);border:1px solid var(--tzsem-builder-border);border-radius:var(--tzsem-builder-radius);background:var(--tzsem-builder-surface);box-shadow:0 8px 26px rgba(20,35,55,.07)}
+.tzsem-builder-card.tzsem-portal{padding:clamp(18px,3vw,34px);border:1px solid var(--tzsem-builder-border);border-radius:var(--tzsem-builder-radius);background:var(--tzsem-builder-surface);box-shadow:0 8px 26px rgba(20,35,55,.07)}
+.tzsem-builder-compact{font-size:.94em}
+.tzsem-builder-compact form p,.tzsem-builder-compact .tzsem-portal-list li{margin-bottom:.45rem}
+.tzsem-builder-no-heading>.tzsem-builder-heading,.tzsem-builder-no-heading>h2{display:none}
+.tzsem-portal-style-modern .tzsem-portal-list{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.75rem}
+.tzsem-portal-style-modern .tzsem-portal-list li{padding:1rem;border:1px solid var(--tzsem-builder-border);border-radius:var(--tzsem-builder-radius);background:var(--tzsem-builder-surface)}
+.tzsem-portal-style-minimal .tzsem-portal-list{padding-left:1.25rem}
+.tzsem-portal-style-classic .tzsem-portal-list li{padding:.45rem 0;border-bottom:1px solid var(--tzsem-builder-border)}
+.tzsem-booking-portal-links{max-width:760px;margin:1.5rem auto;padding:clamp(20px,4vw,40px);border:1px solid #d8dee8;border-radius:14px;background:#fff;box-shadow:0 8px 26px rgba(20,35,55,.07)}
+.tzsem-booking-portal-links li{margin:.75rem 0}
+.tzsem-portal-builder-admin{max-width:1100px}
+.tzsem-portal-builder-admin .tzsem-builder-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 20px}
+.tzsem-portal-builder-admin .tzsem-builder-style-option{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #c3c4c7;border-radius:8px;background:#fff;cursor:pointer}
+.tzsem-portal-builder-admin .tzsem-builder-style-option:has(input:checked){border-color:#2271b1;box-shadow:0 0 0 1px #2271b1}
+.tzsem-portal-builder-admin .tzsem-builder-swatch{display:inline-block;width:52px;height:42px;border:1px solid #c3c4c7;border-radius:8px;background:linear-gradient(#dbeafe 0 9px,#fff 9px 100%);box-shadow:inset 0 -15px #f1f5f9}
+.tzsem-portal-builder-admin .tzsem-swatch-classic{border-radius:0;background:linear-gradient(#ddd 0 7px,#fff 7px 100%);box-shadow:inset 0 -14px #eee}
+.tzsem-portal-builder-admin .tzsem-swatch-compact{border-radius:4px;background:repeating-linear-gradient(#fff 0 8px,#e5e7eb 8px 10px)}
+.tzsem-portal-builder-admin .tzsem-builder-toggles{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 30px}
+.tzsem-portal-builder-admin .tzsem-builder-toggle{display:inline-flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid #dcdcde;border-radius:8px;background:#fff;cursor:pointer}
+.tzsem-portal-builder-admin .tzsem-builder-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.tzsem-portal-builder-admin .tzsem-builder-toggle-track{width:36px;height:20px;border-radius:12px;background:#8c8f94;position:relative;flex:none;transition:background .15s}
+.tzsem-portal-builder-admin .tzsem-builder-toggle-track:after{content:"";position:absolute;width:14px;height:14px;top:3px;left:3px;border-radius:50%;background:#fff;transition:transform .15s}
+.tzsem-portal-builder-admin .tzsem-builder-toggle input:checked+.tzsem-builder-toggle-track{background:#2271b1}
+.tzsem-portal-builder-admin .tzsem-builder-toggle input:checked+.tzsem-builder-toggle-track:after{transform:translateX(16px)}
+.tzsem-portal-builder-admin .tzsem-builder-toggle input:focus-visible+.tzsem-builder-toggle-track{outline:2px solid #2271b1;outline-offset:2px}
+@media(max-width:700px){.tzsem-portal-builder-admin .tzsem-builder-choice-grid{grid-template-columns:1fr}.tzsem-portal-builder-admin .tzsem-builder-toggles{display:grid}}
+/* The admin theme sets light text; these option cards and toggles have white backgrounds, so their text must be dark. */
+.tzsem-portal-builder-admin .tzsem-builder-style-option,.tzsem-portal-builder-admin .tzsem-builder-toggle,.tzsem-portal-builder-admin .tzsem-builder-style-option *,.tzsem-portal-builder-admin .tzsem-builder-toggle *{color:#1d2327}
+.tzsem-portal-builder-admin .tzsem-builder-style-option strong,.tzsem-portal-builder-admin .tzsem-builder-toggle strong{color:#1d2327}
+.tzsem-booking-builder input[type=text],.tzsem-booking-builder input[type=email],.tzsem-booking-builder input[type=tel],.tzsem-booking-builder input[type=number],.tzsem-booking-builder select,.tzsem-booking-builder textarea,.tzsem-portal input[type=email]{max-width:100%;border:1px solid var(--tzsem-builder-border);border-radius:var(--tzsem-builder-radius);padding:.65em .8em}
+.tzsem-booking-builder button,.tzsem-booking-builder input[type=submit],.tzsem-portal button,.tzsem-portal input[type=submit]{border-radius:var(--tzsem-builder-radius);padding:.7em 1.1em}
+.tzsem-booking-style-classic input,.tzsem-booking-style-classic select,.tzsem-booking-style-classic textarea,.tzsem-portal-style-classic input{box-shadow:none}
+.tzsem-booking-style-compact input,.tzsem-booking-style-compact select,.tzsem-booking-style-compact textarea{padding:.4em .55em}
+.tzsem-portal-builder-admin .tzsem-builder-hero{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid #c3c4c7;margin:0 0 20px}
+.tzsem-portal-builder-admin .tzsem-builder-colour-option{flex-direction:column;align-items:flex-start;gap:10px}
+.tzsem-portal-builder-admin .tzsem-builder-colour-previews{display:flex;align-items:flex-end;gap:10px;width:100%}
+.tzsem-portal-builder-admin .tzsem-builder-colour-previews img{display:block;height:auto;border:1px solid #c3c4c7;border-radius:6px;background:#f6f7f7}
+.tzsem-portal-builder-admin .tzsem-builder-colour-desktop{width:68%}
+.tzsem-portal-builder-admin .tzsem-builder-colour-mobile{width:26%}
+/* Colour templates for the public booking and portal wrappers. Light adds no colours, so the default look is unchanged. */
+.tzsem-booking-builder.tzsem-portal-theme-light,.tzsem-portal.tzsem-portal-theme-light{color:inherit}
+.tzsem-booking-builder.tzsem-portal-theme-navy,.tzsem-portal.tzsem-portal-theme-navy{--tzsem-builder-bg:#0f1f38;--tzsem-builder-text:#f2f5fa;--tzsem-builder-surface:#1a2e4f;--tzsem-builder-border:#33507a;--tzsem-builder-accent:#9cc9f5;--tzsem-builder-field:#0b1830;--tzsem-builder-button:#9cc9f5;--tzsem-builder-button-text:#0f1f38}
+.tzsem-booking-builder.tzsem-portal-theme-slate,.tzsem-portal.tzsem-portal-theme-slate{--tzsem-builder-bg:#2b3541;--tzsem-builder-text:#f1f4f7;--tzsem-builder-surface:#3a4655;--tzsem-builder-border:#5a6779;--tzsem-builder-accent:#b5dcff;--tzsem-builder-field:#222b36;--tzsem-builder-button:#cfe4f7;--tzsem-builder-button-text:#1f2933}
+.tzsem-booking-builder.tzsem-portal-theme-navy,.tzsem-portal.tzsem-portal-theme-navy,.tzsem-booking-builder.tzsem-portal-theme-slate,.tzsem-portal.tzsem-portal-theme-slate{background:var(--tzsem-builder-bg);color:var(--tzsem-builder-text)}
+.tzsem-booking-builder.tzsem-portal-theme-navy h1,.tzsem-booking-builder.tzsem-portal-theme-navy h2,.tzsem-booking-builder.tzsem-portal-theme-navy h3,.tzsem-booking-builder.tzsem-portal-theme-navy p,.tzsem-booking-builder.tzsem-portal-theme-navy li,.tzsem-booking-builder.tzsem-portal-theme-navy label,.tzsem-booking-builder.tzsem-portal-theme-navy strong,.tzsem-portal.tzsem-portal-theme-navy h1,.tzsem-portal.tzsem-portal-theme-navy h2,.tzsem-portal.tzsem-portal-theme-navy h3,.tzsem-portal.tzsem-portal-theme-navy p,.tzsem-portal.tzsem-portal-theme-navy li,.tzsem-portal.tzsem-portal-theme-navy label,.tzsem-portal.tzsem-portal-theme-navy strong,.tzsem-booking-builder.tzsem-portal-theme-slate h1,.tzsem-booking-builder.tzsem-portal-theme-slate h2,.tzsem-booking-builder.tzsem-portal-theme-slate h3,.tzsem-booking-builder.tzsem-portal-theme-slate p,.tzsem-booking-builder.tzsem-portal-theme-slate li,.tzsem-booking-builder.tzsem-portal-theme-slate label,.tzsem-booking-builder.tzsem-portal-theme-slate strong,.tzsem-portal.tzsem-portal-theme-slate h1,.tzsem-portal.tzsem-portal-theme-slate h2,.tzsem-portal.tzsem-portal-theme-slate h3,.tzsem-portal.tzsem-portal-theme-slate p,.tzsem-portal.tzsem-portal-theme-slate li,.tzsem-portal.tzsem-portal-theme-slate label,.tzsem-portal.tzsem-portal-theme-slate strong{color:inherit}
+.tzsem-builder-card:is(.tzsem-booking-builder,.tzsem-portal):is(.tzsem-portal-theme-navy,.tzsem-portal-theme-slate){background:var(--tzsem-builder-surface)}
+.tzsem-booking-builder.tzsem-portal-theme-navy a,.tzsem-portal.tzsem-portal-theme-navy a,.tzsem-booking-builder.tzsem-portal-theme-slate a,.tzsem-portal.tzsem-portal-theme-slate a{color:var(--tzsem-builder-accent)}
+.tzsem-booking-builder.tzsem-portal-theme-navy :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-portal.tzsem-portal-theme-navy :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-booking-builder.tzsem-portal-theme-slate :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-portal.tzsem-portal-theme-slate :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea){background:var(--tzsem-builder-field);color:var(--tzsem-builder-text);border-color:var(--tzsem-builder-border)}
+.tzsem-booking-builder.tzsem-portal-theme-navy :is(button,input[type=submit]),.tzsem-portal.tzsem-portal-theme-navy :is(button,input[type=submit]),.tzsem-booking-builder.tzsem-portal-theme-slate :is(button,input[type=submit]),.tzsem-portal.tzsem-portal-theme-slate :is(button,input[type=submit]){background:var(--tzsem-builder-button);color:var(--tzsem-builder-button-text);border-color:var(--tzsem-builder-button)}
+.tzsem-booking-builder.tzsem-portal-theme-navy :is(input[type=radio],input[type=checkbox]),.tzsem-portal.tzsem-portal-theme-navy :is(input[type=radio],input[type=checkbox]),.tzsem-booking-builder.tzsem-portal-theme-slate :is(input[type=radio],input[type=checkbox]),.tzsem-portal.tzsem-portal-theme-slate :is(input[type=radio],input[type=checkbox]){accent-color:var(--tzsem-builder-accent)}

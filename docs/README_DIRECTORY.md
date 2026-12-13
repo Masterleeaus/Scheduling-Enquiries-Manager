@@ -6,7 +6,7 @@
 
 - [`docs/README.md`](../docs/README.md)
 - [`tests/runtime/README.md`](../tests/runtime/README.md)
-- [`titan-zero-trades-front-desk/readme.txt`](../titan-zero-trades-front-desk/readme.txt)
+- [`titan-zero-scheduling-enquiries-manager/readme.txt`](../titan-zero-scheduling-enquiries-manager/readme.txt)
 
 ## Vendor, donor and historical README files (0)
 

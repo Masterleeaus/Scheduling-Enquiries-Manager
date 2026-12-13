@@ -29,7 +29,7 @@ was executed.
 | Legacy hosted AI data (outage of chat table, restore refusal) | Pass | `php tests/hosted-ai-legacy/legacy-ai-tests.php`: 62 passed, 0 failed |
 | Lint | Pass | `php -l` on every changed PHP file |
 | Malicious-input and tenant/permission runtime (REST nonce, capability, IDOR over HTTP) | Open | `tests/runtime/http-auth-tests.sh` needs a live site. Not run |
-| Outage of SMS gateway, webhook or import with normal booking still working | Open | Not run on a live site. The outbox delivery call is wrapped in `try/catch` (`class-tzfd-booking-action-outbox.php`), and the contract double covers the hosted side only. Booking-path outage is not evidenced |
+| Outage of SMS gateway, webhook or import with normal booking still working | Open | Not run on a live site. The outbox delivery call is wrapped in `try/catch` (`class-tzsem-booking-action-outbox.php`), and the contract double covers the hosted side only. Booking-path outage is not evidenced |
 | Replay concurrency (webhook atomicity, #188) | Open | `tests/runtime/replay-concurrency-test.sh` and `twilio-status-replay-concurrency-test.sh` need a running disposable WordPress test site with several PHP workers. Not run |
 
 Environment blockers recorded for this run: no `mysqld`/`mariadb`, no `wp` (WP-CLI). `tests/runtime/provision-wp-site.sh`

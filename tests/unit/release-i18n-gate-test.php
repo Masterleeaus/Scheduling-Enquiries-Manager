@@ -7,8 +7,8 @@
  * Exits 1 if any check fails.
  */
 
-$root   = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk';
-$slug   = 'titan-zero-trades-front-desk';
+$root   = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+$slug   = 'titan-zero-scheduling-enquiries-manager';
 $fails  = 0;
 $passes = 0;
 $check  = function ( $ok, $name, $detail = '' ) use ( &$fails, &$passes ) {
@@ -21,14 +21,14 @@ $check  = function ( $ok, $name, $detail = '' ) use ( &$fails, &$passes ) {
 };
 
 // 1. Version constant, translation template header and readme agree.
-$main    = (string) file_get_contents( $root . '/titan-zero-front-desk.php' );
-$pot     = (string) file_get_contents( $root . '/languages/titan-zero-trades-front-desk.pot' );
+$main    = (string) file_get_contents( $root . '/titan-zero-scheduling-enquiries-manager.php' );
+$pot     = (string) file_get_contents( $root . '/languages/titan-zero-scheduling-enquiries-manager.pot' );
 $readme  = (string) file_get_contents( $root . '/readme.txt' );
-$version = preg_match( "/define\(\s*'TZFD_VERSION',\s*'([^']+)'/", $main, $m ) ? $m[1] : '';
-$check( '' !== $version, 'TZFD_VERSION found in the main plugin file', $version );
-$check( false !== strpos( $pot, 'Project-Id-Version: Scheduling & Enquiries Manager ' . $version . '\n' ), 'POT Project-Id-Version matches TZFD_VERSION', $version );
+$version = preg_match( "/define\(\s*'TZSEM_VERSION',\s*'([^']+)'/", $main, $m ) ? $m[1] : '';
+$check( '' !== $version, 'TZSEM_VERSION found in the main plugin file', $version );
+$check( false !== strpos( $pot, 'Project-Id-Version: Titan Zero Scheduling & Enquiries Manager ' . $version . '\n' ), 'POT Project-Id-Version matches TZSEM_VERSION', $version );
 $check( false !== strpos( $pot, 'X-Domain: ' . $slug . '\n' ), 'POT X-Domain is the plugin slug' );
-$check( (bool) preg_match( '/^Stable tag:\s*' . preg_quote( $version, '/' ) . '\s*$/m', $readme ), 'readme Stable tag matches TZFD_VERSION' );
+$check( (bool) preg_match( '/^Stable tag:\s*' . preg_quote( $version, '/' ) . '\s*$/m', $readme ), 'readme Stable tag matches TZSEM_VERSION' );
 
 // 2. Every translation call with a literal text domain uses the plugin slug.
 $functions = '__|_e|esc_html__|esc_attr__|esc_html_e|esc_attr_e';

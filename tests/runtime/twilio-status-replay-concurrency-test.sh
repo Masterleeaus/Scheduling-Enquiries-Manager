@@ -7,9 +7,9 @@
 #
 # Run on a disposable test site only, with several PHP workers so the requests really overlap:
 #   PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8091 -t <copy of the WordPress site>
-# The site must define TZFD_TWILIO_SMS_ENABLED, TZFD_TWILIO_ACCOUNT_SID, TZFD_TWILIO_AUTH_TOKEN, TZFD_TWILIO_FROM and
-# TZFD_TWILIO_STATUS_CALLBACK_URL (an https URL), and filter rest_url so that URL is the one it names.
-#   B=http://127.0.0.1:8091 AUTH_TOKEN=<twilio token set on the site> STATUS_URL=https://example.test/wp-json/tzfd/v1/twilio-status \
+# The site must define TZSEM_TWILIO_SMS_ENABLED, TZSEM_TWILIO_ACCOUNT_SID, TZSEM_TWILIO_AUTH_TOKEN, TZSEM_TWILIO_FROM and
+# TZSEM_TWILIO_STATUS_CALLBACK_URL (an https URL), and filter rest_url so that URL is the one it names.
+#   B=http://127.0.0.1:8091 AUTH_TOKEN=<twilio token set on the site> STATUS_URL=https://example.test/wp-json/tzsem/v1/twilio-status \
 #     WP_CLI="php /path/wp-cli.phar --allow-root --path=<copy>" N=8 ./twilio-status-replay-concurrency-test.sh
 B="${B:-http://127.0.0.1:8091}"
 N="${N:-8}"
@@ -19,7 +19,7 @@ if [ -z "${AUTH_TOKEN:-}" ] || [ -z "${STATUS_URL:-}" ]; then echo "Set AUTH_TOK
 # A fresh receipt per run, in state "accepted", so the first valid callback has something to change.
 SID="SM$(openssl rand -hex 16)"
 if [ -n "$WP_CLI" ]; then
-  SID_ENV="$SID" $WP_CLI eval 'global $wpdb; $t = TZFD_Telephone_Delivery::table(); $company = (int) TZFD_Scoped_Store::company_id();
+  SID_ENV="$SID" $WP_CLI eval 'global $wpdb; $t = TZSEM_Telephone_Delivery::table(); $company = (int) TZSEM_Scoped_Store::company_id();
     $wpdb->insert( $t, array( "company_id" => $company, "event_hash" => hash( "sha256", getenv("SID_ENV") ), "call_id" => 1, "action_type" => "callback",
       "recipient_id" => 1, "state" => "accepted", "available_at" => current_time( "mysql", true ), "receipt_id" => getenv("SID_ENV") ) );
     echo $wpdb->insert_id ? "row ok\n" : "row FAILED\n";' --user=1 2>&1 | tail -1
@@ -34,7 +34,7 @@ for i in $(seq 1 "$N"); do
   ( curl -s -w '\n%{http_code}' -X POST \
       -H 'Content-Type: application/x-www-form-urlencoded' \
       -H "X-Twilio-Signature: $SIG" \
-      -d "$BODY" "$B/?rest_route=/tzfd/v1/twilio-status" > "$DIR/$i" ) &
+      -d "$BODY" "$B/?rest_route=/tzsem/v1/twilio-status" > "$DIR/$i" ) &
 done
 wait
 

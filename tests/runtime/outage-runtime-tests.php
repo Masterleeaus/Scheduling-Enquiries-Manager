@@ -18,11 +18,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 );
 }
 
-$GLOBALS['tzfd_outage'] = array( 'PASS' => 0, 'FAIL' => 0 );
+$GLOBALS['tzsem_outage'] = array( 'PASS' => 0, 'FAIL' => 0 );
 
-function tzfd_outage_ok( $name, $ok, $detail = '' ) {
+function tzsem_outage_ok( $name, $ok, $detail = '' ) {
 	$status = $ok ? 'PASS' : 'FAIL';
-	$GLOBALS['tzfd_outage'][ $status ]++;
+	$GLOBALS['tzsem_outage'][ $status ]++;
 	echo esc_html( $status . ' ' . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) ) . "\n";
 	return (bool) $ok;
 }
@@ -30,12 +30,12 @@ function tzfd_outage_ok( $name, $ok, $detail = '' ) {
 global $wpdb;
 
 // Constants for this process only. The sandbox never reaches api.twilio.com: the HTTP filter below answers first.
-if ( ! defined( 'TZFD_TWILIO_SMS_ENABLED' ) ) { define( 'TZFD_TWILIO_SMS_ENABLED', true ); }
-if ( ! defined( 'TZFD_TWILIO_ACCOUNT_SID' ) ) { define( 'TZFD_TWILIO_ACCOUNT_SID', 'AC' . str_repeat( 'a', 32 ) ); }
-if ( ! defined( 'TZFD_TWILIO_AUTH_TOKEN' ) ) { define( 'TZFD_TWILIO_AUTH_TOKEN', str_repeat( 'b', 32 ) ); }
-if ( ! defined( 'TZFD_TWILIO_FROM' ) ) { define( 'TZFD_TWILIO_FROM', '+61400000000' ); }
+if ( ! defined( 'TZSEM_TWILIO_SMS_ENABLED' ) ) { define( 'TZSEM_TWILIO_SMS_ENABLED', true ); }
+if ( ! defined( 'TZSEM_TWILIO_ACCOUNT_SID' ) ) { define( 'TZSEM_TWILIO_ACCOUNT_SID', 'AC' . str_repeat( 'a', 32 ) ); }
+if ( ! defined( 'TZSEM_TWILIO_AUTH_TOKEN' ) ) { define( 'TZSEM_TWILIO_AUTH_TOKEN', str_repeat( 'b', 32 ) ); }
+if ( ! defined( 'TZSEM_TWILIO_FROM' ) ) { define( 'TZSEM_TWILIO_FROM', '+61400000000' ); }
 
-tzfd_outage_ok( 'outage: Twilio transport is configured for the test', class_exists( 'TZFD_Twilio_SMS' ) && TZFD_Twilio_SMS::configured() );
+tzsem_outage_ok( 'outage: Twilio transport is configured for the test', class_exists( 'TZSEM_Twilio_SMS' ) && TZSEM_Twilio_SMS::configured() );
 
 $outage_mode  = 'error';
 $outage_calls = 0;
@@ -59,7 +59,7 @@ $outage_target = function ( $target, $company, $call, $recipient, $action ) {
 		'to' => '+61400000001', 'consent' => true, 'body' => 'Outage check message',
 	);
 };
-add_filter( 'tzfd_twilio_sms_resolve_target_v1', $outage_target, 10, 5 );
+add_filter( 'tzsem_twilio_sms_resolve_target_v1', $outage_target, 10, 5 );
 
 $outage_request = array(
 	'company_id'   => 1,
@@ -69,7 +69,7 @@ $outage_request = array(
 	'delivery_id'  => hash( 'sha256', 'outage-runtime-340' ),
 );
 
-$bookings_table = $wpdb->prefix . TZFD_Tables::BOOKINGS;
+$bookings_table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
 $before_count   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$bookings_table}" );
 
 $outage_cases = array(
@@ -84,26 +84,26 @@ foreach ( $outage_cases as $mode => $label ) {
 	$receipt      = 'unset';
 	$threw        = '';
 	try {
-		$receipt = apply_filters( 'tzfd_telephone_deliver_v1', null, $outage_request );
+		$receipt = apply_filters( 'tzsem_telephone_deliver_v1', null, $outage_request );
 	} catch ( Throwable $e ) {
 		$threw = $e->getMessage();
 	}
-	tzfd_outage_ok( "outage: {$label} returns no receipt", null === $receipt && '' === $threw, '' === $threw ? 'receipt=' . var_export( $receipt, true ) : 'threw: ' . $threw );
-	tzfd_outage_ok( "outage: {$label} makes exactly one attempt, to the Twilio host only", 1 === $outage_calls && array( 'api.twilio.com' ) === array_values( array_unique( $outage_hosts ) ), 'calls=' . $outage_calls );
+	tzsem_outage_ok( "outage: {$label} returns no receipt", null === $receipt && '' === $threw, '' === $threw ? 'receipt=' . var_export( $receipt, true ) : 'threw: ' . $threw );
+	tzsem_outage_ok( "outage: {$label} makes exactly one attempt, to the Twilio host only", 1 === $outage_calls && array( 'api.twilio.com' ) === array_values( array_unique( $outage_hosts ) ), 'calls=' . $outage_calls );
 	$outage_hosts = array();
 }
 
 // A repeat attempt during the outage must give the same result (no stuck state, no fatal error).
 $outage_mode = 'error';
-$again       = apply_filters( 'tzfd_telephone_deliver_v1', null, $outage_request );
-tzfd_outage_ok( 'outage: repeat attempt after failure still returns no receipt', null === $again );
+$again       = apply_filters( 'tzsem_telephone_deliver_v1', null, $outage_request );
+tzsem_outage_ok( 'outage: repeat attempt after failure still returns no receipt', null === $again );
 
 // Outbound webhook outage: a booking event is queued for cron (no HTTP call on the booking path), and a delivery
 // attempt while the endpoint is down fails closed. The endpoint is example.com, a reserved host; pre_http_request answers before any request leaves the sandbox.
 $outage_hook_config = function () {
-	return array( 'url' => 'https://example.com/tzfd-outage', 'secret' => str_repeat( 'w', 40 ) );
+	return array( 'url' => 'https://example.com/tzsem-outage', 'secret' => str_repeat( 'w', 40 ) );
 };
-add_filter( 'tzfd_webhook_config', $outage_hook_config );
+add_filter( 'tzsem_webhook_config', $outage_hook_config );
 
 $outage_hook_payload = function ( $booking_id ) {
 	return array( 'schema_version' => 1, 'event' => 'booking.created', 'booking_id' => $booking_id, 'form_id' => 1, 'form_name' => 'Outage check', 'appointments' => array() );
@@ -111,18 +111,18 @@ $outage_hook_payload = function ( $booking_id ) {
 $hook_queued = null;
 $hook_threw  = '';
 try {
-	$hook_queued = TZFD_Webhooks::enqueue( 'booking.created', $outage_hook_payload( 1 ) );
+	$hook_queued = TZSEM_Webhooks::enqueue( 'booking.created', $outage_hook_payload( 1 ) );
 } catch ( Throwable $e ) {
 	$hook_threw = $e->getMessage();
 }
-tzfd_outage_ok( 'outage: booking.created event is queued while the webhook endpoint is down', true === $hook_queued && '' === $hook_threw, '' !== $hook_threw ? 'threw: ' . $hook_threw : '' );
+tzsem_outage_ok( 'outage: booking.created event is queued while the webhook endpoint is down', true === $hook_queued && '' === $hook_threw, '' !== $hook_threw ? 'threw: ' . $hook_threw : '' );
 
 // Build one well-formed body the same way enqueue() does, then attempt delivery while the endpoint fails.
-$hook_canon = ( new ReflectionMethod( 'TZFD_Webhooks', 'canonical_payload' ) );
+$hook_canon = ( new ReflectionMethod( 'TZSEM_Webhooks', 'canonical_payload' ) );
 $hook_canon->setAccessible( true );
-$hook_enc = ( new ReflectionMethod( 'TZFD_Webhooks', 'encode_payload' ) );
+$hook_enc = ( new ReflectionMethod( 'TZSEM_Webhooks', 'encode_payload' ) );
 $hook_enc->setAccessible( true );
-$hook_id_m = ( new ReflectionMethod( 'TZFD_Webhooks', 'event_id' ) );
+$hook_id_m = ( new ReflectionMethod( 'TZSEM_Webhooks', 'event_id' ) );
 $hook_id_m->setAccessible( true );
 $hook_body = $hook_enc->invoke( null, $hook_canon->invoke( null, 'booking.created', $outage_hook_payload( 3 ) ) );
 $hook_id   = is_string( $hook_body ) ? $hook_id_m->invoke( null, $hook_body ) : '';
@@ -132,12 +132,12 @@ $outage_calls = 0;
 $outage_hosts = array();
 $hook_threw   = '';
 try {
-	TZFD_Webhooks::deliver( $hook_id, $hook_body, 1 );
+	TZSEM_Webhooks::deliver( $hook_id, $hook_body, 1 );
 } catch ( Throwable $e ) {
 	$hook_threw = $e->getMessage();
 }
-tzfd_outage_ok( 'outage: webhook delivery during outage makes one attempt and does not throw', 1 === $outage_calls && '' === $hook_threw, 'calls=' . $outage_calls . ( '' !== $hook_threw ? ' threw: ' . $hook_threw : '' ) );
-remove_filter( 'tzfd_webhook_config', $outage_hook_config );
+tzsem_outage_ok( 'outage: webhook delivery during outage makes one attempt and does not throw', 1 === $outage_calls && '' === $hook_threw, 'calls=' . $outage_calls . ( '' !== $hook_threw ? ' threw: ' . $hook_threw : '' ) );
+remove_filter( 'tzsem_webhook_config', $outage_hook_config );
 
 // The local booking store keeps working while the gateway is down.
 $probe_tag = 'outage-runtime-340';
@@ -155,15 +155,15 @@ $inserted  = $wpdb->insert(
 	)
 );
 $probe_id = (int) $wpdb->insert_id;
-tzfd_outage_ok( 'outage: local booking row can be written while the gateway is down', false !== $inserted && $probe_id > 0 );
+tzsem_outage_ok( 'outage: local booking row can be written while the gateway is down', false !== $inserted && $probe_id > 0 );
 $read_back = (string) $wpdb->get_var( $wpdb->prepare( "SELECT whoadded FROM {$bookings_table} WHERE id = %d", $probe_id ) );
-tzfd_outage_ok( 'outage: local booking row reads back', $probe_tag === $read_back );
+tzsem_outage_ok( 'outage: local booking row reads back', $probe_tag === $read_back );
 $wpdb->delete( $bookings_table, array( 'id' => $probe_id ) );
 $after_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$bookings_table}" );
-tzfd_outage_ok( 'outage: gateway failures left the booking count unchanged', $before_count === $after_count, "before={$before_count} after={$after_count}" );
+tzsem_outage_ok( 'outage: gateway failures left the booking count unchanged', $before_count === $after_count, "before={$before_count} after={$after_count}" );
 
 remove_filter( 'pre_http_request', $outage_http, 10 );
-remove_filter( 'tzfd_twilio_sms_resolve_target_v1', $outage_target, 10 );
+remove_filter( 'tzsem_twilio_sms_resolve_target_v1', $outage_target, 10 );
 
-echo "\nPASS {$GLOBALS['tzfd_outage']['PASS']}  FAIL {$GLOBALS['tzfd_outage']['FAIL']}\n";
-exit( $GLOBALS['tzfd_outage']['FAIL'] > 0 ? 1 : 0 );
+echo "\nPASS {$GLOBALS['tzsem_outage']['PASS']}  FAIL {$GLOBALS['tzsem_outage']['FAIL']}\n";
+exit( $GLOBALS['tzsem_outage']['FAIL'] > 0 ? 1 : 0 );

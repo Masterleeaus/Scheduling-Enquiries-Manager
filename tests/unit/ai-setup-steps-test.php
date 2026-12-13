@@ -5,18 +5,18 @@
  * Pure PHP with WordPress stubs. No database, no network. Run from the repository root: php tests/unit/ai-setup-steps-test.php
  */
 require_once __DIR__ . '/wp-stubs.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-free-services.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-free-services.php';
 
-$GLOBALS['tzfd_fail'] = 0;
-$GLOBALS['tzfd_pass'] = 0;
+$GLOBALS['tzsem_fail'] = 0;
+$GLOBALS['tzsem_pass'] = 0;
 function st_ok( $name, $cond ) {
-	if ( $cond ) { $GLOBALS['tzfd_pass']++; return; }
-	$GLOBALS['tzfd_fail']++;
+	if ( $cond ) { $GLOBALS['tzsem_pass']++; return; }
+	$GLOBALS['tzsem_fail']++;
 	echo 'FAIL: ' . $name . "\n";
 }
 
-$S = 'TZFD_Ai_Setup_Check';
-$GLOBALS['tzfd_test_options'] = array();
+$S = 'TZSEM_Ai_Setup_Check';
+$GLOBALS['tzsem_test_options'] = array();
 
 // T3: the greeting is written at first customer contact, from the business name only.
 st_ok( 'first contact writes a greeting when none exists', is_string( $S::first_contact_greeting( '', 'Sample Plumbing Co' ) ) );
@@ -42,10 +42,10 @@ st_ok( 'AI gate opens once hours are set', true === $S::ai_gate( $state )['allow
 
 // T5: confirmed tags go to one per-site list. Nothing is stored without confirmation.
 $tags = array( 'type' => 'tags', 'value' => array( 'drain-unblocking', 'hot-water' ), 'source' => 'services' );
-$before = $GLOBALS['tzfd_test_options'];
+$before = $GLOBALS['tzsem_test_options'];
 $refused = $S::store_confirmed_tags( $tags, array( 'value' => array( 'drain-unblocking' ) ) );
 st_ok( 'tags are not stored without admin confirmation', false === ( $refused['ok'] ?? false ) && 'admin_confirmation_required' === ( $refused['error'] ?? '' ) );
-st_ok( 'refused tag save writes no option', $before === $GLOBALS['tzfd_test_options'] );
+st_ok( 'refused tag save writes no option', $before === $GLOBALS['tzsem_test_options'] );
 
 $saved = $S::store_confirmed_tags( $tags, array( 'confirmed' => true, 'value' => array( 'drain-unblocking' ) ) );
 st_ok( 'confirmed tags are stored', true === $saved['ok'] && array( 'drain-unblocking' ) === $saved['value'] );
@@ -63,6 +63,6 @@ $tag_values = array();
 foreach ( $with_saved as $s ) { if ( 'tags' === $s['type'] ) { $tag_values = $s['value']; } }
 st_ok( 'a tag already saved is not suggested again', ! in_array( 'drain-unblocking', $tag_values, true ) );
 
-echo 'Passed: ' . $GLOBALS['tzfd_pass'] . "\n";
-echo 'Failed: ' . $GLOBALS['tzfd_fail'] . "\n";
-exit( 0 === $GLOBALS['tzfd_fail'] ? 0 : 1 );
+echo 'Passed: ' . $GLOBALS['tzsem_pass'] . "\n";
+echo 'Failed: ' . $GLOBALS['tzsem_fail'] . "\n";
+exit( 0 === $GLOBALS['tzsem_fail'] ? 0 : 1 );

@@ -1,14 +1,14 @@
 # WordPress.org submission checklist: Scheduling & Enquiries Manager
 
-Plugin folder `titan-zero-trades-front-desk/`, version 3.0.128 (header and Stable tag). Checked against `origin/main` at 40928a2 on 2026-11-17.
+Plugin folder `titan-zero-scheduling-enquiries-manager/`, version 3.0.128 (header and Stable tag). Checked against `origin/main` at 40928a2 on 2026-11-17.
 
 This checklist does not claim WordPress.org review or approval. Nothing has been submitted. Status values: **Done** (checked, evidence given), **Partial**, **Open** (not done or not run), **Owner decision** (needs a human answer before work can continue). Paths are repo-relative.
 
 ## Owner decisions (not decided here)
 
-1. **Clean update or new plugin?** The readme says "This is a new plugin, not an upgrade" (`titan-zero-trades-front-desk/readme.txt` line 90). Issue #3 requires a verified clean update from the previous ZIP. Both cannot stand. Choose one, then align the readme, the FAQ and the test plan.
-2. **Encrypt the connector signing secret?** `titan-zero-trades-front-desk/includes/class-tzfd-ai-connector.php` stores the secret with `update_option( SECRET_OPTION, $secret, false )` (line 185). It is not encrypted at rest. PR #65 merged this design, and its "Decisions for review" item 7 records it. Decide whether to encrypt it before submission, and whether a fix is needed before or after the next release.
-3. **Connector disclosure.** The connector (default off, consent required) is on main and is loaded by `titan-zero-front-desk.php` line 62. The readme says "This version does not use an AI service" (line 195) and "does not contact any AI provider" (line 147). It does not list the connector under "External services". Decide whether to disclose it, remove it from this build, or gate it off.
+1. **Clean update or new plugin?** The readme says "This is a new plugin, not an upgrade" (`titan-zero-scheduling-enquiries-manager/readme.txt` line 90). Issue #3 requires a verified clean update from the previous ZIP. Both cannot stand. Choose one, then align the readme, the FAQ and the test plan.
+2. **Encrypt the connector signing secret?** `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php` stores the secret with `update_option( SECRET_OPTION, $secret, false )` (line 185). It is not encrypted at rest. PR #65 merged this design, and its "Decisions for review" item 7 records it. Decide whether to encrypt it before submission, and whether a fix is needed before or after the next release.
+3. **Connector disclosure.** The connector (default off, consent required) is on main and is loaded by `titan-zero-scheduling-enquiries-manager.php` line 62. The readme says "This version does not use an AI service" (line 195) and "does not contact any AI provider" (line 147). It does not list the connector under "External services". Decide whether to disclose it, remove it from this build, or gate it off.
 4. **Version bump and changelog.** Version and Stable tag are both 3.0.128. A bump, a changelog entry and an upgrade notice are needed for the release. Not done here, per the rules of this lane.
 5. **Which Chart.js and notices count to publish.** `THIRD-PARTY-NOTICES.txt` says 92 identical and 52 changed (lines 294-295). This lane measured 91 and 42 (see the Notices section). Decide which count is correct, then correct the notices file.
 6. **Non-standard readme sections.** "Optional upgrades", "Template metadata" and "Smart admin wizards" are present. Decide whether to keep them.
@@ -72,8 +72,8 @@ Open PRs, in the order the list returned them:
 | Adversarial tests for inbound webhook verifiers | Open (partial) | PR #57 is a draft, labelled partial |
 | Booking REST and AJAX authorization and nonces | Open | Issue #8 is open. Not verified here |
 | Connector secret stored unencrypted | Owner decision | Owner decision 2 |
-| Connector secret never returned by status, results or usage | Done (by inspection) | `class-tzfd-ai-connector.php` line 148 comment; PR #65 body, decision 7 |
-| Connector is off by default (consent gate) | Done (by inspection) | `class-tzfd-ai-connector.php` line 85 returns `consent_required` |
+| Connector secret never returned by status, results or usage | Done (by inspection) | `class-tzsem-ai-connector.php` line 148 comment; PR #65 body, decision 7 |
+| Connector is off by default (consent gate) | Done (by inspection) | `class-tzsem-ai-connector.php` line 85 returns `consent_required` |
 | HTTPS only for the connector endpoint | Done (by inspection) | PR #65 body, decision 8 |
 
 ## 4. Plugin Check
@@ -107,7 +107,7 @@ Open PRs, in the order the list returned them:
 | SMS gateway (missed-call text-back) disclosed | Done (by inspection) | `readme.txt` line 199, item 1 |
 | Web page for service import disclosed | Done (by inspection) | `readme.txt` line 211, item 2 |
 | Webhook endpoint disclosed | Done (by inspection) | `readme.txt` line 221, item 3 |
-| Twilio (off by default) disclosed | Done (by inspection) | `readme.txt` line 241, item 5. Code at `includes/class-tzfd-twilio-sms.php` |
+| Twilio (off by default) disclosed | Done (by inspection) | `readme.txt` line 241, item 5. Code at `includes/class-tzsem-twilio-sms.php` |
 | Every outbound call in code is listed | Partial | `WORDPRESS-ORG-READINESS.md` section 3 lists four call sites by inspection |
 | AI connector (merged in PR #65) disclosed | Open | Not in External services. Its readme statements say no AI provider is contacted. Owner decision 3 |
 | Consent controls for external services | Open | Not traced in any lane |
@@ -131,7 +131,7 @@ Open PRs, in the order the list returned them:
 
 | Item | Status | Evidence |
 |---|---|---|
-| Version is 3.0.128 in header and Stable tag | Done (current state) | `titan-zero-trades-front-desk/titan-zero-front-desk.php` line 5 (`Version:`), `readme.txt` line 13 (`Stable tag:`) |
+| Version is 3.0.128 in header and Stable tag | Done (current state) | `titan-zero-scheduling-enquiries-manager/titan-zero-scheduling-enquiries-manager.php` line 5 (`Version:`), `readme.txt` line 13 (`Stable tag:`) |
 | Version bump | Owner decision | Owner decision 4. Not bumped in this lane |
 
 ## 9. Other readiness items (from `docs/WORDPRESS-ORG-READINESS.md`)
@@ -145,7 +145,7 @@ Open PRs, in the order the list returned them:
 | Accessibility audit (WCAG) | Open | Not audited (#9 requires it) |
 | Hard-coded strings across templates and admin markup | Open | Not audited |
 | Uninstaller | Open | `uninstall.php` exists. Not run |
-| Privacy exporter and eraser | Partial | Registration only, `includes/class-tzfd-privacy-exporter.php` lines 22-23. Behaviour not run |
+| Privacy exporter and eraser | Partial | Registration only, `includes/class-tzsem-privacy-exporter.php` lines 22-23. Behaviour not run |
 | Reproducible build | Done | `scripts/build-package.sh` (readiness doc section 1) |
 | Source manifest | Done | `docs/provenance/SHA256SUMS.txt` |
 | Rollback plan (keep previous ZIP and its .sha256) | Open | Readiness doc section 5 |

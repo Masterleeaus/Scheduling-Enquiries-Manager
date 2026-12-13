@@ -1,0 +1,33 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+.tz_sem_m #tzsemform .ui-datepicker table, .tz_sem_m #tzsemform .ui-datepicker thead, .tz_sem_m #tzsemform .ui-datepicker tr, .tz_sem_m #tzsemform .ui-datepicker th, .tz_sem_m #tzsemform .ui-datepicker td {border: 0px;}
+.tz_sem_m #tzsemform .ui-datepicker{box-shadow:none;font:inherit}
+.tz_sem_m #tzsemform .ui-datepicker-header{background:none;padding:0px}
+.tz_sem_m #tzsemform .ui-datepicker-header{text-shadow:none;color:inherit}
+.tz_sem_m #tzsemform .ui-datepicker-calendar .ui-state-default{background:none;box-shadow: none;}
+.tz_sem_m #tzsemform .ui-datepicker-calendar .ui-state-active{box-shadow:none;text-shadow:none;color:#2271b3;border:0px solid}
+.tz_sem_m #tzsemform .ui-datepicker thead{background:none}
+
+.tz_sem_m #tzsemform .dfield.fapp{display: flex;flex-wrap: wrap;}
+.tz_sem_m #tzsemform .fieldCalendarService,.tz_sem_m #tzsemform .usedSlots ,.tz_sem_m #tzsemform .usedSlots,.tz_sem_m #tzsemform .totalCost{width: 100%;}  
+.tz_sem_m #tzsemform .fieldCalendar,#tzsemform .slotsCalendar{
+    width: auto;
+    display: inline-flex;
+    flex: 1;
+    
+}
+@media (max-width: 767px) {
+ .tz_sem_m #tzsemform .dfield.fapp{display: block}
+ .tz_sem_m #tzsemform .slots{margin:0px;padding:0px}
+
+.tz_sem_m #tzsemform .ui-datepicker-header{padding:0px 3%}
+}
+.tz_sem_m #tzsemform .ui-datepicker-inline{max-width:calc(97%);}   
+.tz_sem_m #tzsemform .slots{border:0px;box-shadow:none;}	
+
+.tz_sem_m #tzsemform .ui-datepicker-next,.tz_sem_m #tzsemform .ui-datepicker-prev {display: inline-block;width:18px !important;height:18px !important;margin:10px !important;border-top: 2px solid #000;border-right: 2px solid #000;background:none !important;}
+.tz_sem_m #tzsemform .ui-datepicker-next {transform: rotate(45deg);}
+.tz_sem_m #tzsemform .ui-datepicker-prev {transform: rotate(-135deg);}
+
+#tzsemform .ui-state-default, #tzsemform .ui-widget-content .ui-state-default, #tzsemform .ui-widget-header .ui-state-default, #tzsemform .ui-button, #tzsemform html .ui-button.ui-state-disabled:hover, #tzsemform html .ui-button.ui-state-disabled:active{border:inherit;font-weight:bold}
+#tzsemform .ui-state-active, #tzsemform .ui-widget-content .ui-state-active, #tzsemform .ui-widget-header .ui-state-active, #tzsemform a.ui-button:active, #tzsemform .ui-button:active, #tzsemform .ui-button.ui-state-active:hover{border:inherit;font-weight:bold}
+

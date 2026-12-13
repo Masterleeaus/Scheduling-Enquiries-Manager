@@ -1,14 +1,14 @@
 <?php
 /**
  * Helper for oversell-http-tests.sh (issue #389, runtime A18). Runs inside WordPress via WP-CLI:
- *   TZFD_OS_MODE=setup   wp eval-file tests/runtime/oversell-state.php --user=1
- *   TZFD_OS_MODE=count   TZFD_OS_DATE=<Y-m-d> TZFD_OS_SLOT=<start/end> wp eval-file ... (occupied bookings on that slot)
- *   TZFD_OS_MODE=restore wp eval-file ... (puts back the calendar row that setup changed, and removes the test page)
+ *   TZSEM_OS_MODE=setup   wp eval-file tests/runtime/oversell-state.php --user=1
+ *   TZSEM_OS_MODE=count   TZSEM_OS_DATE=<Y-m-d> TZSEM_OS_SLOT=<start/end> wp eval-file ... (occupied bookings on that slot)
+ *   TZSEM_OS_MODE=restore wp eval-file ... (puts back the calendar row that setup changed, and removes the test page)
  *
  * Setup makes calendar 1 one that takes a single booking per slot (capacity 1, 60 minute visits), publishes a page
  * with the calendar shortcode, and prints KEY=value lines for the shell script. The original row is kept in an option
  * until restore runs. The booking CAPTCHA is left as it is: the shell script answers it the way a visitor does.
- *   TZFD_OS_MODE=answer  TZFD_OS_CHALLENGE=<id> (prints the answer the server holds for a challenge id from the
+ *   TZSEM_OS_MODE=answer  TZSEM_OS_CHALLENGE=<id> (prints the answer the server holds for a challenge id from the
  *                        visitor's rand_code cookie; the only route to the answer without reading the image)
  * Driven by tests/runtime/oversell-http-tests.sh. Not shipped in the plugin.
  */
@@ -18,18 +18,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 );
 }
 
-$tzfd_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-foreach ( array( 'class-tzfd-tables.php', 'class-tzfd-stored-data.php', 'class-tzfd-scheduling-rules.php' ) as $tzfd_file ) {
-	if ( is_readable( $tzfd_inc . $tzfd_file ) ) {
-		require_once $tzfd_inc . $tzfd_file;
+$tzsem_inc = WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/';
+foreach ( array( 'class-tzsem-tables.php', 'class-tzsem-stored-data.php', 'class-tzsem-scheduling-rules.php' ) as $tzsem_file ) {
+	if ( is_readable( $tzsem_inc . $tzsem_file ) ) {
+		require_once $tzsem_inc . $tzsem_file;
 	}
 }
 
 global $wpdb;
-$mode     = (string) getenv( 'TZFD_OS_MODE' );
-$forms    = $wpdb->prefix . TZFD_Tables::FORMS;
-$bookings = $wpdb->prefix . TZFD_Tables::BOOKINGS;
-$backup   = 'tzfd_oversell_test_backup';
+$mode     = (string) getenv( 'TZSEM_OS_MODE' );
+$forms    = $wpdb->prefix . TZSEM_Tables::FORMS;
+$bookings = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
+$backup   = 'tzsem_oversell_test_backup';
 $form_id  = 1;
 
 if ( 'setup' === $mode ) {
@@ -62,7 +62,7 @@ if ( 'setup' === $mode ) {
 		'post_type'    => 'page',
 		'post_status'  => 'publish',
 		'post_title'   => 'Oversell test booking form',
-		'post_content' => '[TZFD_FRONT_DESK id="' . $form_id . '"]',
+		'post_content' => '[TZSEM_SCHEDULING id="' . $form_id . '"]',
 	) );
 	if ( ! is_int( $page_id ) || $page_id < 1 ) {
 		echo "FAIL oversell setup -- could not publish the form page\n";
@@ -70,38 +70,38 @@ if ( 'setup' === $mode ) {
 	}
 	update_option( $backup . '_page', $page_id, false );
 
-	echo 'TZFD_OS_PAGE=' . $page_id . "\n";
-	echo 'TZFD_OS_DATE=' . gmdate( 'Y-m-d', strtotime( '+30 days' ) ) . "\n";
+	echo 'TZSEM_OS_PAGE=' . $page_id . "\n";
+	echo 'TZSEM_OS_DATE=' . gmdate( 'Y-m-d', strtotime( '+30 days' ) ) . "\n";
 	exit( 0 );
 }
 
 if ( 'answer' === $mode ) {
 	// The answer the server stored for one challenge. Only the test harness calls this; the check itself is unchanged.
-	$challenge = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) getenv( 'TZFD_OS_CHALLENGE' ) ) );
-	$answer    = '' !== $challenge ? get_transient( 'tzfd-captcha-' . $challenge ) : false;
-	echo 'TZFD_OS_CODE=' . ( is_string( $answer ) ? $answer : '' ) . "\n";
+	$challenge = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) getenv( 'TZSEM_OS_CHALLENGE' ) ) );
+	$answer    = '' !== $challenge ? get_transient( 'tzsem-captcha-' . $challenge ) : false;
+	echo 'TZSEM_OS_CODE=' . ( is_string( $answer ) ? $answer : '' ) . "\n";
 	exit( 0 );
 }
 
 if ( 'count' === $mode ) {
-	$date = (string) getenv( 'TZFD_OS_DATE' );
-	$slot = (string) getenv( 'TZFD_OS_SLOT' );
+	$date = (string) getenv( 'TZSEM_OS_DATE' );
+	$slot = (string) getenv( 'TZSEM_OS_SLOT' );
 	$occupied = 0;
 	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, posted_data FROM %i WHERE formid=%d AND posted_data LIKE %s', $bookings, $form_id, '%' . $wpdb->esc_like( $date ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read, bypasses the object cache
 	foreach ( (array) $rows as $row ) {
-		$data = TZFD_Stored_Data::decode_booking( (string) $row['posted_data'] );
+		$data = TZSEM_Stored_Data::decode_booking( (string) $row['posted_data'] );
 		if ( ! is_array( $data ) || empty( $data['apps'] ) || ! is_array( $data['apps'] ) ) {
 			continue;
 		}
 		$locked = isset( $data['lock'] );
 		foreach ( $data['apps'] as $app ) {
-			if ( ( $app['date'] ?? '' ) === $date && ( $app['slot'] ?? '' ) === $slot && TZFD_Scheduling_Rules::is_occupied_status( $app['cancelled'] ?? '', $locked ) ) {
+			if ( ( $app['date'] ?? '' ) === $date && ( $app['slot'] ?? '' ) === $slot && TZSEM_Scheduling_Rules::is_occupied_status( $app['cancelled'] ?? '', $locked ) ) {
 				$occupied++;
 			}
 		}
 	}
-	echo 'TZFD_OS_OCCUPIED=' . $occupied . "\n";
-	echo 'TZFD_OS_BOOKINGS=' . count( (array) $rows ) . "\n";
+	echo 'TZSEM_OS_OCCUPIED=' . $occupied . "\n";
+	echo 'TZSEM_OS_BOOKINGS=' . count( (array) $rows ) . "\n";
 	exit( 0 );
 }
 
@@ -116,9 +116,9 @@ if ( 'restore' === $mode ) {
 	}
 	delete_option( $backup );
 	delete_option( $backup . '_page' );
-	echo "TZFD_OS_RESTORED=1\n";
+	echo "TZSEM_OS_RESTORED=1\n";
 	exit( 0 );
 }
 
-echo "FAIL harness -- unknown TZFD_OS_MODE\n";
+echo "FAIL harness -- unknown TZSEM_OS_MODE\n";
 exit( 1 );

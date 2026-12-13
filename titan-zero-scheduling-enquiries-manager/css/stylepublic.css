@@ -1,0 +1,237 @@
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: see THIRD-PARTY-NOTICES.txt section 7. Changed 2026-11-15. */
+@supports (-webkit-touch-callout: none) {#tzsemform select, #tzsemform textarea, #tzsemform input[type="text"], #tzsemform input[type="password"]{ font-size: 16px !important; }}
+#tzsemform .ui-datepicker-calendar th{white-space:nowrap}
+.clearer{clear:both;}
+#tzsemform *,#tzsemform ::after,#tzsemform ::before{box-sizing:border-box;}
+#tzsemform{}
+#tzsemform .fields,#tzsemform .fform{padding:5px 0px;}
+#tzsemform .fform h1{margin:5px 0px;padding:0px;}
+
+#tzsemform .small{width:25% !important;padding-left:0;padding-right:0;}
+#tzsemform .medium{width:50% !important;padding-left:0;padding-right:0;}
+#tzsemform .large{width:100% !important;padding-left:0;padding-right:0;}
+
+@media screen and (min-width: 740px){
+    #tzsemform .fields.column2{float:left;width:49.9%;}
+    #tzsemform .fields.column3{float:left;width:33.3%;}
+    #tzsemform .fields.column4{float:left;width:24.9%;}
+}
+
+@media screen and (max-width: 640px){
+    #tzsemform .small,
+	#tzsemform .medium{width:98% !important;padding-left:0;padding-right:0;}
+}
+
+#tzsemform .one_column{}
+#tzsemform .two_column{float:left;width:48%;}
+#tzsemform .three_column{float:left;width:30%;}
+#tzsemform .side_by_side{float:left;}
+
+#tzsemform .dfield{position:relative;}
+#tzsemform .center_aligned *{text-align:center}
+#tzsemform .center_aligned legend{margin:auto}
+#tzsemform .top_aligned .fields label{}
+#tzsemform .top_aligned .fields .dfield{}
+#tzsemform .left_aligned .fields label{float:left;width:31%;}
+#tzsemform .left_aligned .fields .dfield{float:left;width:65%;}
+#tzsemform .right_aligned .fields label{float:left;width:31%;text-align:right;padding:3px 3px 0px 0px;}
+#tzsemform .right_aligned .fields .dfield{float:left;width:65%;}
+#tzsemform .right_aligned .fields .dfield label{text-align:left;}
+#tzsemform .right_aligned .captcha,#tzsemform .left_aligned .captcha{margin-left:31%}
+
+#tzsemform .one_column label,
+#tzsemform .two_column label,
+#tzsemform .three_column label,
+#tzsemform .side_by_side label{ width:100% !important; }
+
+#tzsemform .left_aligned .section_breaks.fields label,
+#tzsemform .left_aligned .comment_area.fields label,
+#tzsemform .right_aligned .section_breaks.fields label,
+#tzsemform .right_aligned .comment_area.fields label{width:100%;clear:both;}
+
+#tzsemform .tz_sem_efb_error{border1:1px solid red;}
+#tzsemform .top_aligned .fields label.tz_sem_efb_error,.left_aligned .fields label.tz_sem_efb_error,.right_aligned .fields label.tz_sem_efb_error{display:block;border:0px;color:#f00;float:none;}
+
+#tzsemform div.tz_sem_efb_error{background:#FDF9E5;border:1px solid #f00;opacity:0.9;margin-top:7px;position:relative;padding:0px 5px;z-index:1000;display:inline-block}
+#tzsemform div.tz_sem_efb_error:after{content:"";position:absolute;background:transparent url("../images/tooltop.gif") no-repeat scroll 10px center;color:red;font-weight:bold;height:8px;width:100%;top:-8px;left:0px;z-index:1000;}
+
+#tzsemform .ui-datepicker{ z-index:9999 !important;}
+#tzsemform span.uh{display:block;font-size:80%;clear:both;}
+#tzsemform .section_break{border-top:1px dotted #555;clear:both;}
+
+#tzsemform .uh_phone{display:inline-block;margin:0px 5px;font-size:80%;text-align:center;position:relative;}
+#tzsemform .uh_phone input{text-align:center;font-size:100%;}
+#tzsemform .uh_phone div.tz_sem_efb_error{white-space:nowrap;}
+#tzsemform .tz_sem_p_form { text-align:left;}
+#tzsemform .pbreak{display:none;}
+#tzsemform .pbreak.pb0{display:block;}
+#tzsemform .pbreak .pbPrevious,#tzsemform .pbreak .pbNext,#tzsemform .pbSubmit{background:#ccc;color:#000;display:inline-block;cursor:pointer;margin:10px 10px 0px 0px;padding:5px 20px;}
+.left_aligned .pb0 .pbNext, .right_aligned .pb0 .pbNext{margin-left:31% !important}
+.left_aligned .pbreak:not(.pb0) .pbPrevious, .right_aligned .pbreak:not(.pb0) .pbPrevious{margin-left:31% !important}
+.left_aligned .pb0 .pbSubmit,  .right_aligned .pb0 .pbSubmit{margin-left:31% !important}
+#tzsemform fieldset{display:inherit}
+#tzsemform .pbreak.pb0 .pbPrevious{display:none;}
+#tzsemform .pbreak.pbEnd .pbNext{display:none;}
+#tzsemform .ignore{display:none;}
+#tzsemform fieldset{border:1px solid #ccc;padding:10px;}
+#tzsemform legend{border:1px solid #ccc;padding:5px 10px;}
+#tzsemform .tzsemcaptchalayer,.tz_sem_subbtn{display:none;}
+#tzsemform .captcha img{ cursor:pointer; }
+
+.ui-tooltip.uh-tooltip{width:250px;font-size:10px;font-weight:normal;padding:5px;}
+
+#tzsemform  .cff-summary-title:after{ content: ': '; }
+
+#tzsemform  .hide{ display:none; }
+#tzsemform  .clear{ clear:both; }
+
+#tzsemform .slots{border:1px solid #888;width:100%;padding:10px;-webkit-box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);
+	-moz-box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);
+	box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);}
+#tzsemform .slots div{display:inline-block;border:1px solid #005;margin:5px;padding:1px}
+#tzsemform .slots div a{background: #ededed;box-shadow:none;display:inline-block;padding:4px;cursor:pointer;}
+#tzsemform .slots div a:hover{background: #f7f7f7;}
+
+
+.tz_sem_app_break { clear: both; }
+.tz_sem_app_no_wrap { display: inline-flex; }
+.tz_sem_field_0, .tz_sem_field_1,
+.tz_sem_field_2, .tz_sem_field_3,
+.tz_sem_field_4, .tz_sem_field_5,
+.tz_sem_field_6, .tz_sem_field_7,
+.tz_sem_field_7, .tz_sem_field_9,
+.tz_sem_field_10, .tz_sem_field_11
+{
+float: left;
+min-width: 85px;
+padding-right:11px;
+border-bottom: 1px dotted #777777;
+margin-left: 1px;
+padding: 5px;
+margin: 2px;
+}
+.tz_sem_list_service{padding:0px 10px}
+.tz_sem_list_quantity{padding-right:10px}
+#tzsemform .slots div.htmlUsed{border:1px solid #ccc;}
+#tzsemform .slots div.htmlUsed a{color:#ccc;}
+.summary-field-value a{display:none !important}
+.ui-datepicker{min-width:260px}
+.ui-tooltip {padding: 8px;position: absolute;z-index: 9999;border:1px solid #ccc;min-width:300px;background-color:#fff;}
+.adminonly { display:none; }
+#tzsemadminedititem .adminonly { display:block; }
+#tzsemform .slots div.tzsemmoreinfo{display:none}
+.tzsemtooltip{display:none !important;max-width:200px !important;border:1px solid #888;padding:10px;-webkit-box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);-moz-box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, .5);}
+.tzsemtooltip{display:block !important;width:auto !important;max-width:500px !important;}
+.notavailable{color:#f00;text-decoration: line-through;}
+.tz_sem_slot_availability{display: none;text-align:center}
+.tz_sem_slot_availability .p:after {content: "/"}
+
+#tzsemform .cff-close-dlg{display:inline-block;width:16px;height:16px;position:absolute;top:10px;right:10px;cursor:pointer;background-image:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABHNCSVQICAgIfAhkiAAAAAlwSFlzAAAAowAAAKMB8MeazgAAABl0RVh0U29mdHdhcmUAd3d3Lmlua3NjYXBlLm9yZ5vuPBoAAAB5SURBVDiNrZPRCcAwCEQfnUiySAZuF8kSWeH6Yz8KrQZMQAicJ+epAB0YwAmYJKIADLic0/GPPCbQAnLznCd/4NWUFfkgy1VjH8CryA95ApYltAiTRCZxpuoW+gz9WXE6NPeg+ra1UDIxGlWEObe4SGxY5fIxlc75Bkt9V4JS7KWJAAAAAElFTkSuQmCC59ef34356faa7edebc7ed5432ddb673d');
+}
+
+#tzsemform .cff-dialog{position:fixed;z-index:999999;padding:30px;width:600px;height:300px;background:#fff;top:50%;left:50%;box-shadow:rgba(0, 0, 0, 0.5) 0px 0px 10px 0px;}
+
+#tzsemform .cff-dialog-content{width:100%;height:100%;overflow:auto;}
+#tzsemform  .hide{ display:none; }
+.emptyvalue{display:none !important}
+#tzsemform .ui-datepicker-calendar td,#tzsemform .ui-datepicker-calendar th{padding:inherit}
+#tzsemform .slots .service{border:0px}
+#tzsemform .slots .service .service_title{border:0px;display:block}
+#tzsemform .tz_sem_list_quantity1{display:none}
+#tzsemform .slots .currentSelection{border:2px solid #005;padding:0px;}
+#tzsemform .slots .htmlUsed.currentSelection{border:2px solid #005;padding:0px;}
+#tzsemform table{margin:auto}
+
+#tzsemform .ui-datepicker-header a{-webkit-box-shadow:none}
+#tzsemform label{display:initial}
+
+#tzsemform .slots{position:relative}
+#tzsemform .slots .hide{display:none}
+a.tz_sem_showhidelink{position: absolute;
+    right: 5px;
+    top: 0px;
+}
+.tz_sem_bt_selected a{background:#FF6961  !important}
+.tz_sem_overlapping_detail{display:none}
+#tzsemform .g-recaptcha {display:inline-block}
+
+#tzsemform .right_aligned .captcha .fields .dfield{width:100%}
+#tzsemform .left_aligned .captcha .fields .dfield{width:100%}
+
+/* The chosen time is booking information even when repeat activation is disabled. */
+#tzsemform .slots div.currentSelection a{color:#333;}
+
+
+/* Side-label columns must stack before the calendar's 260px minimum can overflow. */
+@media screen and (max-width: 640px){
+    #tzsemform .left_aligned .fields label,
+    #tzsemform .right_aligned .fields label{
+        float:none;
+        display:block;
+        width:100%;
+        text-align:left;
+        padding:0;
+    }
+    #tzsemform .left_aligned .fields .dfield,
+    #tzsemform .right_aligned .fields .dfield{
+        float:none;
+        width:100%;
+    }
+    #tzsemform .left_aligned .captcha,
+    #tzsemform .right_aligned .captcha{
+        margin-left:0;
+    }
+    #tzsemform .left_aligned .pbNext,
+    #tzsemform .right_aligned .pbNext,
+    #tzsemform .left_aligned .pbPrevious,
+    #tzsemform .right_aligned .pbPrevious,
+    #tzsemform .left_aligned .pbSubmit,
+    #tzsemform .right_aligned .pbSubmit{
+        margin-left:0 !important;
+    }
+}
+
+
+/* Native modal sizing is recalculated by CSS when the viewport changes. */
+#tzsemform dialog.cff-dialog{
+    inset:0;
+    margin:auto;
+    width:600px;
+    max-width:calc(100vw - 32px);
+    height:300px;
+    max-height:calc(100vh - 32px);
+    padding:20px;
+    border:1px solid #666;
+    color:#222;
+}
+#tzsemform dialog.cff-dialog[open]{display:flex;flex-direction:column;}
+#tzsemform dialog.cff-dialog::backdrop{background:rgba(0,0,0,.45);}
+#tzsemform dialog.cff-dialog .cff-dialog-title{font-size:1.2em;margin:0 36px 12px 0;}
+#tzsemform dialog.cff-dialog .cff-dialog-content{height:auto;min-height:0;overflow:auto;}
+#tzsemform dialog.cff-dialog .cff-close-dlg{
+    width:32px;height:32px;line-height:1;padding:0;
+    border:1px solid #555;background:#fff;color:#222;font-size:24px;
+}
+#tzsemform dialog.cff-dialog .cff-close-dlg:focus-visible{outline:2px solid #005;outline-offset:2px;}
+#tzsemform dialog.cff-dialog.cff-dialog-inline{
+    position:relative;inset:auto;width:100%;height:auto;max-height:none;margin:10px 0;
+}
+
+/* Accessibility for public booking forms: visible keyboard focus (WCAG 2.4.7), touch targets of at least
+   44px on narrow screens (WCAG 2.5.5 / 2.5.8), and no motion for users who ask for less. */
+#tzsemform a:focus-visible,
+#tzsemform button:focus-visible,
+#tzsemform input:focus-visible,
+#tzsemform select:focus-visible,
+#tzsemform textarea:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px;}
+@media (max-width:600px){
+    #tzsemform input:not([type=checkbox]):not([type=radio]),
+    #tzsemform select,
+    #tzsemform textarea,
+    #tzsemform button{min-height:44px;}
+    #tzsemform input[type=checkbox],
+    #tzsemform input[type=radio]{min-width:24px;min-height:24px;}
+}
+@media (prefers-reduced-motion:reduce){
+    #tzsemform *{transition:none !important;animation:none !important;}
+}

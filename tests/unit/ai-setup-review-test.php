@@ -5,20 +5,20 @@
  * Run from the repository root: php -I tests/unit/ai-setup-review-test.php
  */
 require_once __DIR__ . '/wp-stubs.php';
-require_once __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-ai-free-services.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-free-services.php';
 
-$GLOBALS['tzfd_fail'] = 0;
-$GLOBALS['tzfd_pass'] = 0;
+$GLOBALS['tzsem_fail'] = 0;
+$GLOBALS['tzsem_pass'] = 0;
 function rv_ok( $name, $cond ) {
-	if ( $cond ) { $GLOBALS['tzfd_pass']++; return; }
-	$GLOBALS['tzfd_fail']++;
+	if ( $cond ) { $GLOBALS['tzsem_pass']++; return; }
+	$GLOBALS['tzsem_fail']++;
 	echo 'FAIL: ' . $name . "\n";
 }
 function rv_keys( array $items ) {
 	return array_map( static function ( $i ) { return $i['key']; }, $items );
 }
 
-$S = 'TZFD_Ai_Setup_Check';
+$S = 'TZSEM_Ai_Setup_Check';
 
 $full = array(
 	'business_name'       => 'Sample Plumbing Co',
@@ -83,13 +83,13 @@ $cap = $S::review( array_merge( $full, array( 'services' => $many ) ) );
 rv_ok( 'FAQ suggestions are capped at ten', 10 === count( array_filter( $cap['suggestions'], static function ( $s ) { return 'faq' === $s['type']; } ) ) );
 
 // Read-only: the review writes no option and grants no consent.
-$GLOBALS['tzfd_test_options'] = array( 'probe' => 'before' );
+$GLOBALS['tzsem_test_options'] = array( 'probe' => 'before' );
 
-$before = $GLOBALS['tzfd_test_options'];
+$before = $GLOBALS['tzsem_test_options'];
 $S::review( $full );
 $S::review( array() );
-rv_ok( 'review writes no option', $before === $GLOBALS['tzfd_test_options'] );
-rv_ok( 'review leaves AI consent off', false === TZFD_Ai_Free_Core::consent_granted() );
+rv_ok( 'review writes no option', $before === $GLOBALS['tzsem_test_options'] );
+rv_ok( 'review leaves AI consent off', false === TZSEM_Ai_Free_Core::consent_granted() );
 
 // Replay: the same state gives the same review.
 rv_ok( 'review is deterministic on replay', $S::review( $full ) === $S::review( $full ) );
@@ -116,18 +116,18 @@ rv_ok( 'describe ignores unknown suggestion types', '' === $S::describe( array( 
 // #171 / #254: missing configuration blocks enabling AI; administrator confirmation is required.
 $enable_empty = $S::enable_ai( array(), true, 1700000000 );
 rv_ok( 'enable AI refused on empty site with missing_configuration', false === $enable_empty['ok'] && 'missing_configuration' === $enable_empty['error'] && in_array( 'business_name', $enable_empty['missing'], true ) );
-rv_ok( 'enable AI refused on empty site leaves consent off', false === TZFD_Ai_Free_Core::consent_granted() );
+rv_ok( 'enable AI refused on empty site leaves consent off', false === TZSEM_Ai_Free_Core::consent_granted() );
 $enable_unconfirmed = $S::enable_ai( $full, false, 1700000000 );
 rv_ok( 'enable AI refused without administrator confirmation', false === $enable_unconfirmed['ok'] && 'admin_confirmation_required' === $enable_unconfirmed['error'] );
-rv_ok( 'unconfirmed enable leaves consent off', false === TZFD_Ai_Free_Core::consent_granted() );
+rv_ok( 'unconfirmed enable leaves consent off', false === TZSEM_Ai_Free_Core::consent_granted() );
 $no_key_required = array_filter( $S::missing( array_merge( $full, array( 'connector_available' => false ) ) ), static function ( $i ) { return $i['required']; } );
 rv_ok( 'no AI connector adds no required setup item (no AI needed to configure or book)', array() === $no_key_required );
 rv_ok( 'confirm refused without administrator confirmation', false === $S::confirm( array( 'type' => 'greeting', 'value' => 'Hi there.', 'source' => 'template' ), array() )['ok'] );
 $confirmed_greeting = $S::confirm( array( 'type' => 'greeting', 'value' => 'Hi there.', 'source' => 'template' ), array( 'confirmed' => true ) );
 rv_ok( 'confirm still validates a greeting when one is passed in directly', true === $confirmed_greeting['ok'] && 'Hi there.' === $confirmed_greeting['value'] );
 $enable_ok = $S::enable_ai( $full, true, 1700000000 );
-rv_ok( 'complete site with confirmation enables AI', true === $enable_ok['ok'] && true === TZFD_Ai_Free_Core::consent_granted() );
+rv_ok( 'complete site with confirmation enables AI', true === $enable_ok['ok'] && true === TZSEM_Ai_Free_Core::consent_granted() );
 
-echo 'Passed: ' . $GLOBALS['tzfd_pass'] . "\n";
-echo 'Failed: ' . $GLOBALS['tzfd_fail'] . "\n";
-exit( 0 === $GLOBALS['tzfd_fail'] ? 0 : 1 );
+echo 'Passed: ' . $GLOBALS['tzsem_pass'] . "\n";
+echo 'Failed: ' . $GLOBALS['tzsem_fail'] . "\n";
+exit( 0 === $GLOBALS['tzsem_fail'] ? 0 : 1 );

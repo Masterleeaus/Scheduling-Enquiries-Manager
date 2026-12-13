@@ -1,6 +1,6 @@
 # Release build verification
 
-How to build and verify the installable Free plugin ZIP for `titan-zero-trades-front-desk`
+How to build and verify the installable Free plugin ZIP for `titan-zero-scheduling-enquiries-manager`
 (WordPress.org plugin name: Scheduling & Enquiries Manager). This document records the
 verification steps; it does not cut a release.
 
@@ -12,8 +12,8 @@ bash scripts/build-package.sh [OUT_DIR]
 
 Outputs (default `dist/`, git-ignored):
 
-- `titan-zero-trades-front-desk-<version>.zip`
-- `titan-zero-trades-front-desk-<version>.zip.sha256`
+- `titan-zero-scheduling-enquiries-manager-<version>.zip`
+- `titan-zero-scheduling-enquiries-manager-<version>.zip.sha256`
 - `SHA256SUMS.txt` (per-file manifest of the packaged tree)
 
 The script reads `Version:` from the main plugin header, copies the plugin folder while
@@ -34,8 +34,8 @@ and `zip -X -D`.
    `phpunit.xml*`, `phpcs.xml*`, `*.md`, `*.sh`, `*.yml`, `*.map`, `*.bak`, `*.log`, `*.zip`,
    `node_modules/`, `dist/`.
 5. **Folder name.** Every entry must sit under a single top-level folder equal to the
-   slug `titan-zero-trades-front-desk`.
-6. **Install-from-ZIP header.** Extract `titan-zero-trades-front-desk/titan-zero-front-desk.php`
+   slug `titan-zero-scheduling-enquiries-manager`.
+6. **Install-from-ZIP header.** Extract `titan-zero-scheduling-enquiries-manager/titan-zero-scheduling-enquiries-manager.php`
    and confirm the header block (Plugin Name, Version, Requires at least, Requires PHP,
    License, Text Domain). `readme.txt` must carry a `Stable tag` equal to the header
    `Version`.
@@ -49,14 +49,14 @@ and `zip -X -D`.
 | Build after mtime reset | Identical hash (same value as above) |
 | `SHA256SUMS.txt` across two builds | Identical |
 | `unzip -t` | No errors detected (756 entries) |
-| Top-level folder | All 756 entries under `titan-zero-trades-front-desk/` |
+| Top-level folder | All 756 entries under `titan-zero-scheduling-enquiries-manager/` |
 | Tests, scripts, docs, `.git*`, CI config, composer/phpunit/phpcs files, maps, backups | Not present |
 | Main header and `readme.txt` stable tag | Both `3.0.128`; Text Domain matches slug |
 | `php -l` on extracted PHP | 266 files, 0 failures |
 
 ## Known packaging findings (not changed in this step)
 
-- `js/src/package.json`, `js/src/package-lock.json` and `js/src/build-tzfdform-public.js`
+- `js/src/package.json`, `js/src/package-lock.json` and `js/src/build-tzsemform-public.js`
   ship inside the ZIP. They are JavaScript build inputs, not runtime code. Adding them to
   `scripts/package-excludes.txt` would remove them, but that changes the release contents
   and needs an owner decision. Until then, the dev-file scan (step 4) flags these three.
@@ -66,7 +66,7 @@ and `zip -X -D`.
 
 ## Before a release
 
-- Bump the version in `titan-zero-front-desk.php` (`Version:` and `TZFD_VERSION`) and in
+- Bump the version in `titan-zero-scheduling-enquiries-manager.php` (`Version:` and `TZSEM_VERSION`) and in
   `readme.txt` (`Stable tag`), and add a changelog entry. These are owner decisions and are
   not made by the build.
 - Rebuild and repeat steps 1 to 7 on the release commit.

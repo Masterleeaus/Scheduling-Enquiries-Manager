@@ -14,7 +14,7 @@ ZIP="${1:?usage: clean-install-zip.sh <plugin.zip> <wp_root>}"
 WP="${2:?usage: clean-install-zip.sh <plugin.zip> <wp_root>}"
 WP_CLI="${WP_CLI:-wp}"
 WP_URL="${WP_URL:-http://localhost:8080}"
-SLUG="titan-zero-trades-front-desk"
+SLUG="titan-zero-scheduling-enquiries-manager"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FAILS=0
 
@@ -33,7 +33,7 @@ if [ -n "$entries" ] && [ -z "$(echo "$entries" | grep -v "^$SLUG/")" ]; then
 else
   fail "zip entries outside $SLUG/ or empty"
 fi
-if echo "$entries" | grep -q "^$SLUG/titan-zero-front-desk.php$"; then pass "main plugin file is in the archive"; else fail "main plugin file missing from the archive"; fi
+if echo "$entries" | grep -q "^$SLUG/titan-zero-scheduling-enquiries-manager.php$"; then pass "main plugin file is in the archive"; else fail "main plugin file missing from the archive"; fi
 leaks="$(echo "$entries" | grep -E '(^|/)(\.git|\.github|tests|node_modules|\.DS_Store|__MACOSX)(/|$)' || true)"
 if [ -z "$leaks" ]; then pass "no development files in the archive"; else fail "development files in the archive: $(echo "$leaks" | head -n 3 | tr '\n' ' ')"; fi
 

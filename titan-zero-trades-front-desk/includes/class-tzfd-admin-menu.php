@@ -136,7 +136,7 @@ final class TZFD_Admin_Menu {
         // Own the Scheduling & Enquiries Manager menu; retain all existing page slugs and callbacks.
         add_menu_page(
             __( 'Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ),
-            __( 'Scheduling & Enquiries Manager', 'titan-zero-trades-front-desk' ),
+            __( 'Scheduling & Enquiries', 'titan-zero-trades-front-desk' ),
             'tz_fd_access', self::PARENT,
             array( __CLASS__, 'route_front_desk' ),
             class_exists( 'TZFD_UI_Graphics' ) && '' !== TZFD_UI_Graphics::brand_icon( 'dashboard' ) ? TZFD_UI_Graphics::brand_icon( 'dashboard' ) : 'dashicons-calendar-alt', 59

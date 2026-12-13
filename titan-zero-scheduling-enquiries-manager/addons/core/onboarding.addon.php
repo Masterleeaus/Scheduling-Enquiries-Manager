@@ -695,15 +695,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 if ( '' !== $err ) return self::go( 8, $err );
 
                 // Enquiry tags: only the suggested tags the administrator left ticked are stored, in the per-site list.
-                if ( class_exists( 'TZSEM_Ai_Setup_Check' ) ) {
-                    $offered = self::offered_tags( $draft );
-                    $ticked  = isset( $_POST['ai_tags'] ) ? array_map( 'sanitize_text_field', (array) map_deep( wp_unslash( $_POST['ai_tags'] ), 'sanitize_text_field' ) ) : array();
-                    $chosen  = array_values( array_intersect( $offered, $ticked ) );
-                    if ( ! empty( $chosen ) ) {
-                        $tag_suggestion = array( 'type' => 'tags', 'value' => $offered, 'source' => 'services' );
-                        TZSEM_Ai_Setup_Check::store_confirmed_tags( $tag_suggestion, array( 'confirmed' => true, 'value' => $chosen ) );
-                    }
-                }
+                $ticked = isset( $_POST['ai_tags'] ) ? array_map( 'sanitize_text_field', (array) map_deep( wp_unslash( $_POST['ai_tags'] ), 'sanitize_text_field' ) ) : array();
+                self::save_ticked_tags( $draft, $ticked );
 
                 // Booking intake: the chosen mode becomes the site default and applies to every calendar in the setup.
                 $tzsem_intake = TZSEM_Intake_Mode::normalize( $d['intake_mode'] ?? '' );
@@ -895,6 +888,22 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             if ( '' !== $typed ) { return $typed; }
             $saved = TZSEM_Scoped_Store::get( self::HOURS_KEY, '' );
             return is_string( $saved ) ? $saved : '';
+        }
+
+        /**
+         * Stores the enquiry tags the administrator ticked on the finish step (#400 T5). Only tags the setup still offers
+         * are kept, so a tag typed in by hand or one already saved is ignored. Writes the one per-site list through
+         * TZSEM_Ai_Setup_Check::store_confirmed_tags(). Returns the tags added by this call (empty when nothing was stored).
+         */
+        public static function save_ticked_tags( array $draft, array $ticked )
+        {
+            if ( ! class_exists( 'TZSEM_Ai_Setup_Check' ) ) return array();
+            $offered = self::offered_tags( $draft );
+            $chosen  = array_values( array_intersect( $offered, array_map( 'strval', $ticked ) ) );
+            if ( empty( $chosen ) ) return array();
+            $tag_suggestion = array( 'type' => 'tags', 'value' => $offered, 'source' => 'services' );
+            $done = TZSEM_Ai_Setup_Check::store_confirmed_tags( $tag_suggestion, array( 'confirmed' => true, 'value' => $chosen ) );
+            return empty( $done['ok'] ) ? array() : $chosen;
         }
 
         /** Tags suggested for this site (not yet saved), from the setup check. */

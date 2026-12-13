@@ -1,7 +1,7 @@
 <?php
 /*
-Plugin Name: Scheduling & Enquiries Manager
-Description: Bookings, calendar, booking pages and phone answering. Operates standalone with optional Titan Zero integrations.
+Plugin Name: Titan Zero Scheduling & Enquiries Manager
+Description: Bookings, calendars, booking pages and missed-call text-back for service businesses. Works on its own, with optional Titan Zero services.
 Version: 3.1.0
 Requires at least: 6.6
 Requires PHP: 7.4

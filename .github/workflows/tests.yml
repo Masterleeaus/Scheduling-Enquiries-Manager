@@ -289,6 +289,19 @@ jobs:
           chmod 600 "$HOME/.my.cnf"
           cd "$GITHUB_WORKSPACE"
           TZFD_RT_DB_HOST=127.0.0.1 TZFD_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh
+      - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-network.log"
+          set -o pipefail
+          UPGRADE_MULTISITE=1 TZFD_RT_DB_HOST=127.0.0.1 TZFD_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          # The second site must have been seeded, upgraded and read back, not skipped.
+          for check in 'PASS \[site 2\] second site created' 'PASS \[site 2\] seed'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+          # Its bookings must read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS \[site 2\] bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Second-site bookings were checked $n time(s), expected 2"; exit 1; }
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true

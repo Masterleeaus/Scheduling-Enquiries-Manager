@@ -198,7 +198,7 @@ check( 'off state: a next-step line asks the owner to connect', false !== strpos
 unset( $GLOBALS['tz_filters']['tzfd_ai_pairing_endpoint'] );
 unset( $_GET['tzfd_ai'] );
 
-$GLOBALS['tz_filter_values']['tzfd_ai_pairing_endpoint'] = 'https://central.titanzero.io/api/tzfd/pair';
+$GLOBALS['tz_filter_values']['tzfd_ai_pairing_endpoint'] = 'https://titanzero.pro/api/tzfd/pair';
 check( 'pairing_ready is no_secret when an endpoint is set but no credential is provisioned', 'no_secret' === TZFD_AI_Services_Page::pairing_ready() );
 $html = render_page();
 check( 'no_secret state: control stays disabled and says a site credential is needed', 1 === preg_match( '/<button type="submit" class="button button-secondary" disabled>/', $html ) && false !== strpos( $html, 'no site credential yet' ) );

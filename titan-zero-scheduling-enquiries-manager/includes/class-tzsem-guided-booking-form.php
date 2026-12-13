@@ -16,9 +16,10 @@
  *  - services: filter tzsem_guided_booking_services (owner list; IDs must match the finder's numeric service IDs
  *    when both are used together);
  *  - catalogue: the company's saved resource catalogue (TZSEM_Resource_Admin::OPTION);
- *  - reservations: filter tzsem_guided_booking_reservations, a complete snapshot for the company. The default is
- *    null, which fails closed (no times offered, no booking confirmed). Main has no mapping from stored bookings
- *    to resources, so the owner or an integration must supply the snapshot.
+ *  - reservations: a complete snapshot for the company, built from the plugin's stored bookings and active slot
+ *    holds (TZSEM_Guided_Booking_Reservations, issue #533 decision 6). The filter tzsem_guided_booking_reservations
+ *    receives it and may replace it. When it cannot be read completely it is null, which fails closed (no times
+ *    offered, no booking confirmed).
  *
  * GPL-2.0-only.
  */
@@ -26,6 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-guided-booking.php';
 require_once __DIR__ . '/class-tzsem-guided-booking-runtime.php';
+require_once __DIR__ . '/class-tzsem-guided-booking-reservations.php';
 require_once __DIR__ . '/class-tzsem-resource-admin.php';
 require_once __DIR__ . '/class-tzsem-service-finder.php';
 require_once __DIR__ . '/class-tzsem-service-finder-wiring.php';
@@ -278,15 +280,32 @@ final class TZSEM_Guided_Booking_Form {
         }
         $company  = (int) TZSEM_Scoped_Store::company_id();
         $services = apply_filters( 'tzsem_guided_booking_services', array() );
-        $snapshot = apply_filters( 'tzsem_guided_booking_reservations', null, $company );
+        $catalog  = self::catalog( $company );
+        $snapshot = null;
+        if ( self::enabled() ) {
+            // Times in the past are never offered, and the snapshot leaves out appointments that ended long ago.
+            $start = isset( $posted[ self::F_START ] ) ? self::instant( $posted[ self::F_START ] ) : null;
+            if ( null !== $start && $start->getTimestamp() < time() ) { return self::refuse( self::MSG_SLOT ); }
+            $snapshot = self::snapshot( $company, $catalog );
+        }
         return self::decide(
             $posted,
             is_array( $services ) ? $services : array(),
-            self::catalog( $company ),
+            $catalog,
             $company,
-            is_array( $snapshot ) ? $snapshot : null,
+            $snapshot,
             TZSEM_Service_Finder_Wiring::services()
         );
+    }
+
+    /**
+     * Reservation snapshot for the company: read from stored bookings and active holds, then passed through the
+     * tzsem_guided_booking_reservations filter. Null when it cannot be read completely (fails closed).
+     */
+    private static function snapshot( $company, $catalog ) {
+        $stored   = $company > 0 ? TZSEM_Guided_Booking_Reservations::for_company( $company, $catalog ) : null;
+        $snapshot = apply_filters( 'tzsem_guided_booking_reservations', $stored, $company );
+        return is_array( $snapshot ) ? $snapshot : null;
     }
 
     /** The company's saved catalogue, or an empty array when none can be read (decide() then refuses). */
@@ -314,8 +333,7 @@ final class TZSEM_Guided_Booking_Form {
         $offers    = null;
         if ( '' !== $service ) {
             $catalog  = self::safe_catalog( $company );
-            $snapshot = apply_filters( 'tzsem_guided_booking_reservations', null, $company );
-            $snapshot = is_array( $snapshot ) ? $snapshot : null;
+            $snapshot = array() === $catalog ? null : self::snapshot( $company, $catalog );
             $offers   = self::offers( $company, $catalog, $services, $service, $snapshot );
         }
         $chosen = null !== $offers ? self::chosen_slot( $offers, $slot ) : null;

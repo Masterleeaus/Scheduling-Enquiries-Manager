@@ -2,10 +2,10 @@
 
 Plugin: Scheduling & Enquiries Manager (folder and slug `titan-zero-scheduling-enquiries-manager`, version 3.1.0).
 
-The submission of 2026-10-10 was given the WordPress.org slug `titan-zero-front-desk`. It is still in review, and the plugins team's email says the slug can be changed before approval on the Plugin Submission page or by replying to that email. The owner asks for `titan-zero-scheduling-enquiries-manager` before approval, because the slug cannot change afterwards.
+This plugin is to be submitted to WordPress.org as a new plugin with the slug `titan-zero-scheduling-enquiries-manager`, which matches the folder, main file and text domain. The owner decided on 2026-12-13 to make a new submission rather than rename the earlier one. The earlier submission (2026-10-10) is not used for this plugin, and its slug appears in this repository only in historical records.
 Recorded 2026-11-16 on branch `packaging-provenance-wporg`. Plugin Check style review (section 6) recorded 2026-11-17 on branch `readiness/plugincheck`.
 
-This checklist records what was checked, what was not, and why. **It does not claim WordPress.org review or approval.** No submission has been made. Status values: **Done** (checked here with evidence), **Partial**, **Not run** (needs a WordPress environment or a human), **Open** (known gap).
+This checklist records what was checked, what was not, and why. **It does not claim WordPress.org review or approval.** No submission has been made under the new slug. Status values: **Done** (checked here with evidence), **Partial**, **Not run** (needs a WordPress environment or a human), **Open** (known gap).
 
 ## 1. Package and header
 

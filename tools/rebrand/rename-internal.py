@@ -26,7 +26,6 @@ README = re.compile(r'^[^/]+/readme\.txt$')
 
 PROTECT = [
     re.compile(r'Titan-Zero-Trades-Front-Desk'),                       # GitHub repository name
-    re.compile(r'WordPress\.org slug `titan-zero-front-desk`'),        # slug assigned to the 2026-10-10 submission
     re.compile(r'(?i)masterleeaus/titan-zero-trades-front-desk'),
     re.compile(r'Titan-zero-front-desk-pro'),                          # former Pro repository
     re.compile(r'titan-zero-trades-front-desk-\d[\w.-]*'),             # old release ZIP and folder names

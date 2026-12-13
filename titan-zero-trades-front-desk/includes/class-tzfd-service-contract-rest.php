@@ -146,10 +146,11 @@ final class TZFD_Service_Contract_REST {
 		$company = (int) self::local_tenant();
 		$table   = $wpdb->prefix . TZFD_Tables::FORMS;
 		$limit   = self::payload_limit( $env );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct $wpdb access to the plugin's own forms table; the answer must reflect the stored calendars.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct $wpdb access to the plugin's own forms table; the answer must reflect the stored calendars.
 		$rows = $calendar['value'] > 0
 			? $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_name, form_structure FROM %i WHERE company_id = %d AND id = %d', $table, $company, $calendar['value'] ), ARRAY_A )
 			: $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_name, form_structure FROM %i WHERE company_id = %d ORDER BY id ASC LIMIT %d', $table, $company, $limit ), ARRAY_A );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		if ( ! is_array( $rows ) ) {
 			return self::refuse( 503, 'forms_unavailable' );
 		}
@@ -191,7 +192,7 @@ final class TZFD_Service_Contract_REST {
 			$label = isset( $field['title'] ) && is_string( $field['title'] ) ? $field['title'] : '';
 			$out[] = array(
 				'name'     => $field['name'],
-				'label'    => function_exists( 'wp_strip_all_tags' ) ? wp_strip_all_tags( $label ) : strip_tags( $label ),
+				'label'    => wp_strip_all_tags( $label ),
 				'type'     => $field['ftype'],
 				'required' => ! empty( $field['required'] ) && 'false' !== $field['required'],
 			);

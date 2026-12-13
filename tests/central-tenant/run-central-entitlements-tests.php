@@ -1,0 +1,266 @@
+<?php
+/**
+ * Offline tests for the site's plan from Titan Central: TZSEM_Central_Entitlements, contract tzfd-entitlements/1.
+ *
+ * Run: php -d error_reporting=-1 tests/central-tenant/run-central-entitlements-tests.php
+ * No WordPress install and no network. Options and filters are in-memory shims. Both transports are replaced through
+ * filters, and a fake Central checks each entitlements request the way Central's GET /api/tzfd/entitlements does
+ * (apps/control-api/src/front-desk-pairing.mjs in Masterleeaus/Central): exact headers, a 64-hex bearer secret,
+ * a fresh timestamp and a nonce used once. Secrets are generated at run time and never written into this file.
+ */
+define( 'ABSPATH', __DIR__ . '/' );
+
+$GLOBALS['tz_opts']    = array();
+$GLOBALS['tz_filters'] = array();
+
+function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['tz_opts'] ) ? $GLOBALS['tz_opts'][ $k ] : $d; }
+function update_option( $k, $v, $autoload = null ) { $GLOBALS['tz_opts'][ $k ] = $v; return true; }
+function add_option( $k, $v = '', $dep = '', $autoload = 'yes' ) {
+    if ( array_key_exists( $k, $GLOBALS['tz_opts'] ) ) { return false; }
+    $GLOBALS['tz_opts'][ $k ] = $v;
+    return true;
+}
+function delete_option( $k ) { unset( $GLOBALS['tz_opts'][ $k ] ); return true; }
+function add_filter( $tag, $cb, $prio = 10, $args = 1 ) { $GLOBALS['tz_filters'][ $tag ][] = $cb; return true; }
+function add_action( $tag, $cb, $prio = 10, $args = 1 ) { $GLOBALS['tz_actions'][ $tag ][] = $cb; return true; }
+function apply_filters( $tag, $value, ...$args ) {
+    foreach ( isset( $GLOBALS['tz_filters'][ $tag ] ) ? $GLOBALS['tz_filters'][ $tag ] : array() as $cb ) {
+        $value = $cb( $value, ...$args );
+    }
+    return $value;
+}
+function wp_json_encode( $v ) { return json_encode( $v ); }
+
+$plugin = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
+require $plugin . 'class-tzsem-ai-connector.php';
+require $plugin . 'class-tzsem-central-tenant.php';
+require $plugin . 'class-tzsem-ai-pairing.php';
+require $plugin . 'class-tzsem-central-entitlements.php';
+
+const COMPANY = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f';
+const CODE    = 'Zm9v_YmFy-YmF6_cXV4-cXV1eC1jb2Rl';
+const FEATURE = 'https://superchargedat.work/api/tzfd/ai';
+class_alias( 'TZSEM_Central_Entitlements', 'E' );
+
+$GLOBALS['tz_fail'] = 0;
+$GLOBALS['tz_pass'] = 0;
+function check( $name, $ok, $detail = '' ) {
+    if ( $ok ) { $GLOBALS['tz_pass']++; } else { $GLOBALS['tz_fail']++; }
+    echo ( $ok ? 'PASS ' : 'FAIL ' ) . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
+}
+
+/** Central's view of the world: the site's secret, its plan and the nonces it has seen. */
+function reset_state() {
+    $GLOBALS['tz_opts']    = array();
+    $GLOBALS['tz_filters'] = array();
+    $GLOBALS['tz_secret']  = bin2hex( random_bytes( 32 ) );
+    $GLOBALS['tz_plan']    = 'free';
+    $GLOBALS['tz_central'] = null;   // null: fake Central answers; a callable or array replaces the answer
+    $GLOBALS['tz_gets']    = array();
+    $GLOBALS['tz_nonces']  = array();
+    $GLOBALS['tz_refused'] = array();
+    add_filter( 'tzsem_central_site_secret', function () { return $GLOBALS['tz_secret']; } );
+    add_filter( 'tzsem_ai_pairing_transport', function ( $raw, $request ) { return signed_pairing( $request ); }, 10, 2 );
+    add_filter( 'tzsem_central_entitlements_transport', function ( $raw, $request ) {
+        $GLOBALS['tz_gets'][] = $request;
+        $r = $GLOBALS['tz_central'];
+        if ( null === $r ) { return fake_central( $request ); }
+        return is_callable( $r ) ? $r( $request ) : $r;
+    }, 10, 2 );
+}
+
+/** Central's signed central-pairing/1 reply for the request the plugin sent. */
+function signed_pairing( $request ) {
+    $sent = json_decode( $request['body'], true );
+    $now  = time();
+    $body = json_encode( array(
+        'contract' => 'central-pairing/1', 'site' => $sent['site'], 'company_uuid' => COMPANY,
+        'operations' => array( 'hosted.request', 'entitlements.read' ), 'nonce' => $sent['nonce'],
+        'issued_at' => $now, 'expires_at' => $now + 600, 'feature_endpoint' => FEATURE,
+    ) );
+    return array( 'status_code' => 200, 'body' => $body, 'headers' => array(
+        'X-TZFD-Timestamp' => (string) $now, 'X-TZFD-Nonce' => $sent['nonce'],
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $GLOBALS['tz_secret'], (string) $now, $sent['nonce'], $body ),
+    ) );
+}
+
+/** GET /api/tzfd/entitlements as Central answers it: 400, 401 or 409 on a bad request, else 200 with plan_level. */
+function fake_central( $request ) {
+    $h = $request['headers'];
+    $refuse = function ( $http, $why ) { $GLOBALS['tz_refused'][] = $why; return array( 'status_code' => $http, 'body' => json_encode( array( 'error' => $why ) ) ); };
+    if ( 'GET' !== $request['method'] ) { return $refuse( 405, 'method' ); }
+    if ( ( $h['X-TZFD-Contract'] ?? '' ) !== 'tzfd-entitlements/1' ) { return $refuse( 400, 'contract' ); }
+    if ( 1 !== preg_match( '/^[A-Za-z0-9_.-]{1,64}$/', $h['X-TZFD-Site'] ?? '' ) ) { return $refuse( 400, 'site' ); }
+    $ts = $h['X-TZFD-Timestamp'] ?? '';
+    if ( 1 !== preg_match( '/^\d{10}$/', $ts ) || abs( (int) $ts - time() ) > 300 ) { return $refuse( 400, 'stale' ); }
+    if ( 1 !== preg_match( '/^[0-9a-f]{32}$/', $h['X-TZFD-Nonce'] ?? '' ) ) { return $refuse( 400, 'nonce' ); }
+    if ( 1 !== preg_match( '/^Bearer ([0-9a-f]{64})$/', $h['Authorization'] ?? '', $m ) || ! hash_equals( $GLOBALS['tz_secret'], $m[1] ) ) {
+        return $refuse( 401, 'unauthenticated' );
+    }
+    $key = $h['X-TZFD-Site'] . '|' . $h['X-TZFD-Nonce'];
+    if ( isset( $GLOBALS['tz_nonces'][ $key ] ) ) { return $refuse( 409, 'replayed' ); }
+    $GLOBALS['tz_nonces'][ $key ] = true;
+    return array( 'status_code' => 200, 'body' => json_encode( array(
+        'contract' => 'tzfd-entitlements/1', 'site' => $h['X-TZFD-Site'], 'plan_level' => $GLOBALS['tz_plan'],
+    ) ) );
+}
+
+/** Replaces the secret store: 'stale' returns the secret stored at pairing, 'new' the one Central now holds. */
+function use_secret_store( $mode ) {
+    $GLOBALS['tz_filters']['tzsem_central_site_secret'] = array( function () use ( $mode ) { return 'stale' === $mode ? get_option( TZSEM_Central_Tenant::SECRET_OPTION, '' ) : $GLOBALS['tz_secret']; } );
+}
+
+function cached() { return get_option( TZSEM_AI_Services::OPTION, null ); }
+function level( $now = null ) { return TZSEM_AI_Services::resolve( cached(), 1, $now )['level']; }
+function pair() { return TZSEM_AI_Pairing::pair( CODE ); }
+
+// ---- A. Nothing is sent before pairing ----
+reset_state();
+$r = E::refresh();
+check( 'A1 an unpaired site sends nothing and reports not_paired', 'not_paired' === $r['status'] && 0 === count( $GLOBALS['tz_gets'] ) );
+check( 'A2 an unpaired site is on Free', 'free_ai' === level() && null === cached() );
+check( 'A3 the default entitlements address is on Central (https://titanzero.pro)', 'https://titanzero.pro/api/tzfd/entitlements' === E::endpoint() );
+
+// ---- B. Pairing reads the plan at once, with exactly Central's request ----
+reset_state();
+$r = pair();
+check( 'B1 pairing succeeds', 'paired' === $r['status'] );
+check( 'B2 pairing asks Central for the plan once', 1 === count( $GLOBALS['tz_gets'] ) && array() === $GLOBALS['tz_refused'], implode( ',', $GLOBALS['tz_refused'] ) );
+$get = $GLOBALS['tz_gets'][0];
+check( 'B3 the plan request is a GET to Central\'s entitlements route, with no redirects', 'GET' === $get['method'] && 'https://titanzero.pro/api/tzfd/entitlements' === $get['url'] && 0 === $get['redirection'] );
+check( 'B4 headers are exactly Authorization, X-TZFD-Contract, X-TZFD-Site, X-TZFD-Timestamp and X-TZFD-Nonce',
+    array( 'Authorization', 'X-TZFD-Contract', 'X-TZFD-Nonce', 'X-TZFD-Site', 'X-TZFD-Timestamp' ) === ( function ( $k ) { sort( $k ); return $k; } )( array_keys( $get['headers'] ) ) );
+check( 'B5 X-TZFD-Site is the paired site', TZSEM_AI_Pairing::site_id() === $get['headers']['X-TZFD-Site'] );
+check( 'B6 the bearer is the per-site secret, and the request has no body', 'Bearer ' . $GLOBALS['tz_secret'] === $get['headers']['Authorization'] && ! isset( $get['body'] ) );
+check( 'B7 the free plan is cached as Free', 'free_ai' === level() && 'central' === cached()['source'] && 'free' === cached()['plan_level'] );
+$check = E::last_check();
+check( 'B8 the last check is ok, free, and holds no secret', 'ok' === $check['status'] && 'free' === $check['plan_level'] && false === strpos( serialize( get_option( E::STATE_OPTION ) ), $GLOBALS['tz_secret'] ) );
+
+// ---- C. Each plan level switches the hosted services ----
+$GLOBALS['tz_plan'] = 'assistant';
+$r = E::refresh();
+check( 'C1 assistant from Central turns on the AI Assistant', 'ok' === $r['status'] && 'assistant' === $r['plan_level'] && 'assistant' === level() );
+check( 'C2 assistant does not turn on the Agent Team', ! TZSEM_AI_Services::remote_service_allowed( 'agent_team', TZSEM_AI_Services::resolve( cached(), 1 ) ) );
+$GLOBALS['tz_plan'] = 'agent_team';
+E::refresh();
+$resolved = TZSEM_AI_Services::resolve( cached(), 1 );
+check( 'C3 agent_team from Central turns on the AI Agent Team, which includes the Assistant', 'agent_team' === $resolved['level'] && $resolved['assistant'] && $resolved['agent_team'] );
+check( 'C4 the connector status shows the reported tier', array( 'agent_team' ) === TZSEM_AI_Connector::status()['entitlements'] );
+$GLOBALS['tz_plan'] = 'free';
+E::refresh();
+check( 'C5 free from Central switches the paid levels off at once', 'free_ai' === level() );
+check( 'C6 local features stay on at Free', true === TZSEM_AI_Services::local_features_enabled( TZSEM_AI_Services::resolve( cached(), 1 ) ) );
+check( 'C7 each request used a fresh nonce (Central saw no replay)', ! in_array( 'replayed', $GLOBALS['tz_refused'], true ) && count( $GLOBALS['tz_nonces'] ) === count( $GLOBALS['tz_gets'] ) );
+
+// ---- D. Central unreachable or busy: the last confirmed plan stays until it expires, then Free ----
+$GLOBALS['tz_plan'] = 'agent_team';
+$t0 = time();
+E::refresh( $t0 );
+foreach ( array(
+    'offline'      => array( 'error' => 'offline' ),
+    'unavailable'  => array( 'status_code' => 503, 'body' => '{"error":"entitlement_unavailable"}' ),
+    'rate_limited' => array( 'status_code' => 429, 'body' => '{"error":"rate_limited"}' ),
+    'replayed'     => array( 'status_code' => 409, 'body' => '{"error":"replayed"}' ),
+    'rejected'     => array( 'status_code' => 400, 'body' => '{"error":"invalid_request"}' ),
+) as $want => $answer ) {
+    $GLOBALS['tz_central'] = $answer;
+    $r = E::refresh( $t0 + 60 );
+    check( "D1 {$want}: reported, and the Agent Team plan is kept", $want === $r['status'] && 'agent_team' === level( $t0 + 60 ) );
+}
+$GLOBALS['tz_central'] = function () { throw new RuntimeException( 'boom' ); };
+$r = E::refresh( $t0 + 60 );
+check( 'D2 a transport exception is offline, not fatal, and keeps the plan', 'offline' === $r['status'] && 'agent_team' === level( $t0 + 60 ) );
+check( 'D3 the cached plan expires after the TTL (12 hours by default), then the site is on Free', 43200 === E::ttl() && 'agent_team' === level( $t0 + 43199 ) && 'free_ai' === level( $t0 + 43200 ) );
+
+// ---- E. Answers that are not a valid tzfd-entitlements/1 reply for this site ----
+$GLOBALS['tz_central'] = null;
+E::refresh( $t0 );
+$site = TZSEM_AI_Pairing::site_id();
+foreach ( array(
+    'E1 another contract'    => json_encode( array( 'contract' => 'tzfd-entitlements/2', 'site' => $site, 'plan_level' => 'free' ) ),
+    'E2 another site'        => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => 'other-site', 'plan_level' => 'free' ) ),
+    'E3 an unknown level'    => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => 'pro' ) ),
+    'E4 a level of the wrong type' => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => array( 'free' ) ) ),
+    'E5 a missing level'     => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site ) ),
+    'E6 not JSON'            => 'not json',
+    'E7 a JSON list'         => json_encode( array( 'tzfd-entitlements/1', $site, 'free' ) ),
+    'E8 a body over 4096 bytes' => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => 'free', 'pad' => str_repeat( 'x', 4100 ) ) ),
+) as $label => $body ) {
+    $GLOBALS['tz_central'] = array( 'status_code' => 200, 'body' => $body );
+    $r = E::refresh( $t0 + 60 );
+    check( "{$label} is invalid_response and the plan is unchanged", 'invalid_response' === $r['status'] && 'agent_team' === level( $t0 + 60 ) );
+}
+$GLOBALS['tz_central'] = array( 'status_code' => 200, 'body' => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => 'assistant', 'plan_level_until' => null ) ) );
+$r = E::refresh( $t0 + 60 );
+check( 'E9 fields Central may add later are ignored', 'ok' === $r['status'] && 'assistant' === level( $t0 + 60 ) );
+
+// ---- F. 401: Central no longer accepts the site (revoked, or secret rotated): Free at once ----
+$GLOBALS['tz_central'] = null;
+$GLOBALS['tz_plan']    = 'agent_team';
+E::refresh();
+$GLOBALS['tz_secret'] = bin2hex( random_bytes( 32 ) ); // the operator rotated the secret in Central only
+use_secret_store( 'stale' );
+$r = E::refresh();
+check( 'F1 401 is unauthenticated and removes the cached plan at once', 'unauthenticated' === $r['status'] && null === cached() && 'free_ai' === level() );
+check( 'F2 the last check records unauthenticated', 'unauthenticated' === E::last_check()['status'] );
+use_secret_store( 'new' ); // the operator put the new secret in wp-config.php
+$r = E::refresh();
+check( 'F3 with the new secret in the secret store, the plan is read again without re-pairing', 'ok' === $r['status'] && 'agent_team' === level() );
+
+// ---- G. Secrets ----
+$GLOBALS['tz_filters']['tzsem_central_site_secret'] = array( function () { return 'not-64-hex-' . str_repeat( 'z', 40 ); } );
+$stored = get_option( TZSEM_Central_Tenant::SECRET_OPTION, '' );
+$GLOBALS['tz_secret'] = $stored;
+$GLOBALS['tz_gets']   = array();
+$r = E::refresh();
+check( 'G1 a secret-store value Central would refuse falls back to the secret stored at pairing', 'ok' === $r['status'] && 'Bearer ' . $stored === $GLOBALS['tz_gets'][0]['headers']['Authorization'] );
+update_option( TZSEM_Central_Tenant::SECRET_OPTION, str_repeat( 'Z', 64 ) );
+$GLOBALS['tz_gets'] = array();
+$r = E::refresh();
+check( 'G2 without a 64 lower-case hex secret nothing is sent (secret_missing), and the plan is kept', 'secret_missing' === $r['status'] && 0 === count( $GLOBALS['tz_gets'] ) && 'agent_team' === level() );
+update_option( TZSEM_Central_Tenant::SECRET_OPTION, $stored );
+$r = E::refresh();
+check( 'G3 no result, cached option or last check contains the secret', false === strpos( json_encode( $r ), $stored ) && false === strpos( serialize( cached() ), $stored ) && false === strpos( serialize( get_option( E::STATE_OPTION ) ), $stored ) );
+
+// ---- H. Address and settings ----
+reset_state();
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://central.example.test/prefix/api/tzfd/pair'; } );
+check( 'H1 the entitlements address follows the pairing endpoint\'s path', 'https://central.example.test/prefix/api/tzfd/entitlements' === E::endpoint() );
+reset_state();
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://central.example.test:8443/custom-pairing'; } );
+check( 'H2 any other pairing path uses /api/tzfd/entitlements on the same origin', 'https://central.example.test:8443/api/tzfd/entitlements' === E::endpoint() );
+reset_state();
+add_filter( 'tzsem_central_url', function () { return 'https://staging.titanzero.pro'; } );
+check( 'H3 the Central address setting moves the entitlements address too', 'https://staging.titanzero.pro/api/tzfd/entitlements' === E::endpoint() );
+reset_state();
+pair();
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return ''; } );
+$GLOBALS['tz_gets'] = array();
+$r = E::refresh();
+check( 'H4 with pairing turned off, nothing is sent (central_off)', 'central_off' === $r['status'] && 0 === count( $GLOBALS['tz_gets'] ) );
+reset_state();
+add_filter( 'tzsem_central_entitlements_ttl', function () { return 60; } );
+check( 'H5 the TTL filter is bounded to at least one hour', 3600 === E::ttl() );
+reset_state();
+add_filter( 'tzsem_central_entitlements_ttl', function () { return 10 * 86400; } );
+check( 'H6 the TTL filter is bounded to at most 48 hours', 172800 === E::ttl() );
+
+// ---- I. Disconnect removes the plan, and the hosted gate follows the plan ----
+reset_state();
+$GLOBALS['tz_plan'] = 'agent_team';
+pair();
+check( 'I1 after pairing on the Agent Team plan the site is on Agent Team', 'agent_team' === level() );
+TZSEM_AI_Connector::disconnect();
+check( 'I2 disconnect removes the cached plan and the last check', null === cached() && array() === get_option( E::STATE_OPTION, array() ) && 'free_ai' === level() );
+$GLOBALS['tz_gets'] = array();
+check( 'I3 after disconnect nothing is sent', 'not_paired' === E::refresh()['status'] && 0 === count( $GLOBALS['tz_gets'] ) );
+
+// ---- J. Schedule hooks ----
+$GLOBALS['tz_actions'] = array();
+E::register();
+check( 'J1 register() hooks the hourly check and the schedule keeper', isset( $GLOBALS['tz_actions']['tzsem_central_entitlements_refresh'], $GLOBALS['tz_actions']['admin_init'] ) );
+$hooks = include __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/tzsem-cron-hooks.php';
+check( 'J2 the cron hook is cleared on deactivation and uninstall', in_array( E::CRON, $hooks, true ) );
+
+echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
+exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

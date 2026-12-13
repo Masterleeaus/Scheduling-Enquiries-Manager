@@ -13,9 +13,9 @@ $result = TZSEM_AI_Connector::request( 'faq.answer', array( 'question' => '...' 
 if ( $result['ok'] ) { /* use $result['data'] */ } else { /* use local rules; $result['status'] says why */ }
 ```
 
-Result keys: `ok`, `status`, `use_local` (always true unless ok), `contract`, `data`; plus `missing_scopes` (scope_not_granted). No paid tier gates a feature; only consent, scopes and budget do.
+Result keys: `ok`, `status`, `use_local` (always true unless ok), `contract`, `data`; plus `missing_scopes` (scope_not_granted). Consent, scopes and budget gate every feature. `assistant.turn` and `agent.run` are also gated by the site's plan from Titan Central (see "Plan from Titan Central" below): without the plan the result is `plan_required` and nothing is sent. The free hosted features have no plan gate. The hosted service still enforces the plan on its side; the local gate only saves a refused call.
 
-Statuses: `ok`, `feature_not_allowed`, `invalid_request`, `consent_required`, `not_configured`, `scope_not_granted`, `allowance_exhausted`, `busy`, `offline`, `service_error`, `invalid_response`, `contract_unsupported`.
+Statuses: `ok`, `feature_not_allowed`, `invalid_request`, `consent_required`, `not_configured`, `scope_not_granted`, `plan_required`, `allowance_exhausted`, `busy`, `offline`, `service_error`, `invalid_response`, `contract_unsupported`.
 
 Other methods: `status()` (never returns the secret), `usage( $period )`, `configure( $endpoint, $site_id, $secret )`, `grant_consent( array $scopes )`, `revoke_consent()`, `set_entitlements( array $tiers )`, `disconnect()`, `features()`, `budget_limits()`, `disclosure()`, `events()`, `clear_events()`, `retention_days()`, `set_retention_days( int $days )`.
 
@@ -29,14 +29,14 @@ Other methods: `status()` (never returns the secret), `usage( $period )`, `confi
 
 ## Feature registry
 
-| Feature | Scopes required | Monthly budget (pilot) |
-|---|---|---|
-| `faq.answer` | faq.read | model_fallback 200 |
-| `faq.embed_query` | faq.read | embedding 800 |
-| `faq.suggest_batch` | faq.read | faq_batch 16 |
-| `insight.monthly` | reports.read | insight 4 |
-| `assistant.turn` | faq.read, customer.read | none (server meters) |
-| `agent.run` | booking.read, booking.write, customer.read | none (server meters) |
+| Feature | Scopes required | Monthly budget (pilot) | Plan from Central |
+|---|---|---|---|
+| `faq.answer` | faq.read | model_fallback 200 | any (free) |
+| `faq.embed_query` | faq.read | embedding 800 | any (free) |
+| `faq.suggest_batch` | faq.read | faq_batch 16 | any (free) |
+| `insight.monthly` | reports.read | insight 4 | any (free) |
+| `assistant.turn` | faq.read, customer.read | none (server meters) | `assistant` or `agent_team` |
+| `agent.run` | booking.read, booking.write, customer.read | none (server meters) | `agent_team` |
 
 Budgets are the standing per-site monthly contract figures (200 / 800 / 16 / 4). The hosted service stays authoritative. The local check only prevents needless calls.
 
@@ -45,7 +45,7 @@ Budgets are the standing per-site monthly contract figures (200 / 800 / 16 / 4).
 - Consent is off by default. `grant_consent()` must be called by a site administrator, with the scopes they accept. Unknown scopes are dropped.
 - The model never grants itself a scope. Write scopes (`booking.write`) need an explicit admin grant.
 - `revoke_consent()` takes effect on the next call. No transport call is made after revocation.
-- Entitlements (`free_ai`, `assistant`, `agent_team`) are set from the hosted service's signed entitlement response. The connector does not infer one tier from another.
+- Entitlements (`free_ai`, `assistant`, `agent_team`) shown by `status()` are set from Titan Central's plan level by `TZSEM_Central_Entitlements`. The plan gate reads the cached entitlement through `TZSEM_AI_Services::resolve()`.
 
 ## Wire format
 
@@ -100,17 +100,32 @@ Response headers `X-TZFD-Timestamp`, `X-TZFD-Nonce` (must echo the request nonce
 
 The site owner enters a single-use pairing code shown by Supercharged on the AI Services screen (Connect hosted account). The plugin class is `TZSEM_AI_Pairing` (`includes/class-tzsem-ai-pairing.php`). The signed assertion is verified and stored by `TZSEM_Central_Tenant::connect()` (`includes/class-tzsem-central-tenant.php`).
 
-- Endpoint: the constant `TZSEM_AI_PAIRING_ENDPOINT` or the filter `tzsem_ai_pairing_endpoint`. Off by default: with neither set, nothing is sent and the screen says pairing is not available. The owner-approved value is `https://titanzero.pro/api/tzfd/pair` (#347 and #456). Only https, with a host and no userinfo, is accepted. The returned `feature_endpoint` must be https with an exact host in the allowlist: default `superchargedat.work`, replaceable by the filter `tzsem_ai_feature_hosts`. Subdomains, lookalikes, http, an explicit port and userinfo are refused.
-- Request: `POST`, `Content-Type: application/json`, JSON body `{"contract":"central-pairing/1","site":"<site id>","nonce":"<32 hex>","code":"<pairing code>"}`. Timeout 8 seconds, redirects not followed. The code is sent once and is never stored, logged or echoed.
-- Site id: 32 random hex characters, created on first pairing and kept across re-pairing.
+- Central address: the constant `TZSEM_CENTRAL_URL`, else the filter `tzsem_central_url`, else `https://titanzero.pro` (owner decision 2026-12-13). https with a host, no userinfo, query or fragment.
+- Endpoint: the constant `TZSEM_AI_PAIRING_ENDPOINT`, else the filter `tzsem_ai_pairing_endpoint`, else `<Central address>/api/tzfd/pair` (`https://titanzero.pro/api/tzfd/pair`). A filter returning `''` turns pairing off. Nothing is sent until an administrator enters a code. Only https, with a host and no userinfo, is accepted. The returned `feature_endpoint` must be https with an exact host in the allowlist: default `superchargedat.work` and `app.superchargedat.work`, replaceable by the filter `tzsem_ai_feature_hosts`. Other subdomains, lookalikes, http, an explicit port and userinfo are refused.
+- Request: `POST`, `Content-Type: application/json`, headers `X-TZFD-Contract: central-pairing/1`, `X-TZFD-Site: <site id>`, `X-TZFD-Timestamp: <Unix seconds>` and `X-TZFD-Nonce: <the body nonce>` (Central refuses the request with 400 without them), JSON body `{"contract":"central-pairing/1","site":"<site id>","nonce":"<32 hex>","code":"<pairing code>"}`. The code is 16 to 128 characters of `A-Z a-z 0-9 _ -`, as Central mints them. Timeout 8 seconds, redirects not followed. The code is sent once and is never stored, logged or echoed.
+- Site id: the constant `TZSEM_CENTRAL_SITE_ID` when defined (for example by Central's provisioning tool), else 32 random hex characters created once and kept across re-pairing. The AI Services screen shows it, because the Central operator provisions the site under this id before pairing.
 - Response: HTTP 200 and a JSON body with exactly eight signed fields: `contract`, `site`, `company_uuid`, `operations`, `nonce`, `issued_at`, `expires_at` and `feature_endpoint`. Any other field, including a `secret`, is refused. The body is at most 16384 bytes.
 - Signature: the response carries `X-TZFD-Timestamp`, `X-TZFD-Nonce` and `X-TZFD-Signature: sha256=<hex>`, an HMAC-SHA256 over `<timestamp>.<nonce>.<raw body>` with the per-site secret. The `X-TZFD-Nonce` must echo the request nonce. `connect()` then checks the signature, timestamp skew, site, company UUID, nonce, issue and expiry times, lifetime and replay.
 - Per-site secret: delivered out of band through the secret store, provisioned by the Central operator. It is not in the request, the response body or any header. The plugin reads it with `TZSEM_Central_Tenant::provisioned_secret()` from the constant `TZSEM_CENTRAL_SITE_SECRET` or the filter `tzsem_central_site_secret` (at least 32 characters). Without it, nothing is sent and the result is `secret_missing`.
 - On success the assertion is stored by `TZSEM_Central_Tenant::connect()`, then `feature_endpoint` and the secret (from the secret store, never from the response) are set on the AI connector, and consent is revoked. A repeat pairing for the same company is a rotation. A pairing for a different company needs an explicit reassignment and is refused otherwise.
 - On any refusal or transport error the existing pairing, credential and consent are left unchanged.
-- Results: `paired`, `pairing_off`, `invalid_code`, `secret_missing`, `busy`, `offline`, `rejected`, `invalid_response` (with a `reason`, for example `fields_mismatch`, `bad_signature`, `stale`, `nonce_not_echoed`, `company_reassign_required`). Lock: one pairing at a time, a lock older than 30 seconds is taken over.
-- Server obligations (hosted service, not in this plugin): accept each pairing code once only, rate-limit attempts, record consent for the site, return exactly the eight fields, with `feature_endpoint` (https, on the pairing endpoint's host), signed with the per-site secret, and never return the secret in the response.
-- Pairing does not fetch entitlements and does not make a hosted AI request. Hosted AI calls still need a valid Central company pairing (#376), so they stay `not_configured` until that is in place.
+- Results: `paired`, `pairing_off`, `invalid_code`, `site_invalid`, `secret_missing`, `busy`, `offline`, `rejected` (Central 400, 403 `pairing_refused`, 409 `replayed`, other), `company_change_required` (Central 409), `rate_limited` (Central 429), `unavailable` (Central 503, for example the site secret is not in Central's secrets file), `invalid_response` (with a `reason`, for example `fields_mismatch`, `bad_signature`, `stale`, `nonce_not_echoed`, `company_reassign_required`). Refusals carry `http_status` and Central's short `error` token as `reason`, never the body. Lock: one pairing at a time, a lock older than 30 seconds is taken over.
+- Server obligations (Central, `front-desk-pairing.mjs`): accept each pairing code once only, rate-limit attempts, return exactly the eight fields with `feature_endpoint` on an allowed host, signed with the per-site secret, and never return the secret. `TITAN_FRONT_DESK_OPERATIONS` must include `hosted.request`, or hosted AI calls stay `not_configured` after pairing.
+- After a successful pairing the plugin reads the site's plan once (`TZSEM_Central_Entitlements::refresh()`); see below. Pairing makes no hosted AI request.
+
+## Plan from Titan Central (contract tzfd-entitlements/1)
+
+Class `TZSEM_Central_Entitlements` (`includes/class-tzsem-central-entitlements.php`). Central route `GET /api/tzfd/entitlements` (`front-desk-pairing.mjs`).
+
+- Address: the pairing endpoint with `/pair` replaced by `/entitlements` (`https://titanzero.pro/api/tzfd/entitlements`), so the secret only goes to the Central the site paired with.
+- Request: `GET`, no body, headers `Authorization: Bearer <per-site secret>` (64 lower-case hex), `X-TZFD-Contract: tzfd-entitlements/1`, `X-TZFD-Site`, `X-TZFD-Timestamp`, `X-TZFD-Nonce` (fresh). Timeout 8 seconds, no redirects. Sent only while the site holds a Central pairing. The secret is the secret store's (after a rotation the operator puts the new one there), else the one stored at pairing.
+- Response 200: `{"contract":"tzfd-entitlements/1","site":"<site id>","plan_level":"free|assistant|agent_team"}`, at most 4096 bytes. Another contract, another site or an unknown level is `invalid_response`. Extra fields are ignored.
+- Effect: the level is cached in `tzsem_ai_services_entitlement` for 12 hours (filter `tzsem_central_entitlements_ttl`, 1 to 48 hours): `free` gives no hosted level, `assistant` the AI Assistant, `agent_team` the AI Agent Team (which includes the Assistant).
+- Failures: offline, 429, 503, 409, 400 or an invalid answer leave the cache as it is, so the site keeps its last confirmed plan until the cache expires and then falls back to Free. 401 (site revoked, or a secret Central no longer accepts) removes the cached plan at once. Disconnect removes it too.
+- When: right after pairing, hourly by WP-Cron (`tzsem_central_entitlements_refresh`, scheduled on `admin_init` while paired and cleared on deactivation and uninstall), and on the Check plan now button.
+- Results: `ok` (with `plan_level`), `not_paired`, `central_off`, `secret_missing`, `offline`, `unauthenticated`, `rate_limited`, `unavailable`, `replayed`, `rejected`, `invalid_response`. No result, option or log holds the secret or the response body.
+
+Tests: `tests/central-tenant/run-central-entitlements-tests.php` (offline, a fake Central that checks every header, the bearer, freshness and nonce reuse).
 
 Tests: `tests/ai-connector/run-pairing-tests.php`, offline, run in CI. The secret used by the tests is generated at run time.
 
@@ -122,4 +137,4 @@ The hosted service must check the nonce for replay within the signature window, 
 
 - Screen layout for consent and connection is tracked in the AI Services view (#46).
 - No approved-answer cache or cost report yet (#43 acceptance). Usage records token counts only; no cost calculation.
-- Entitlement fetch is not implemented (#349, #285). Pairing responses must be signed by the hosted service (see Pairing above); the plugin checks that signature, but no hosted service exists yet to sign them.
+- The plan check is built against Central's code (`front-desk-pairing.mjs`, PR #191 and migration 0044) and checked in a local loopback run against Central's real handler (December 2026), not against a deployed Central. Central's route stays off until `TITAN_FRONT_DESK_PAIRING_ENABLED=1` (#285 for the shape).

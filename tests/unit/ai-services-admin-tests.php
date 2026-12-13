@@ -249,7 +249,7 @@ function run_handler( $fn ) {
 
 $GLOBALS['tz_opts'] = array();
 $hs_secret = 'H5ECRET-' . str_repeat( 'q', 40 );
-$hs_code   = 'PAIR-CODE-7788';
+$hs_code   = 'PAIR-CODE-7788_ab12CD';
 TZSEM_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-h', $hs_secret );
 TZSEM_AI_Connector::grant_consent( array( $allowed[0] ) );
 $hs_calls = 0;
@@ -304,6 +304,32 @@ check( 'status shows Not paired before connecting', false !== strpos( $html, 'No
 TZSEM_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-h', $hs_secret );
 $html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
+check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Titan Central' ) ) );
+
+// Titan Central: setup steps, address, Site ID, plan and Central's refusals in plain words.
+$_GET = array();
+$GLOBALS['tz_opts'] = array();
+$html = render_page();
+check( 'the page lists how to connect this site to Titan Central', false !== strpos( $html, 'How to connect this site to Titan Central' ) && false !== strpos( $html, 'TZSEM_CENTRAL_SITE_SECRET' ) );
+check( 'the page shows the default Titan Central address', false !== strpos( $html, 'https://titanzero.pro' ) );
+check( 'the page shows the Site ID the operator provisions', false !== strpos( $html, '<code>' . TZSEM_AI_Pairing::site_id() . '</code>' ) );
+check( 'an unpaired site shows Not paired for the plan', false !== strpos( $html, 'Not paired. The site uses Free.' ) );
+check( 'an unpaired site has no Check plan now button', false === strpos( $html, 'Check plan now' ) );
+check( 'the pairing code field takes Central codes (16 to 128, with _)', false !== strpos( $html, 'pattern="[A-Za-z0-9_\\-]{16,128}"' ) && false !== strpos( $html, 'maxlength="128"' ) );
+foreach ( array( 'company_change_required' => 'pair_company', 'rate_limited' => 'pair_busy', 'unavailable' => 'pair_unavailable', 'site_invalid' => 'pair_site_invalid' ) as $st => $code ) {
+    check( "pairing status {$st} maps to {$code}", $code === TZSEM_AI_Services_Page::pairing_notice( $st ) );
+    $_GET['tzsem_ai'] = $code;
+    check( "notice {$code} is shown", false !== strpos( render_page(), 'notice-success' ) );
+}
+foreach ( array( 'ok' => 'plan_ok', 'not_paired' => 'plan_not_paired', 'offline' => 'plan_offline', 'unavailable' => 'plan_offline', 'unauthenticated' => 'plan_unauthenticated', 'invalid_response' => 'plan_failed', 'raw_thing' => 'plan_failed' ) as $st => $code ) {
+    check( "plan status {$st} maps to {$code}", $code === TZSEM_AI_Services_Page::plan_notice( $st ) );
+}
+$_GET = array();
+$levels = TZSEM_AI_Services::descriptors()['levels'];
+check( 'plan text: not checked yet', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => '', 'checked_at' => 0, 'plan_level' => '' ), $levels ), 'Not checked yet' ) );
+check( 'plan text: an ok check names the plan and the time', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team' ), $levels ), $levels['agent_team']['label'] ) );
+check( 'plan text: unauthenticated says the site is on Free', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unauthenticated', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'on Free' ) );
+check( 'plan text: offline says the last plan stays until it expires', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'offline', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'stays until it expires' ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

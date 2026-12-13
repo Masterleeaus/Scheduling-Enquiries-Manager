@@ -129,10 +129,37 @@ check( 'valid configuration accepted', true === $C::configure( 'https://ai.examp
 // 4. Tier and scope gates.
 reset_state();
 connect_all();
-$C::set_entitlements( array( 'free_ai' ) ); // Only the free entitlement reported: no paid tier is required.
+$C::set_entitlements( array( 'free_ai' ) );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+// The plan comes from Central (TZSEM_Central_Entitlements) as the cached entitlement payload.
+$plan = function ( array $ents, $expires = null ) {
+    update_option( TZSEM_AI_Services::OPTION, array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active',
+        'entitlements' => $ents, 'expires_at' => null === $expires ? time() + 3600 : $expires, 'source' => 'central' ) );
+};
 $r = $C::request( 'assistant.turn' );
-check( 'no paid tier gate: assistant turn with consent and scopes reaches transport', 'ok' === $r['status'] && 1 === calls() && false === $r['use_local'] );
+check( 'plan gate: assistant turn with no plan from Central is plan_required, uses local and sends nothing', 'plan_required' === $r['status'] && 0 === calls() && true === $r['use_local'] );
+$plan( array() ); // Central said free
+$r = $C::request( 'assistant.turn' );
+check( 'plan gate: assistant turn on the free plan is plan_required', 'plan_required' === $r['status'] && 0 === calls() );
+$r = $C::request( 'faq.answer', array( 'q' => 'Do you clean ovens?' ) );
+check( 'plan gate: the free hosted FAQ answer still reaches transport on the free plan', 'ok' === $r['status'] && 1 === calls() );
+$GLOBALS['tz_calls'] = array();
+$plan( array( 'assistant' ) );
+$r = $C::request( 'assistant.turn' );
+check( 'plan gate: assistant turn on the AI Assistant plan reaches transport', 'ok' === $r['status'] && 1 === calls() && false === $r['use_local'] );
+$GLOBALS['tz_calls'] = array();
+$r = $C::request( 'agent.run' );
+check( 'plan gate: agent run on the AI Assistant plan is plan_required', 'plan_required' === $r['status'] && 0 === calls() );
+$plan( array( 'agent_team' ) );
+$r = $C::request( 'agent.run' );
+check( 'plan gate: agent run on the AI Agent Team plan reaches transport', 1 === calls() && 'plan_required' !== $r['status'] );
+$GLOBALS['tz_calls'] = array();
+$r = $C::request( 'assistant.turn' );
+check( 'plan gate: the AI Agent Team plan includes the assistant', 'ok' === $r['status'] && 1 === calls() );
+$GLOBALS['tz_calls'] = array();
+$plan( array( 'agent_team' ), time() - 1 );
+$r = $C::request( 'agent.run' );
+check( 'plan gate: an expired plan cache falls back to free (Central unreachable for too long)', 'plan_required' === $r['status'] && 0 === calls() );
 $GLOBALS['tz_calls'] = array();
 $GLOBALS['tz_reply'] = null;
 $C::set_entitlements( array( 'free_ai', 'agent_team' ) );

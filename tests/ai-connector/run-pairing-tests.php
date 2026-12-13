@@ -42,7 +42,7 @@ require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class
 
 const ENDPOINT   = 'https://titanzero.pro/api/tzfd/pair';
 const OTHER_END  = 'https://central-staging.titanzero.io/api/tzfd/pair';
-const CODE       = 'ABCD-1234-EFGH';
+const CODE       = 'ABCD-1234_EFGH-5678'; // Central's codes are base64url: '-' and '_' both occur, 16 to 128 characters
 const COMPANY    = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f';
 const COMPANY_B  = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const FEATURE    = 'https://superchargedat.work/api/tzfd/ai';
@@ -162,6 +162,24 @@ reset_state();
 use_endpoint( 'https://titanzero.pro/' . str_repeat( 'a', 2100 ) );
 check( 'A10 an endpoint over 2048 characters is refused', '' === TZSEM_AI_Pairing::endpoint() );
 
+// ---- A2. Central address: default https://titanzero.pro, settable by filter (constant in section I) ----
+reset_state();
+check( 'A11 the Central address defaults to https://titanzero.pro', 'https://titanzero.pro' === TZSEM_AI_Pairing::central_url() );
+reset_state();
+add_filter( 'tzsem_central_url', function () { return 'https://staging.titanzero.pro/'; } );
+check( 'A12 the tzsem_central_url filter moves the pairing endpoint (trailing slash dropped)', 'https://staging.titanzero.pro' === TZSEM_AI_Pairing::central_url() && 'https://staging.titanzero.pro/api/tzfd/pair' === TZSEM_AI_Pairing::endpoint() );
+reset_state();
+add_filter( 'tzsem_central_url', function () { return 'http://titanzero.pro'; } );
+check( 'A13 an http Central address turns pairing off', '' === TZSEM_AI_Pairing::central_url() && '' === TZSEM_AI_Pairing::endpoint() );
+reset_state();
+add_filter( 'tzsem_central_url', function () { return 'https://titanzero.pro/?next=evil'; } );
+check( 'A14 a Central address with a query is refused', '' === TZSEM_AI_Pairing::central_url() );
+reset_state();
+add_filter( 'tzsem_central_url', function () { return 'https://staging.titanzero.pro'; } );
+use_endpoint( ENDPOINT );
+check( 'A15 the pairing endpoint filter still wins over the Central address', ENDPOINT === TZSEM_AI_Pairing::endpoint() );
+check( 'A16 site ids made only of dots are refused (Central refuses them)', ! TZSEM_AI_Pairing::valid_site_id( '..' ) && ! TZSEM_AI_Pairing::valid_site_id( '' ) && TZSEM_AI_Pairing::valid_site_id( 'site-1.example_2' ) );
+
 // ---- B. Pairing code validation ----
 reset_state();
 use_endpoint( ENDPOINT );
@@ -169,10 +187,14 @@ $r = pair_with( signed_reply(), '' );
 check( 'B1 empty code is invalid_code and sends nothing', 'invalid_code' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
 $r = pair_with( signed_reply(), 'ABC D12345' );
 check( 'B2 code with a space is invalid_code', 'invalid_code' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
-$r = pair_with( signed_reply(), 'ABC12' );
-check( 'B3 code shorter than 6 characters is invalid_code', 'invalid_code' === $r['status'] );
-$r = pair_with( signed_reply(), str_repeat( 'A', 65 ) );
-check( 'B4 code longer than 64 characters is invalid_code', 'invalid_code' === $r['status'] );
+$r = pair_with( signed_reply(), 'ABCDEFGHIJKLMNO' );
+check( 'B3 code shorter than 16 characters is invalid_code (Central CODE_RE)', 'invalid_code' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
+$r = pair_with( signed_reply(), str_repeat( 'A', 129 ) );
+check( 'B4 code longer than 128 characters is invalid_code (Central CODE_RE)', 'invalid_code' === $r['status'] );
+$r = pair_with( signed_reply(), 'Zm9v_YmFy-YmF6_cXV4-cXV1eC1jb2Rl' );
+check( 'B4b a 32-character base64url code with _ and - (as Central mints them) is sent', 'paired' === $r['status'] && 1 === count( $GLOBALS['tz_calls'] ) );
+$r = pair_with( signed_reply(), 'ABCD-1234+EFGH-5678' );
+check( 'B4c a code with a character outside base64url is invalid_code', 'invalid_code' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
 $r = pair_with( signed_reply(), array( CODE ) );
 check( 'B5 a non-string code is invalid_code', 'invalid_code' === $r['status'] );
 $r = pair_with( signed_reply() );
@@ -192,6 +214,12 @@ check( 'C5 request body carries the pairing code', is_array( $sent ) && CODE ===
 check( 'C6 request body carries no secret', false === strpos( $req['body'], $GLOBALS['tz_store'] ) );
 check( 'C7 timeout is 8 seconds and redirects are not followed', 8 === $req['timeout'] && 0 === $req['redirection'] );
 check( 'C8 request is sent as application/json', 'application/json' === $req['headers']['Content-Type'] );
+// Central's POST /api/tzfd/pair checks these headers before it reads the body (front-desk-pairing.mjs checkSignedHeaders).
+check( 'C9 X-TZFD-Contract is central-pairing/1', 'central-pairing/1' === $req['headers']['X-TZFD-Contract'] );
+check( 'C10 X-TZFD-Site is the site in the body', isset( $req['headers']['X-TZFD-Site'] ) && $sent['site'] === $req['headers']['X-TZFD-Site'] );
+check( 'C11 X-TZFD-Nonce is the 32-hex nonce in the body', isset( $req['headers']['X-TZFD-Nonce'] ) && $sent['nonce'] === $req['headers']['X-TZFD-Nonce'] );
+check( 'C12 X-TZFD-Timestamp is the current Unix time in seconds (Central allows 300 s)', isset( $req['headers']['X-TZFD-Timestamp'] ) && 1 === preg_match( '/^\d{10}$/', $req['headers']['X-TZFD-Timestamp'] ) && abs( time() - (int) $req['headers']['X-TZFD-Timestamp'] ) <= 5 );
+check( 'C13 no header carries the secret or the code', false === strpos( json_encode( $req['headers'] ), $GLOBALS['tz_store'] ) && false === strpos( json_encode( $req['headers'] ), CODE ) );
 
 // ---- D. The seven fields of the response: each one is checked ----
 reset_state();
@@ -300,6 +328,23 @@ $GLOBALS['tz_store'] = $good_secret;
 $keep( 'G6 a different company without reassignment is refused and the old company is kept', pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) ), 'invalid_response' );
 check( 'G7 that refusal reports company_reassign_required', 'company_reassign_required' === pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) )['reason'] && COMPANY === stored_company() );
 
+// Central's refusals (docs/integration/FRONT_DESK_PAIRING.md): each maps to a plain status and keeps the old pairing.
+function central_error( $http, $error ) {
+    return function () use ( $http, $error ) {
+        return array( 'status_code' => $http, 'body' => json_encode( array( 'error' => $error, 'detail' => 'not shown' ) ), 'headers' => array() );
+    };
+}
+$keep( 'G8 403 pairing_refused (unknown, used or expired code) is rejected', pair_with( central_error( 403, 'pairing_refused' ) ), 'rejected' );
+$keep( 'G9 409 company_change_required is its own status', pair_with( central_error( 409, 'company_change_required' ) ), 'company_change_required' );
+$keep( 'G10 409 replayed is rejected', pair_with( central_error( 409, 'replayed' ) ), 'rejected' );
+$keep( 'G11 429 rate_limited is rate_limited', pair_with( central_error( 429, 'rate_limited' ) ), 'rate_limited' );
+$keep( 'G12 503 unavailable (site secret not set up on Central) is unavailable', pair_with( central_error( 503, 'unavailable' ) ), 'unavailable' );
+$keep( 'G13 400 invalid_request is rejected', pair_with( central_error( 400, 'invalid_request' ) ), 'rejected' );
+$r = pair_with( central_error( 403, 'pairing_refused' ) );
+check( 'G14 the result keeps only Central\'s error token and the HTTP status, never the body', 'pairing_refused' === $r['reason'] && 403 === $r['http_status'] && false === strpos( json_encode( $r ), 'not shown' ) );
+$r = pair_with( central_error( 403, 'Bad <b>token</b>' ) );
+check( 'G15 an error value that is not a short token is dropped', 'rejected' === $r['status'] && ! isset( $r['reason'] ) );
+
 // ---- H. Lock ----
 reset_state();
 use_endpoint( ENDPOINT );
@@ -359,7 +404,11 @@ function refused_feature( $url, $reset = true ) {
 
 reset_state();
 use_endpoint( ENDPOINT );
-check( 'K0 the default allowlist is superchargedat.work only', array( 'superchargedat.work' ) === TZSEM_AI_Pairing::feature_hosts() );
+check( 'K0 the default allowlist is superchargedat.work and its app host', array( 'superchargedat.work', 'app.superchargedat.work' ) === TZSEM_AI_Pairing::feature_hosts() );
+$r = pair_with( feature_reply( 'https://app.superchargedat.work/api/tzfd/ai' ) );
+check( 'K0b an https endpoint on app.superchargedat.work is accepted and set', 'paired' === $r['status'] && 'https://app.superchargedat.work/api/tzfd/ai' === stored_endpoint() );
+reset_state();
+use_endpoint( ENDPOINT );
 $r = pair_with( feature_reply( 'https://superchargedat.work/api/tzfd/ai' ) );
 check( 'K1 positive: an https endpoint on superchargedat.work is accepted and set', 'paired' === $r['status'] && 'https://superchargedat.work/api/tzfd/ai' === stored_endpoint() );
 
@@ -414,6 +463,18 @@ check( 'I1 the TZSEM_AI_PAIRING_ENDPOINT constant wins over the filter', ENDPOIN
 check( 'I2 the TZSEM_CENTRAL_SITE_SECRET constant wins over the filter', $GLOBALS['tz_store'] === TZSEM_Central_Tenant::provisioned_secret() );
 $r = pair_with( signed_reply() );
 check( 'I3 pairing through the constants sends to the constant endpoint and pairs', 'paired' === $r['status'] && ENDPOINT === $GLOBALS['tz_calls'][0]['url'] );
+
+define( 'TZSEM_CENTRAL_URL', 'https://central.example.test' );
+check( 'I4 the TZSEM_CENTRAL_URL constant sets the Central address', 'https://central.example.test' === TZSEM_AI_Pairing::central_url() );
+check( 'I5 TZSEM_AI_PAIRING_ENDPOINT still wins over TZSEM_CENTRAL_URL', ENDPOINT === TZSEM_AI_Pairing::endpoint() );
+
+// The operator's provisioning tool may set the site id in wp-config.php.
+define( 'TZSEM_CENTRAL_SITE_ID', 'provisioned-site.01' );
+reset_state();
+$r = pair_with( signed_reply() );
+$sent = json_decode( $GLOBALS['tz_calls'][0]['body'], true );
+check( 'I6 TZSEM_CENTRAL_SITE_ID is the site id sent in the body and the header, and pairs', 'paired' === $r['status'] && 'provisioned-site.01' === $sent['site'] && 'provisioned-site.01' === $GLOBALS['tz_calls'][0]['headers']['X-TZFD-Site'] );
+check( 'I7 with TZSEM_CENTRAL_SITE_ID nothing is generated into the site id option', ! array_key_exists( TZSEM_AI_Pairing::SITE_OPTION, $GLOBALS['tz_opts'] ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

@@ -251,11 +251,11 @@ Scheduling & Enquiries Manager connects to the external services below only when
 
    What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author. It is used only when an administrator enters a pairing code on the AI Services screen and presses Connect.
 
-   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service. A site owner can set a different address with the TZSEM_AI_PAIRING_ENDPOINT constant.
+   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service. After pairing, and then once an hour while the site stays paired, the plugin asks https://titanzero.pro/api/tzfd/entitlements which hosted plan the site has (Free, AI Assistant or AI Agent Team), sending this site's ID, its site key and a random one-time value. No customer or booking data is sent. A site owner can set a different address with the TZSEM_CENTRAL_URL or TZSEM_AI_PAIRING_ENDPOINT constant. Disconnecting the site on the AI Services screen stops these requests.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: connecting this site to a Titan Zero account for the optional hosted AI service.
+   Purpose: connecting this site to a Titan Zero account for the optional hosted AI service, and turning the paid AI Assistant or AI Agent Team on or off to match the account's plan.
 
 7. Titan Zero hosted AI service (optional, off until paired and consented)
 

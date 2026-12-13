@@ -8,7 +8,7 @@
  * edited after approval, expired items, unapproved items and items that look like instructions to an assistant
  * are never used. Knowledge text is returned as quoted data. It is not executed, not sent to a hosted model and
  * never changes a booking. Every cited answer is written to the audit journal before it is returned.
- * GPL-2.0-or-later.
+ * GPL-2.0-only.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-scoped-store.php';

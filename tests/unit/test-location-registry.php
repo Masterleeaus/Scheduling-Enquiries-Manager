@@ -57,6 +57,24 @@ function tzfd_test_location_registry() {
 	tzfd_assert( 3 === $stored['skipped'], 'stored list skips a non-location string, a bad time zone and a duplicate id (3 skipped)' );
 	tzfd_assert_same( array( 'st-1', 'st-3' ), array_column( $stored['locations'], 'id' ), 'stored list keeps only the valid, first-seen records' );
 	tzfd_assert( array() === $R::stored( 'not-an-array' )['locations'] && 0 === $R::stored( null )['skipped'], 'non-array stored value yields an empty list' );
+
+	// Optional bookable hours per week (owner decision, issue #533): a whole number from 1 to 168; 0 or empty means not set.
+	tzfd_assert_same( 38, $R::validate( $loc( 'loc-h', array( 'weekly_hours' => 38 ) ) )['weekly_hours'], 'weekly hours are kept when set' );
+	tzfd_assert( ! array_key_exists( 'weekly_hours', $R::validate( $loc( 'loc-h', array( 'weekly_hours' => 0 ) ) ) ), 'zero weekly hours means not set' );
+	tzfd_assert( ! array_key_exists( 'weekly_hours', $R::validate( $loc( 'loc-h', array( 'weekly_hours' => '' ) ) ) ), 'empty weekly hours means not set' );
+	tzfd_throws( function () use ( $R, $loc ) { $R::validate( $loc( 'loc-h', array( 'weekly_hours' => 169 ) ) ); }, 'more than 168 weekly hours is refused' );
+	tzfd_throws( function () use ( $R, $loc ) { $R::validate( $loc( 'loc-h', array( 'weekly_hours' => -1 ) ) ); }, 'negative weekly hours are refused' );
+	tzfd_throws( function () use ( $R, $loc ) { $R::validate( $loc( 'loc-h', array( 'weekly_hours' => '38; drop' ) ) ); }, 'non-numeric weekly hours are refused' );
+	tzfd_throws( function () use ( $R, $loc ) { $R::validate( $loc( 'loc-h', array( 'weekly_hours' => 7.5 ) ) ); }, 'fractional weekly hours are refused' );
+	$list = $R::update( array( $R::validate( $loc( 'loc-h', array( 'weekly_hours' => 40 ) ) ) ), 'loc-h', array( 'weekly_hours' => 0 ) );
+	tzfd_assert( ! array_key_exists( 'weekly_hours', $list[0] ), 'an update can clear weekly hours' );
+	$cap = $R::capacity_minutes( array(
+		$R::validate( $loc( 'c1', array( 'weekly_hours' => 35 ) ) ),
+		$R::validate( $loc( 'c2' ) ),
+		$R::validate( $loc( 'c3', array( 'weekly_hours' => 70, 'status' => 'archived' ) ) ),
+	), 14 );
+	tzfd_assert_same( array( 'c1' => 4200 ), $cap, 'capacity counts only active locations with weekly hours (35 h x 2 weeks = 4200 min)' );
+	tzfd_assert_same( array(), $R::capacity_minutes( array( $R::validate( $loc( 'c1', array( 'weekly_hours' => 35 ) ) ) ), 0 ), 'no capacity for a range of no days' );
 }
 
 // Run on its own (php tests/unit/<this file>): one PASS or FAIL line per assertion, exit 1 on failure (issue #192).

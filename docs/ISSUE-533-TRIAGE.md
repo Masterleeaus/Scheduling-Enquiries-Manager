@@ -21,7 +21,7 @@ multisite, DB integration, clean install from the zip, Plugin Check, and upgrade
 
 ## Decisions that need the owner
 
-Each line is one decision and the recommended answer. Nothing below has been changed in code.
+Each line is one decision and the recommended answer. The owner approved them on 2026-12-13; see "Outcomes" below for what was applied and where each answer came from.
 
 1. **Pairing secret** (#347, #457, `docs/evidence/A2.md`): send the secret back in the pairing response, or never send it and sign the response with the stored secret (main's design, test E5). Recommended: keep main's design; nothing secret crosses the wire.
 2. **Legacy AI key on downgrade** (#364): keep the old `tz_fd_ai_api_key` on the site after an upgrade so a downgrade still works, or delete it. Recommended: keep it until uninstall (current behaviour, checked by the upgrade test).
@@ -43,6 +43,31 @@ Each line is one decision and the recommended answer. Nothing below has been cha
 18. **Readme line** "This is a new plugin, not an upgrade. Do not install it over Appointment Hour Booking or Titan Front Desk". Recommended: keep it; it stops a double install.
 19. **Sign-offs**: the production-readiness assessments (#364, #389, #430, #462), the named security reviewer for the legacy AI removal (#429, #430), and `docs/AGENT-GATEWAY-SECURITY-REVIEW.md`. These are the owner's to sign.
 20. **Pass 03 candidate zip** (#444, #445): not in the repo. Only the owner can supply it; the three-way comparison waits on it.
+
+## Outcomes (owner approval, 2026-12-13)
+
+The owner said to apply these, using any answer they had given earlier first. Where an earlier answer exists it is named.
+
+1. Pairing secret: never sent back, the reply is signed. Already the code on main. Consistent with the owner's #347 answers of 2026-11-18 and 2026-11-22 (per-site secret issued at pairing).
+2. Legacy AI key: kept until uninstall. Owner decision of 2026-12-09 (commit 00447df).
+3. Company-0 opt-outs: no migration added. The owner said on 2026-12-13 that no site runs the plugin yet, and opt-outs now need a company, so no company-0 rows can exist.
+4. Licence: `class-tzfd-business-knowledge.php` and `class-tzfd-business-facts-answer.php` now say GPL-2.0-only.
+5. Release commit: still the owner's.
+6. Guided booking: off by default (already the code).
+7. Guided booking privacy text: the A17 draft is shown under the guided panel and added to the privacy policy text.
+8. Get-started records: consent wording, "kept until cleared" and the conversion definition approved as they stand.
+9. Pro link: the neutral wording from A9 ("A screen in this plugin, on this site. No registration is needed.") is kept, with no price claim, because paid AI upgrades exist (owner note of 2026-11-18).
+10. Reports D1 to D4: definitions approved as recommended. The screens and storage they need are not built yet; that is the next piece of work.
+11. Utilisation: optional "bookable hours per week" per location (1 to 168), and a utilisation section in the booking report that stays blank when unset.
+12. Hosted 501 operations: settings.get (business name, time zone, currency) and form_fields.list (name, label, type, required) now answer; staff.list and transaction.list stay 501.
+13. Approved agent calls: counted once toward the hourly ceiling.
+14. Agent executor: hosted service only; no change.
+15. Bulk policy and recurring series: left unwired in 3.1.0; no change.
+16. Locations: rechecked at booking commit and refused when archived or unknown (already the code).
+17. AI log retention: 30 days, owner decision of 2026-11-18 on #348; the AI disclosure now reports it.
+18. Readme line: kept. Matches the owner's 2026-12-13 note that this is a new submission under a new slug.
+19. Sign-offs: still the owner's.
+20. Pass 03 zip: still the owner's.
 
 ## Item by item
 

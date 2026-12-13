@@ -54,10 +54,13 @@ final class TZFD_Location_Admin {
 		$id   = self::text( 'location_id' );
 		$name = self::text( 'name' );
 		$tz   = self::text( 'timezone' );
+		$raw  = self::text( 'weekly_hours' );
+		// Optional. Empty or 0 clears it. Anything that is not a whole number is refused by the registry.
+		$hours = '' === $raw ? 0 : ( preg_match( '/^[0-9]{1,3}$/D', $raw ) ? (int) $raw : $raw );
 		if ( 'create' === $mode ) {
-			$result = TZFD_Location_Store::add( $company, get_current_user_id(), array( 'id' => $id, 'name' => $name, 'timezone' => $tz, 'status' => TZFD_Location_Registry::STATUS_ACTIVE ), time() );
+			$result = TZFD_Location_Store::add( $company, get_current_user_id(), array( 'id' => $id, 'name' => $name, 'timezone' => $tz, 'status' => TZFD_Location_Registry::STATUS_ACTIVE, 'weekly_hours' => $hours ), time() );
 		} elseif ( 'update' === $mode ) {
-			$result = TZFD_Location_Store::update( $company, get_current_user_id(), $id, array( 'name' => $name, 'timezone' => $tz ), time() );
+			$result = TZFD_Location_Store::update( $company, get_current_user_id(), $id, array( 'name' => $name, 'timezone' => $tz, 'weekly_hours' => $hours ), time() );
 		} else {
 			self::back( 'unknown_mode' );
 		}
@@ -149,6 +152,7 @@ final class TZFD_Location_Admin {
 		echo '<tr><th>' . esc_html__( 'ID', 'titan-zero-trades-front-desk' ) . '</th><td>' . esc_html( $id ) . '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Time zone', 'titan-zero-trades-front-desk' ) . '</th><td>' . esc_html( $location['timezone'] ) . '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Status', 'titan-zero-trades-front-desk' ) . '</th><td>' . esc_html( $location['status'] ) . '</td></tr>';
+		echo '<tr><th>' . esc_html__( 'Bookable hours per week', 'titan-zero-trades-front-desk' ) . '</th><td>' . esc_html( empty( $location['weekly_hours'] ) ? __( 'Not set', 'titan-zero-trades-front-desk' ) : (string) $location['weekly_hours'] ) . '</td></tr>';
 		echo '</tbody></table>';
 
 		echo '<h2>' . esc_html__( 'Staff access at this location', 'titan-zero-trades-front-desk' ) . '</h2>';
@@ -193,7 +197,7 @@ final class TZFD_Location_Admin {
 		}
 	}
 
-	/** Create form (no location) or edit form (location is fixed; only name and time zone change). */
+	/** Create form (no location) or edit form (location is fixed; name, time zone and weekly hours change). */
 	private static function render_form( $mode, $location ) {
 		$is_new = null === $location;
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
@@ -206,6 +210,7 @@ final class TZFD_Location_Admin {
 		}
 		echo '<p><label>' . esc_html__( 'Name', 'titan-zero-trades-front-desk' ) . ' <input type="text" name="name" class="regular-text" maxlength="120" required value="' . esc_attr( $is_new ? '' : $location['name'] ) . '"></label></p>';
 		echo '<p><label>' . esc_html__( 'Time zone', 'titan-zero-trades-front-desk' ) . ' <select name="timezone">' . wp_timezone_choice( $is_new ? 'UTC' : $location['timezone'] ) . '</select></label></p>';
+		echo '<p><label>' . esc_html__( 'Bookable hours per week (optional, used for the utilisation rate in the booking report)', 'titan-zero-trades-front-desk' ) . ' <input type="number" name="weekly_hours" min="0" max="' . esc_attr( (string) TZFD_Location_Registry::MAX_WEEKLY_HOURS ) . '" step="1" value="' . esc_attr( $is_new || empty( $location['weekly_hours'] ) ? '' : (string) $location['weekly_hours'] ) . '"></label></p>';
 		echo '<p><button class="button button-primary" type="submit">' . esc_html( $is_new ? __( 'Add location', 'titan-zero-trades-front-desk' ) : __( 'Save changes', 'titan-zero-trades-front-desk' ) ) . '</button></p></form>';
 	}
 }

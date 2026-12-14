@@ -325,8 +325,8 @@ $keep( 'G4 a reply over 16384 bytes is invalid_response', pair_with( function ()
 $r = pair_with( function () { throw new RuntimeException( 'boom' ); } );
 check( 'G5 a transport exception is offline, not fatal, and keeps the old pairing', 'offline' === $r['status'] && $good_record === stored_record() && $good_secret === stored_secret() && ! lock_held() );
 $GLOBALS['tz_store'] = $good_secret;
-$keep( 'G6 a different company without reassignment is refused and the old company is kept', pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) ), 'invalid_response' );
-check( 'G7 that refusal reports company_reassign_required', 'company_reassign_required' === pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) )['reason'] && COMPANY === stored_company() );
+$keep( 'G6 a different company without the owner\'s switch is refused and the old company is kept', pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) ), 'company_switch_required' );
+check( 'G7 that refusal is company_switch_required (issue #543) and the old company stays', 'company_switch_required' === pair_with( signed_reply( array( 'company_uuid' => COMPANY_B ) ) )['status'] && COMPANY === stored_company() );
 
 // Central's refusals (docs/integration/FRONT_DESK_PAIRING.md): each maps to a plain status and keeps the old pairing.
 function central_error( $http, $error ) {

@@ -194,7 +194,7 @@ $GLOBALS['tz_central'] = array( 'status_code' => 200, 'body' => json_encode( arr
 $r = E::refresh( $t0 + 60 );
 check( 'E9 fields Central may add later are ignored', 'ok' === $r['status'] && 'assistant' === level( $t0 + 60 ) );
 
-// ---- F. 401: Central no longer accepts the site (revoked, or secret rotated): Free at once ----
+// ---- F. 401: Central no longer accepts the site (revoked, or secret rotated): the pairing ends (issue #543) ----
 $GLOBALS['tz_central'] = null;
 $GLOBALS['tz_plan']    = 'agent_team';
 E::refresh();
@@ -203,9 +203,15 @@ use_secret_store( 'stale' );
 $r = E::refresh();
 check( 'F1 401 is unauthenticated and removes the cached plan at once', 'unauthenticated' === $r['status'] && null === cached() && 'free_ai' === level() );
 check( 'F2 the last check records unauthenticated', 'unauthenticated' === E::last_check()['status'] );
+check( 'F2b 401 ends the Central pairing and removes its credential', false === TZSEM_Central_Tenant::status()['connected'] && '' === (string) get_option( TZSEM_Central_Tenant::SECRET_OPTION, '' ) );
+check( 'F2c 401 removes the AI connector secret, endpoint and consent, so no hosted request is sent', false === TZSEM_AI_Connector::status()['secret_set'] && false === TZSEM_AI_Connector::status()['endpoint_set'] && false === TZSEM_AI_Connector::status()['consent'] );
+check( 'F2d the revocation is recorded for the AI Services screen, with no secret', 'revoked' === TZSEM_Central_Tenant::health( TZSEM_AI_Pairing::site_id() )['state'] && false === strpos( serialize( get_option( TZSEM_Central_Tenant::ENDED_OPTION ) ), $GLOBALS['tz_secret'] ) );
+$GLOBALS['tz_gets'] = array();
+check( 'F2e after the revocation the hourly check sends nothing (not_paired)', 'not_paired' === E::refresh()['status'] && 0 === count( $GLOBALS['tz_gets'] ) );
 use_secret_store( 'new' ); // the operator put the new secret in wp-config.php
-$r = E::refresh();
-check( 'F3 with the new secret in the secret store, the plan is read again without re-pairing', 'ok' === $r['status'] && 'agent_team' === level() );
+$r = pair();               // and the owner pairs again with a new code
+check( 'F3 with the new secret in the secret store and a new pairing code, the plan is read again', 'paired' === $r['status'] && 'agent_team' === level() && 'ok' === E::last_check()['status'] );
+check( 'F3b pairing again clears the revocation notice', 'active' === TZSEM_Central_Tenant::health( TZSEM_AI_Pairing::site_id() )['state'] );
 
 // ---- G. Secrets ----
 $GLOBALS['tz_filters']['tzsem_central_site_secret'] = array( function () { return 'not-64-hex-' . str_repeat( 'z', 40 ); } );

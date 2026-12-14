@@ -47,6 +47,13 @@ final class TZSEM_AI_Connector {
     const AUDIT_LIMIT      = 100;    // audit entries kept
     const RETENTION_DEFAULT = 30;    // days an event is kept
     const RETENTION_MAX    = 365;    // days
+    // Issue #543: features without a monthly budget (AI Assistant and AI Agent Team turns) are capped per site per
+    // minute, so a loop or a flood of turns cannot reach the hosted service unbounded. Budgeted features keep their
+    // monthly budget. The hosted service still enforces each plan's own limits.
+    const RATE_OPTION      = 'tzsem_ai_rate';
+    const RATE_WINDOW      = 60;     // seconds
+    const RATE_DEFAULT     = 30;     // hosted turns per site per window
+    const RATE_MAX         = 600;
     // Issue #542: when the hosted service says its monthly Free AI cap is used up, the site stops asking until it
     // can succeed again, instead of sending a request (and holding a local budget unit) for every visitor.
     const SERVER_HOLD_OPTION = 'tzsem_ai_server_hold';
@@ -142,6 +149,11 @@ final class TZSEM_AI_Connector {
         if ( ! class_exists( 'TZSEM_Central_Tenant' ) ) { return self::result( 'not_configured' ); }
         $pair = TZSEM_Central_Tenant::resolve( $cfg['site_id'], TZSEM_Central_Tenant::OPERATION_HOSTED );
         if ( empty( $pair['ok'] ) ) { return self::result( 'not_configured' ); }
+        // Issue #543: when the site's own Site ID is known and is no longer the one it was paired under, nothing is sent.
+        if ( class_exists( 'TZSEM_AI_Pairing' ) ) {
+            $current = TZSEM_AI_Pairing::current_site_id();
+            if ( '' !== $current && $current !== $cfg['site_id'] ) { return self::result( 'not_configured' ); }
+        }
         // Hosted AI Assistant and AI Agent Team follow the site's plan from Central. Without it nothing is sent.
         if ( isset( $def['level'] ) && ! self::plan_allows( $def['level'] ) ) { return self::result( 'plan_required' ); }
 
@@ -163,6 +175,9 @@ final class TZSEM_AI_Connector {
             if ( null !== $hold ) { return self::result( 'allowance_exhausted', $hold ); }
             $reserved = self::reserve( $budget );
             if ( 'reserved' !== $reserved ) { return self::result( $reserved ); }
+        } else {
+            $slot = self::take_rate_slot();
+            if ( 'reserved' !== $slot ) { return self::result( $slot ); }
         }
 
         $nonce     = bin2hex( random_bytes( 16 ) );
@@ -193,7 +208,7 @@ final class TZSEM_AI_Connector {
 
         // Nothing reached the model: give the reserved allowance back. The service refuses at its cap before any
         // model call, so a signed allowance_exhausted gives the unit back too, and holds further calls (#542).
-        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted' ), true ) ) {
+        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted', 'pairing_revoked' ), true ) ) {
             self::release( $budget );
         }
         if ( '' !== $budget && 'allowance_exhausted' === $outcome['status'] ) {
@@ -201,6 +216,12 @@ final class TZSEM_AI_Connector {
             update_option( self::SERVER_HOLD_OPTION, array( 'reason' => $reason, 'until' => self::server_hold_until( $reason ) ), false );
         }
         self::record( $feature, $outcome['status'], $outcome['usage'], $latency );
+
+        // The hosted service said, in a reply signed with this site's secret, that the site is no longer paired.
+        // The pairing, secret, endpoint, consent and cached plan go at once, so nothing more is sent.
+        if ( 'pairing_revoked' === $outcome['status'] ) {
+            self::pairing_revoked();
+        }
 
         return self::result( $outcome['status'], $outcome['data'] );
     }
@@ -479,14 +500,30 @@ final class TZSEM_AI_Connector {
      * later pairing can choose a different company. Usage history is kept.
      */
     public static function disconnect() {
-        // The cached plan from Central belongs to the pairing: it goes with it.
-        if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
-        delete_option( self::SECRET_OPTION );
-        delete_option( self::SERVER_HOLD_OPTION );
-        update_option( self::OPTION, array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
+        self::clear_connection();
         if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::disconnect(); }
         self::audit( 'disconnect' );
         return true;
+    }
+
+    /**
+     * Titan Central (a 401 on the plan check) or the hosted service (a signed pairing_revoked reply) says the site is
+     * no longer paired (issue #543). Removes the same things as disconnect(), and the Central pairing records the
+     * revocation so the AI Services screen explains it and offers to pair again. Local data is not touched.
+     * The retention setting and the redacted event log stay, as on disconnect.
+     */
+    public static function pairing_revoked() {
+        self::clear_connection();
+        if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::revoke(); }
+        self::audit( 'revoked' );
+        return true;
+    }
+
+    /** Hosted turns allowed per site per minute for features without a monthly budget. Filter, 1 to RATE_MAX. */
+    public static function rate_limit() {
+        $v = function_exists( 'apply_filters' ) ? apply_filters( 'tzsem_ai_connector_rate_limit', self::RATE_DEFAULT ) : self::RATE_DEFAULT;
+        if ( ! is_int( $v ) ) { $v = self::RATE_DEFAULT; }
+        return max( 1, min( self::RATE_MAX, $v ) );
     }
 
     /**
@@ -501,6 +538,42 @@ final class TZSEM_AI_Connector {
     }
 
     // ---- internals -------------------------------------------------------
+
+    /** Removes the cached plan, the secret, endpoint, site, consent and entitlements. Keeps retention and history. */
+    private static function clear_connection() {
+        // The cached plan from Central belongs to the pairing: it goes with it.
+        if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
+        delete_option( self::SECRET_OPTION );
+        delete_option( self::SERVER_HOLD_OPTION );
+        $keep = array();
+        $opt  = self::raw_option();
+        if ( isset( $opt['retention_days'] ) ) { $keep['retention_days'] = $opt['retention_days']; }
+        if ( isset( $opt['enabled'] ) ) { $keep['enabled'] = $opt['enabled']; }
+        update_option( self::OPTION, $keep + array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
+    }
+
+    /**
+     * Takes one slot of the per-minute ceiling for a feature without a monthly budget. Returns reserved,
+     * rate_limited, or busy when the lock is held (fails closed: nothing is sent).
+     */
+    private static function take_rate_slot() {
+        if ( ! self::lock() ) { return 'busy'; }
+        $now   = time();
+        $state = get_option( self::RATE_OPTION, array() );
+        $start = is_array( $state ) && isset( $state['start'] ) ? (int) $state['start'] : 0;
+        $count = is_array( $state ) && isset( $state['count'] ) ? (int) $state['count'] : 0;
+        if ( $start > $now || $now - $start >= self::RATE_WINDOW ) {
+            $start = $now;
+            $count = 0;
+        }
+        if ( $count >= self::rate_limit() ) {
+            self::unlock();
+            return 'rate_limited';
+        }
+        update_option( self::RATE_OPTION, array( 'start' => $start, 'count' => $count + 1 ), false );
+        self::unlock();
+        return 'reserved';
+    }
 
     /**
      * True when the cached entitlement gives this hosted level: 'assistant' (AI Assistant or AI Agent Team) or
@@ -649,6 +722,8 @@ final class TZSEM_AI_Connector {
             $reason  = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && in_array( $json['data']['reason'], $reasons, true ) ? $json['data']['reason'] : '';
             return array( 'status' => 'allowance_exhausted', 'data' => '' === $reason ? array() : array( 'reason' => $reason ), 'usage' => array() );
         }
+        // Signed with this site's secret, for this site, echoing this request's nonce: the hosted service ended the pairing.
+        if ( 'pairing_revoked' === $status ) { return array( 'status' => 'pairing_revoked' ) + $none; }
         if ( 'service_error' === $status ) { return array( 'status' => 'service_error' ) + $none; }
         return array( 'status' => 'invalid_response' ) + $none;
     }

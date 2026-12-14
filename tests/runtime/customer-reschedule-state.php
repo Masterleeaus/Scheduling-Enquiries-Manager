@@ -67,7 +67,7 @@ if ( 'setup' === $mode ) {
 		echo "FAIL reschedule setup -- calendar 1 does not exist\n";
 		exit( 1 );
 	}
-	$original_reminder = class_exists( 'TZSEM_Addon_Support' ) ? TZSEM_Addon_Support::form_settings( TZSEM_Reminder::KEY, 1, TZSEM_Reminder::defaults() ) : null;
+	$original_reminder = class_exists( 'TZSEM_Addon_Support' ) && class_exists( 'TZSEM_Reminder' ) ? TZSEM_Addon_Support::form_settings( TZSEM_Reminder::KEY, 1, TZSEM_Reminder::defaults() ) : null;
 	// The reminder add-on re-queues reminders on a reschedule only while it is active. The CI add-on list does not
 	// include it, so enable it for this run (the list is restored by the restore mode).
 	$addons_scoped = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::get_for_boot( 'tz_sem_addons_active_list', array() ) : array();
@@ -141,7 +141,7 @@ if ( 'setup' === $mode ) {
 	// The reminder add-on queues one reminder per appointment when a booking is saved. Mirror that for this row.
 	$hours  = tzsem_rs_reminder_hours();
 	$before = array();
-	if ( $hours > 0 && class_exists( 'TZSEM_Timed_Notices' ) ) {
+	if ( $hours > 0 && class_exists( 'TZSEM_Timed_Notices' ) && class_exists( 'TZSEM_Reminder' ) ) {
 		TZSEM_Timed_Notices::schedule_booking( array( 'itemnumber' => $id, 'formid' => $form_id, 'apps' => array( $app ) ),
 			TZSEM_Reminder::KEY, TZSEM_Reminder::HOOK, 'start', -1, TZSEM_Reminder::defaults(), $company );
 		$before = tzsem_rs_reminder_times( $id );

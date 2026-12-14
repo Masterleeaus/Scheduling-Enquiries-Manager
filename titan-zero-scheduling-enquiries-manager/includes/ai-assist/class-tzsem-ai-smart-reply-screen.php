@@ -121,16 +121,62 @@ final class TZSEM_AI_Smart_Reply_Screen {
     }
 
     /**
-     * Approved facts for the draft: business name (profile) and opening hours (company-scoped setting). Null when a fact is
-     * missing, in which case no draft or send is offered.
+     * Knowledge builder source ids that make a published entry the approved business name or the approved opening hours
+     * (#400 T6: smart reply facts come from approved knowledge builder entries only, and a draft is blocked without them).
+     */
+    const FACT_SOURCES = array( 'business' => 'business_name', 'hours' => 'opening_hours' );
+
+    /** Longest fact value taken from an entry; a longer answer is cut, not refused. */
+    const MAX_FACT_CHARS = 300;
+
+    /**
+     * Approved facts for the draft, read from this company's published knowledge builder entries only (#400 T6). The
+     * business profile and the setup wizard's hours setting are not read. A fact with no published entry is '', and the
+     * draft and the send are then blocked.
      */
     public static function facts_for( $company ) {
-        $profile = TZSEM_Scoped_Store::get( 'tz_sem_business_profile', array(), $company );
-        $hours   = TZSEM_Scoped_Store::get( 'tz_sem_ai_opening_hours', '', $company );
-        return array(
-            'business' => is_array( $profile ) ? (string) ( $profile['name'] ?? '' ) : '',
-            'hours'    => is_string( $hours ) ? $hours : '',
-        );
+        $company = (int) $company;
+        if ( $company < 1 ) { return self::facts_from_entries( array() ); }
+        if ( ! class_exists( 'TZSEM_Ai_Knowledge_Builder' ) ) {
+            $kb = dirname( __DIR__ ) . '/class-tzsem-ai-knowledge-builder.php';
+            if ( is_readable( $kb ) ) { require_once $kb; }
+        }
+        $entries = class_exists( 'TZSEM_Ai_Knowledge_Builder' ) ? TZSEM_Ai_Knowledge_Builder::published( $company ) : array();
+        return self::facts_from_entries( $entries );
+    }
+
+    /**
+     * Pure. Maps published knowledge builder entries to the two smart reply facts. An entry supplies a fact when its source
+     * list holds that fact's id (FACT_SOURCES); the fact is the entry's answer as plain text. When several entries supply
+     * the same fact, the most recently updated one is used. Entries that are not published (status other than
+     * 'published', when a status is present) are ignored, so a draft or an archived entry never supplies a fact.
+     */
+    public static function facts_from_entries( array $entries ) {
+        $out  = array( 'business' => '', 'hours' => '' );
+        $when = array( 'business' => -1, 'hours' => -1 );
+        foreach ( $entries as $entry ) {
+            if ( ! is_array( $entry ) || ! isset( $entry['answer'], $entry['sources'] ) || ! is_array( $entry['sources'] ) ) { continue; }
+            if ( isset( $entry['status'] ) && 'published' !== $entry['status'] ) { continue; }
+            $value = self::fact_text( $entry['answer'] );
+            if ( '' === $value ) { continue; }
+            $updated = (int) ( $entry['updated'] ?? 0 );
+            foreach ( self::FACT_SOURCES as $fact => $source ) {
+                if ( in_array( $source, array_map( 'strval', $entry['sources'] ), true ) && $updated > $when[ $fact ] ) {
+                    $out[ $fact ]  = $value;
+                    $when[ $fact ] = $updated;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** Plain text of an entry answer: no markup or control bytes, spaces collapsed, no trailing full stop, capped. */
+    private static function fact_text( $text ) {
+        $text = preg_replace( '/<[^>]*>?/', '', (string) $text );
+        $text = preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', (string) $text );
+        $text = trim( (string) preg_replace( '/\s+/u', ' ', (string) $text ) );
+        $text = rtrim( $text, '. ' );
+        return mb_substr( $text, 0, self::MAX_FACT_CHARS, 'UTF-8' );
     }
 
     /**
@@ -228,7 +274,7 @@ final class TZSEM_AI_Smart_Reply_Screen {
         self::render_template_choice( $enquiry_id, $template );
 
         if ( 'blocked' === $draft['status'] ) {
-            echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Add your business name and opening hours in the settings first. Nothing can be drafted or sent until then.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div></div>';
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Approve a knowledge entry for your business name and one for your opening hours first. Nothing can be drafted or sent until then.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div></div>';
             return;
         }
         // One form: the owner edits the text in the box and presses Send. The send handler screens exactly what is in the box.

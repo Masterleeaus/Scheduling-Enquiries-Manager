@@ -27,12 +27,13 @@ ID=""
 # Whatever happens, the fixture booking is removed and calendar 1 is put back (restore is a no-op once it has run).
 trap 'TZSEM_RS_MODE=restore TZSEM_RS_ID="$ID" wpe >/dev/null 2>&1' EXIT
 
-SETUP="$(TZSEM_RS_MODE=setup wpe)"
+# Setup keeps its error output, so a PHP error in the fixture shows in the R0 failure line instead of an empty one.
+SETUP="$(TZSEM_RS_MODE=setup $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/customer-reschedule-state.php" --user=1 2>&1)"
 val() { printf '%s\n' "$SETUP" | sed -n "s/^TZSEM_RS_$1=//p" | head -1; }
 ID="$(val ID)"; FORM="$(val FORM)"; EMAIL="$(val EMAIL)"; TOKEN="$(val TOKEN)"; ISSUED="$(val ISSUED)"; EXPIRES="$(val EXPIRES)"
 VERSION="$(val VERSION)"; OLDDATE="$(val OLDDATE)"; OLDSTART="$(val OLDSTART)"; NEWDATE="$(val NEWDATE)"; NEWSTART="$(val NEWSTART)"; REMINDER="$(val REMINDER)"
 if [ -z "$ID" ] || [ -z "$TOKEN" ] || [ -z "$VERSION" ] || [ -z "$NEWDATE" ]; then
-  bad "R0 setup" "could not store a scheduler-shaped booking and issue a link: $(printf '%s' "$SETUP" | head -c 300)"
+  bad "R0 setup" "could not store a scheduler-shaped booking and issue a link: $(printf '%s' "$SETUP" | tr '\n' ' ' | head -c 1500)"
   echo "Summary (customer-reschedule-http): $pass passed, $fail failed"; exit 1
 fi
 ok "R0 setup: booking $ID stored in scheduler form, version-bound reschedule link issued" "old=$OLDDATE $OLDSTART new=$NEWDATE $NEWSTART reminder=$REMINDER"

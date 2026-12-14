@@ -1,3 +1,9 @@
+## Definitive Titan Zero product direction — 14 December 2026
+
+> PRODUCT ROLE — MAINTAINED WORDPRESS PLUGIN / DISTRIBUTION CHANNEL. Titan Zero has one business application: Supercharged at https://titanzero.pro, and one public website at https://titanzero.io. Front Desk is not a second business application; it remains the WordPress plugin, preserving standalone Free local booking and connecting to Supercharged for optional hosted AI and integrated workflows. Supercharged owns platform identity, companies, memberships, permissions, subscriptions and hosted execution. Remove Central/Logto/OIDC account dependencies; use secure Supercharged pairing and tenant-scoped APIs. Keep genuine plugin defects, release, compatibility, privacy and security work open here. Do not close unfinished plugin issues merely because the wider platform is consolidated. Master roadmap: https://github.com/Masterleeaus/Supercharged/issues/615. This direction supersedes older multi-app, Central/Logto and separate hosted-app assumptions below.
+
+---
+
 # Scheduling & Enquiries Manager — one WordPress plugin for bookings and enquiries
 
 **Repository:** `Masterleeaus/Titan-Zero-Trades-Front-Desk` · **Document review:** 18 November 2026

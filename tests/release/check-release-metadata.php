@@ -68,6 +68,18 @@ foreach ( array( 'Description', 'Installation', 'Frequently Asked Questions', 'C
 	$check( (bool) preg_match( '/^== ' . preg_quote( $required, '/' ) . ' ==\s*$/m', $readme_text ), "readme.txt is missing the == $required == section." );
 }
 
+// WordPress.org folds every section it does not know into Description and trims that to 2500 words.
+// Keep a margin so a short addition does not get the disclosures cut off on the plugin page.
+$standard_sections = array( 'Installation', 'Frequently Asked Questions', 'Changelog', 'Upgrade Notice', 'Screenshots' );
+$folded_words      = 0;
+$readme_parts      = preg_split( '/^== (.+?) ==\s*$/m', $readme_text, -1, PREG_SPLIT_DELIM_CAPTURE );
+for ( $i = 1, $n = count( $readme_parts ); $i < $n; $i += 2 ) {
+	if ( ! in_array( trim( $readme_parts[ $i ] ), $standard_sections, true ) ) {
+		$folded_words += count( preg_split( '/\s+/', trim( $readme_parts[ $i + 1 ] ), -1, PREG_SPLIT_NO_EMPTY ) );
+	}
+}
+$check( $folded_words <= 2400, sprintf( 'readme.txt Description plus its non-standard sections is %d words; WordPress.org shows at most 2500, keep it at 2400 or fewer.', $folded_words ) );
+
 if ( $failures ) {
 	foreach ( $failures as $failure ) {
 		fwrite( STDERR, 'FAIL: ' . $failure . PHP_EOL );

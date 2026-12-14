@@ -153,6 +153,14 @@ No. Scheduling & Enquiries Manager does not automatically import the bookings, c
 
 
 
+= Do my saved booking-form designs still work after upgrading? =
+
+Yes. The twelve bundled designs now use JSON metadata (templates/01 to templates/12, config.json) instead of the old config.ini files. Their IDs, CSS and thumbnails are unchanged, so existing selections still resolve.
+
+= What are the smart admin wizards? =
+
+The Add Booking, Customers, Services, Workers, Equipment/Rooms and Locations forms show their fields step by step when JavaScript is on. Smart fill never saves a value until you submit the form.
+
 = Where do I get help? =
 
 
@@ -171,13 +179,11 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 == Hosted AI ==
 
-Hosted AI is optional. You do not need it to install the plugin, take bookings or use any feature that runs on your site. With no Titan Zero account the plugin works on its own and sends nothing to Titan Zero.
+Hosted AI is optional. The plugin installs, takes bookings and runs every on-site feature without it, and with no Titan Zero account it sends nothing to Titan Zero. It is part of this one plugin: there is no separate package or licence key, and no on-site feature is locked.
 
-To use it, an administrator opens the plugin's AI Services screen, enters the pairing code from their Titan Zero account, and then ticks the types of data the service may receive. Nothing is sent before both steps. No secret, company number or tenant ID is typed into the site: the pairing code is the only thing you enter. The same screen shows whether the site is paired, until when, and why a pairing stopped working (for example, it expired, Titan Zero ended it, or the site's ID changed), and lets you pair again with a new code. Moving the site to another Titan Zero company needs a code from that company and a tick to confirm the move; the old company's plan and your consent are cleared.
+To turn it on, an administrator enters the pairing code from their Titan Zero account on the AI Services screen, then ticks the types of data the service may receive. Nothing is sent before both steps, and the pairing code is the only thing typed in. The screen shows whether the site is paired, until when, and why a pairing stopped (it expired, Titan Zero ended it, or the site's ID changed). Moving the site to another Titan Zero company needs a code from that company and a tick to confirm; the old plan and consent are cleared.
 
-Consent can be withdrawn, or the site disconnected, on the same screen at any time. If Titan Zero ends the pairing, the plugin removes the pairing, the site key, the consent and the cached plan, and sends nothing more. If the service cannot be reached, or the monthly allowance is used up, the plugin falls back to its local rules and bookings keep working. AI only answers questions and proposes free times: a booking is saved only through the plugin's own booking form, after the customer confirms it.
-
-This is one plugin. Hosted AI does not install, load or require a separate package or licence key, and no feature that runs on your site is locked.
+Consent can be withdrawn, or the site disconnected, on the same screen at any time. If Titan Zero ends the pairing, the plugin removes the pairing, site key, consent and cached plan and sends nothing more. If the service cannot be reached or the monthly allowance is used up, the plugin falls back to its local rules and bookings keep working. AI only answers questions and proposes free times: a booking is saved only through the plugin's booking form, after the customer confirms it.
 
 == Titan Zero products ==
 
@@ -191,142 +197,104 @@ Privacy: https://titanzero.io/privacy/
 
 == External services ==
 
-
-
-Scheduling & Enquiries Manager connects to the external services below only when the site administrator configures a connector or turns on the relevant integration. Nothing is sent to the plugin author by default. The Titan Zero services are items 6, 7 and 8 below; each is off until an administrator turns it on, and the plugin works without any of them. The plugin does not load scripts, fonts or images from outside services on public pages.
-
-
+Scheduling & Enquiries Manager contacts the services below only when an administrator sets one up. Nothing is sent to the plugin author by default, and public pages load no scripts, fonts or images from outside services. Items 6 to 8 are the optional Titan Zero services; the plugin works without any of them.
 
 1. SMS gateway and phone system (optional, missed-call text-back)
 
-   What it is: an SMS gateway that you choose, and your phone system. The gateway address must be a secure HTTPS address. Your phone system or gateway sends events to this site's webhook: a missed or unanswered call, and an incoming text such as STOP. The plugin generates the webhook secret, shows it once, and each event must be signed with it: the X-TZFD-Timestamp and X-TZFD-Signature headers, with HMAC-SHA256 over the timestamp, a dot and the raw body. Requests more than five minutes off, or repeated, are refused. This site does not contact the phone system.
+   What it is: an SMS gateway and phone system that you choose. The gateway address must be HTTPS. Your phone system or gateway sends missed-call and incoming-text events (such as STOP) to this site's webhook, signed with a secret the plugin generates (HMAC-SHA256, in the X-TZFD-Timestamp and X-TZFD-Signature headers). Events more than five minutes old, or repeated, are refused.
 
-   Sent: after a missed call, this site sends the caller's phone number and one text message with the booking link to the gateway address you entered, with any authentication header you entered. If a caller replies STOP, UNSUBSCRIBE, END, CANCEL or QUIT, the number is recorded and no more texts are sent to it until the caller replies START.
+   Sent: after a missed call, the caller's phone number and one text with the booking link, to the gateway address and with any authentication header you entered. A caller who replies STOP, UNSUBSCRIBE, END, CANCEL or QUIT gets no more texts until they reply START.
 
-   Terms and privacy: the plugin does not include an SMS gateway or phone provider. Check the terms and privacy policy of the gateway and phone system you use before you turn this on. The separate Twilio option is described in item 5.
+   Terms and privacy: those of the gateway and phone system you use. The plugin includes neither.
 
-   Purpose: texting a caller back when a call is missed.
-
-
+   Purpose: texting a caller back after a missed call.
 
 2. Web page for service import (optional, setup wizard)
 
-   What it is: a web page with a price list or list of services that you name in the setup wizard. The address must be a secure HTTPS address.
+   What it is: an HTTPS page with a price list that you name in the setup wizard.
 
-   Sent: when you press Next on the import step with a web address entered, your site makes one ordinary web request for that page and reads its list items once. The request carries the usual details of a web request, such as your site's IP address. No customer data is sent. You then choose which items to keep. The page's owner sets its own terms and privacy policy.
+   Sent: one ordinary web request for that page when you press Next, with the usual request details such as your site's IP address. No customer data is sent. The page owner's terms and privacy policy apply.
 
-   Purpose: suggesting services from an existing price list or web page.
-
-
+   Purpose: suggesting services from an existing price list.
 
 3. Webhook endpoint (optional)
 
-   What it is: an HTTPS address and a signing secret (at least 32 characters) that you enter in the webhook add-on settings, such as your own app or automation tool.
+   What it is: an HTTPS address and a signing secret (at least 32 characters) that you enter in the webhook add-on settings.
 
-   Sent: a JSON message for each booking event, about one minute after the event, signed with HMAC-SHA256 using your secret. For a new booking it contains the booking ID, form ID and name, and for each appointment its ID, service, date, time slot, duration, price, quantity and status. For a status change it contains the booking ID and the new status. The default events do not include the customer's name, email address or phone number.
-
-   If the endpoint cannot be reached, or replies with a temporary error (a timeout, a redirect, 408, 425, 429 or 5xx), the plugin retries. It waits 1, 5, 15 and 60 minutes between attempts, so there are up to 5 attempts in total over about 80 minutes.
-
-   The receiving service sets its own terms and privacy policy.
+   Sent: a JSON message for each booking event, signed with HMAC-SHA256. A new booking sends the booking ID, form ID and name, and for each appointment its ID, service, date, time slot, duration, price, quantity and status. A status change sends the booking ID and new status. Customer names, email addresses and phone numbers are not included by default. A failed delivery is retried, up to 5 attempts over about 80 minutes. The receiving service's terms and privacy policy apply.
 
    Purpose: notifying another system when bookings change.
 
+4. WhatsApp and SMS links (not a connection)
 
-
-4. Links that open in a visitor's own app (not a connection)
-
-   The optional WhatsApp and SMS buttons below the booking form are links (a wa.me link for WhatsApp, an sms: link for texts). When a visitor taps one, their own phone or browser opens WhatsApp or their messaging app, and the visitor can edit the message before sending it. This site does not contact WhatsApp. WhatsApp terms: https://www.whatsapp.com/legal/terms-of-service Privacy: https://www.whatsapp.com/legal/privacy-policy
-
-
+   The optional buttons below the booking form are wa.me and sms: links that open the visitor's own app, where the visitor can edit the message before sending it. This site does not contact WhatsApp. Terms: https://www.whatsapp.com/legal/terms-of-service Privacy: https://www.whatsapp.com/legal/privacy-policy
 
 5. Twilio SMS (optional, off by default)
 
-   What it is: Twilio, a third-party messaging provider. It is used only when the site owner sets TZSEM_TWILIO_SMS_ENABLED to true in wp-config.php and also defines the Twilio account SID, auth token and sender number there. Nothing is sent to Twilio until then.
+   What it is: Twilio, a messaging provider, used only when TZSEM_TWILIO_SMS_ENABLED is true in wp-config.php and the Twilio account SID, auth token and sender number are defined there.
 
-   Sent: for a text that the site has approved for a recipient who has consented, this site sends the recipient's phone number, the sender number and the message text (up to 1,200 characters) to api.twilio.com. If the site owner also defines TZSEM_TWILIO_STATUS_CALLBACK_URL, Twilio is given that address for delivery status, and Twilio's status reports arrive at this site's tzsem/v1/twilio-status endpoint, which checks Twilio's signature before it accepts them.
+   Sent: for an approved text to a recipient who has consented, the recipient's phone number, the sender number and the message (up to 1,200 characters), to api.twilio.com. If TZSEM_TWILIO_STATUS_CALLBACK_URL is defined, Twilio sends delivery reports to this site's tzsem/v1/twilio-status endpoint, which checks Twilio's signature.
 
    Terms: https://www.twilio.com/legal/tos Privacy: https://www.twilio.com/legal/privacy
 
-   Purpose: sending approved missed-call and escalation texts through Twilio.
+   Purpose: sending approved missed-call and escalation texts.
 
 6. Titan Zero Central account pairing (optional, off until you enter a pairing code)
 
-   What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author. It is used only when an administrator enters a pairing code on the AI Services screen and presses Connect.
+   What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
 
-   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The signed reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service; a reply for another site, or one that is not signed with this site's key, is refused. After pairing, and then once an hour while the site stays paired, the plugin asks https://titanzero.pro/api/tzfd/entitlements which hosted plan the site has (Free, AI Assistant or AI Agent Team), sending this site's ID, its site key and a random one-time value. No customer or booking data is sent. A site owner can set a different address with the TZSEM_CENTRAL_URL or TZSEM_AI_PAIRING_ENDPOINT constant.
+   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. Then, once an hour while paired, to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (Free, AI Assistant or AI Agent Team). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_CENTRAL_URL or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
 
-   Kept on this site: the company the site is paired with, the pairing date and expiry, the site key and the last plan check. A pairing is valid for 365 days and then needs a new code. The pairing code is not stored.
+   Kept on this site: the paired company, the pairing dates, the site key and the last plan check. A pairing lasts 365 days. The pairing code is not stored.
 
-   Kept by Titan Zero: see the Titan Zero privacy policy below.
-
-   Consent and how to stop it: pairing is the administrator's choice, made by entering the code. Press Disconnect on the AI Services screen to stop these requests and remove the pairing, the site key and the cached plan. If Titan Central no longer accepts the site, the plugin does the same at the next plan check and shows that the pairing was ended.
+   How to stop it: press Disconnect on the AI Services screen. If Titan Zero stops accepting the site, the plugin removes the pairing at the next plan check and says so.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: connecting this site to a Titan Zero account for the optional hosted AI service, and turning the paid AI Assistant or AI Agent Team on or off to match the account's plan.
+   Purpose: linking the site to a Titan Zero account and matching its hosted plan.
 
 7. Titan Zero hosted AI service (optional, off until paired and consented)
 
-   What it is: the Titan Zero hosted AI service (superchargedat.work), run by the plugin author. It is used only after the site is paired (item 6) and an administrator has ticked at least one type of data on the AI Services screen. The hosted service chooses the AI model provider that processes a request; the plugin does not choose it, includes no model provider key and does not contact a model provider itself. The Titan Zero privacy policy below covers the providers it uses.
+   What it is: the Titan Zero hosted AI service (superchargedat.work), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The service chooses the AI model provider; the plugin holds no provider key and contacts no model provider itself.
 
-   Sent: for each request, this site's ID, the name of the feature, the consent given and the request itself, signed with a key unique to this site. In this version the only hosted request the plugin makes is an FAQ answer, when a visitor's question is not covered by your own approved answers: it sends the question and its language, and needs the FAQ data type to be ticked. The connector also accepts the paid AI Assistant and AI Agent Team features, which send only the data types the administrator ticked, for example booking or customer details; nothing in this version calls them. Each text value is limited to 2,000 characters and each request to 16 KB. Hosted AI Assistant and AI Agent Team requests are limited to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. In this version the only request is an FAQ answer when a visitor's question is not covered by your own approved answers: it sends the question and its language, and needs the FAQ data type to be ticked. The paid AI Assistant and AI Agent Team features would send only the ticked data types; nothing in this version calls them. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
 
-   Kept on this site: a log of each request's feature, result and time, never its content, kept for 30 days by default (an administrator can choose 1 to 365 days, or clear it) and monthly usage counts.
+   Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 
-   Kept by Titan Zero: see the Titan Zero privacy policy below.
-
-   Consent and how to stop it: nothing is sent until an administrator ticks the data types the service may receive. Consent is asked again after a new pairing or a change to the consent text. Press Revoke consent on the AI Services screen to stop all hosted AI requests at once, or Disconnect to also remove the pairing (item 6). If the hosted service says, in a reply signed with this site's key, that the site is no longer paired, the plugin removes the pairing, the site key, the consent and the cached plan, and sends nothing more.
+   How to stop it: press Revoke consent, or Disconnect to also remove the pairing. Consent is asked again after a new pairing or a change to the consent text. If the service replies, signed with this site's key, that the site is no longer paired, the plugin removes the pairing, site key, consent and cached plan.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: answering questions that the local rules cannot, and the paid AI Assistant and AI Agent Team services.
+   Purpose: answering questions that the local rules cannot, and the paid hosted services.
 
 8. Titan Zero hosted service contract (optional, off unless an administrator stores a contract key)
 
-   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that the Titan Zero hosted AI Assistant or AI Agent Team can call to read information from this site. It answers nothing until an administrator stores a contract key (at least 32 bytes) and the data areas the hosted service may read. There is no screen for this in this version.
+   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that the paid hosted services can call to read from this site. It answers nothing until an administrator stores a contract key (at least 32 bytes) and the data areas it may read. There is no screen for this in this version.
 
-   Sent: only what the request asks for and the administrator allowed, for this site's own business only: the service list (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, start and end time, service and status, without customer names or contact details), day-by-day booking counts, booking form fields (name, label, type, required) and a few settings (business name, time zone and currency). Every request must be signed and fresh and is used once. Requests to change bookings are refused.
+   Sent: only the allowed areas, for this site's own business: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
-   Consent and how to stop it: delete the contract key, or remove the allowed data areas, and every request is refused.
+   How to stop it: delete the contract key or the allowed data areas.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: letting the paid hosted services read your services, opening details and bookings to answer questions.
-
-
+   Purpose: letting the paid hosted services read your services, opening details and bookings.
 
 == Privacy ==
 
+Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services (External services, items 6 to 8) send data only after an administrator pairs the site and ticks the data types they may receive. The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
 
+The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 
-
-
-Bookings, customer details and settings are stored in your WordPress database. Scheduling & Enquiries Manager does not create an account, collect a licence key or report usage to the author.
-
-The plugin works on its own with no hosted service. The optional Titan Zero services (External services, items 6 to 8) send data only after an administrator pairs the site and ticks the data types the hosted AI may receive; consent can be withdrawn and the site disconnected on the AI Services screen. The plugin's hosted AI log holds the feature, result and time of each request, never its content, and is kept for 30 days by default. The plugin adds this to the suggested text for your privacy policy page.
-
-
-
-The personal data exporter is registered with the WordPress Export Personal Data tool. It covers booking records and staff contacts. Scheduling & Enquiries Manager maintains its own local customer records; additional plugins may have their own data stores and privacy handling. The WordPress erase tool deletes the booking records that match the requested email address, and removes client-portal sign-in links and sessions for that address. Local customer records are not erased by that tool; delete them in Scheduling & Enquiries Manager. Booking data remains when the plugin is deactivated or deleted, unless you add the constant described in the FAQ. 
-
-
-The client portal stores a one-time sign-in link and a 2-hour session in WordPress temporary storage (transients), which expire automatically. Only the keys are hashed. While those records exist, the client's email address is kept with them as entered. The sign-in email is sent through your site's mail setup, not an outside service.
-
-
+The client portal keeps a one-time sign-in link and a 2-hour session in WordPress temporary storage, which expire on their own. The sign-in email goes through your site's own mail setup.
 
 The IP address of each booking request is stored by default. To stop this, turn off "Store user's IP address?" under Settings, Booking rules.
 
 
-
 == Credits ==
 
+Scheduling & Enquiries Manager includes GPLv2 code derived from Appointment Hour Booking 1.5.98 by CodePeople (https://wordpress.org/plugins/appointment-hour-booking/) and is not endorsed by CodePeople. Upstream authorship is credited in LICENSE.txt, UPSTREAM.txt and THIRD-PARTY-NOTICES.txt.
 
-
-Scheduling & Enquiries Manager incorporates GPLv2-derived code from Appointment Hour Booking 1.5.98 by CodePeople (https://wordpress.org/plugins/appointment-hour-booking/). It is not endorsed by CodePeople. Upstream authorship and release history are credited in the LICENSE.txt, UPSTREAM.txt and THIRD-PARTY-NOTICES.txt files included with the plugin.
-
-
-
-Source code for the third-party scripts bundled with the plugin:
+Bundled third-party scripts and their source:
 
 * Papa Parse 5.7.0 (MIT), the CSV parser used by the admin builder: https://github.com/mholt/PapaParse (js/tzsemform-admin-fields/00_jquery.parse.min.js)
 
@@ -354,25 +322,14 @@ This plugin is licensed under the GNU General Public License, version 2 (GPLv2).
 
 == Source code ==
 
-
-
-The complete source code is in this plugin folder and is licensed under GPLv2. Nothing is obfuscated or encrypted. The public source and build steps for generated JavaScript are listed below.
-
-
+The complete source is in this plugin folder under GPLv2. Nothing is obfuscated or encrypted.
 
 * PHP, CSS and the plugin's own scripts are shipped as readable source.
-
-* Three files are minified or built and have a readable copy in the js/src folder: js/tzsemform-public.js, js/chart.js and js/tzsemform-admin-fields/00_jquery.parse.min.js. Their readable copies are js/src/tzsemform-public.src.js, js/src/chart.src.js and js/src/00_jquery.parse.src.js.
-
-* Three upstream scripts were minified in the upstream package and are shipped in readable form in their own place: tzsem-calendar/js/jquery.calendar.js, js/tzsemform-admin.js and js/jquery.validate.js. See UPSTREAM.txt.
-
-* To rebuild the public form script (js/tzsemform-public.js): open the js/src folder in a terminal, run "npm ci", then run "npm run build:public". The build needs Node.js 18 or later and the PHP command line. The required package.json, package-lock.json and build helper are bundled in js/src. Run "npm run check:public" to verify that the generated public bundle matches the shipped files without modifying them.
-
-* Chart.js (js/chart.js) is the official browser build (chart.umd.js) of Chart.js 4.6.1. Its readable copy is js/src/chart.src.js, and the full source is at https://github.com/chartjs/Chart.js.
-
-* The other third-party libraries are listed with their source links in the Credits section above.
-
-
+* js/tzsemform-public.js, js/chart.js and js/tzsemform-admin-fields/00_jquery.parse.min.js are built or minified. Their readable copies are in js/src (tzsemform-public.src.js, chart.src.js and 00_jquery.parse.src.js).
+* tzsem-calendar/js/jquery.calendar.js, js/tzsemform-admin.js and js/jquery.validate.js were minified upstream and are shipped in readable form. See UPSTREAM.txt.
+* To rebuild js/tzsemform-public.js, run "npm ci" and then "npm run build:public" in the js/src folder (Node.js 18 or later and the PHP command line). "npm run check:public" checks that the shipped file matches without changing it.
+* Chart.js (js/chart.js) is the official chart.umd.js build of Chart.js 4.6.1: https://github.com/chartjs/Chart.js
+* Other third-party libraries and their source links are listed under Credits.
 
 == Support ==
 
@@ -824,13 +781,3 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 = 3.0.127 =
 Booking submissions are now saved under the company that owns the calendar, and a calendar with no valid owner refuses submissions. Check that each calendar has an owner after upgrading. The site-wide chat bubble no longer appears on any page.
-
-== Template metadata ==
-
-The twelve bundled booking-form designs use JSON metadata (templates/01 through templates/12, config.json). The legacy config.ini descriptors are excluded from distribution. The original template IDs, CSS files and thumbnails are preserved so existing saved selections continue to resolve.
-
-== Smart admin wizards ==
-
-The Add Booking, native Customers, Services, Workers, Equipment/Rooms and Locations editing forms use step-by-step navigation when JavaScript is available. Values are never saved by smart fill until the administrator submits the original form.
-
-

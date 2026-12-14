@@ -26,7 +26,7 @@
  *   assertion fields plus feature_endpoint, the AI endpoint. It is signed with HMAC-SHA256 in the X-TZFD-Timestamp,
  *   X-TZFD-Nonce and X-TZFD-Signature headers, so the endpoint is covered by the same signature. The signature and
  *   every field are checked by TZSEM_Central_Tenant::connect(). The nonce must echo the request. The feature endpoint
- *   must be https with an exact host in feature_hosts() (default superchargedat.work, filter tzsem_ai_feature_hosts).
+ *   must be https with an exact host in feature_hosts() (default titanzero.pro plus two legacy exact hosts, filter tzsem_ai_feature_hosts).
  *   Subdomains, lookalike domains, http, a port or userinfo are refused. It is then set as the AI connector endpoint.
  * - A refused or failed exchange leaves the existing pairing and credential unchanged.
  * - Company switch (issue #543): a verified pairing for a different company than the stored one replaces the mapping
@@ -61,6 +61,8 @@ final class TZSEM_AI_Pairing {
     const SECRET_PATTERN  = '/^[0-9a-f]{64}$/D';
     const SITE_PATTERN    = '/^[A-Za-z0-9_.-]{1,64}$/D';
     const FEATURE_HOSTS_FILTER = 'tzsem_ai_feature_hosts';
+    /** Canonical Supercharged platform host (owner decision 2026-12-14). */
+    const FEATURE_HOST_CANONICAL = 'titanzero.pro';
     const FEATURE_HOST_DEFAULT = 'superchargedat.work';
     /** SuperchargedAt.Work's app host (owner decision 2026-12-13). Also allowed by default. */
     const FEATURE_HOST_APP     = 'app.superchargedat.work';
@@ -197,7 +199,7 @@ final class TZSEM_AI_Pairing {
         }
         if ( '' === $echo || ! hash_equals( $nonce, $echo ) ) { return self::result( 'invalid_response', array( 'reason' => 'nonce_not_echoed' ) ); }
 
-        // The AI endpoint is signed with the rest of the body. It must be https on the pairing endpoint's host.
+        // The AI endpoint is signed with the rest of the body and must match a trusted exact HTTPS host.
         $feature = is_string( $data['feature_endpoint'] ) ? $data['feature_endpoint'] : '';
         if ( ! self::feature_endpoint_allowed( $feature ) ) {
             return self::result( 'invalid_response', array( 'reason' => 'endpoint_invalid' ) );
@@ -288,11 +290,11 @@ final class TZSEM_AI_Pairing {
     }
 
     /**
-     * The hosts the AI feature endpoint may be on. Default: superchargedat.work and app.superchargedat.work. The
+     * The hosts the AI feature endpoint may be on. Default: titanzero.pro and the two legacy hosts. The
      * filter tzsem_ai_feature_hosts replaces the list. A non-array result allows nothing; non-string entries are dropped.
      */
     public static function feature_hosts() {
-        $default = array( self::FEATURE_HOST_DEFAULT, self::FEATURE_HOST_APP );
+        $default = array( self::FEATURE_HOST_CANONICAL, self::FEATURE_HOST_DEFAULT, self::FEATURE_HOST_APP );
         $hosts   = function_exists( 'apply_filters' )
             ? apply_filters( 'tzsem_ai_feature_hosts', $default )
             : $default;

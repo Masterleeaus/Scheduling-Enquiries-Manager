@@ -249,17 +249,17 @@ Scheduling & Enquiries Manager connects to the external services below only when
 
    Purpose: sending approved missed-call and escalation texts through Twilio.
 
-6. Titan Zero Central account pairing (optional, off until you enter a pairing code)
+6. Supercharged account pairing (optional, off until you enter a pairing code)
 
-   What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author. It is used only when an administrator enters a pairing code on the AI Services screen and presses Connect.
+   What it is: Supercharged (titanzero.pro), the Titan Zero business platform run by the plugin author. It is used only when an administrator enters a pairing code on the AI Services screen and presses Connect.
 
-   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The signed reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service; a reply for another site, or one that is not signed with this site's key, is refused. After pairing, and then once an hour while the site stays paired, the plugin asks https://titanzero.pro/api/tzfd/entitlements which hosted plan the site has (Free, AI Assistant or AI Agent Team), sending this site's ID, its site key and a random one-time value. No customer or booking data is sent. A site owner can set a different address with the TZSEM_CENTRAL_URL or TZSEM_AI_PAIRING_ENDPOINT constant.
+   Sent: one HTTPS request to https://titanzero.pro/api/tzfd/pair with this site's ID, a random one-time value and the pairing code. No customer or booking data is sent. The signed reply tells the plugin which Titan Zero company the site belongs to and the address of the hosted AI service; a reply for another site, or one that is not signed with this site's key, is refused. After pairing, and then once an hour while the site stays paired, the plugin asks https://titanzero.pro/api/tzfd/entitlements which hosted plan the site has (Free, AI Assistant or AI Agent Team), sending this site's ID, its site key and a random one-time value. No customer or booking data is sent. A site owner can set a different address with the TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant.
 
    Kept on this site: the company the site is paired with, the pairing date and expiry, the site key and the last plan check. A pairing is valid for 365 days and then needs a new code. The pairing code is not stored.
 
    Kept by Titan Zero: see the Titan Zero privacy policy below.
 
-   Consent and how to stop it: pairing is the administrator's choice, made by entering the code. Press Disconnect on the AI Services screen to stop these requests and remove the pairing, the site key and the cached plan. If Titan Central no longer accepts the site, the plugin does the same at the next plan check and shows that the pairing was ended.
+   Consent and how to stop it: pairing is the administrator's choice, made by entering the code. Press Disconnect on the AI Services screen to stop these requests and remove the pairing, the site key and the cached plan. If Supercharged no longer accepts the site, the plugin does the same at the next plan check and shows that the pairing was ended.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 

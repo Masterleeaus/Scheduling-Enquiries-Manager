@@ -476,5 +476,10 @@ $sent = json_decode( $GLOBALS['tz_calls'][0]['body'], true );
 check( 'I6 TZSEM_CENTRAL_SITE_ID is the site id sent in the body and the header, and pairs', 'paired' === $r['status'] && 'provisioned-site.01' === $sent['site'] && 'provisioned-site.01' === $GLOBALS['tz_calls'][0]['headers']['X-TZFD-Site'] );
 check( 'I7 with TZSEM_CENTRAL_SITE_ID nothing is generated into the site id option', ! array_key_exists( TZSEM_AI_Pairing::SITE_OPTION, $GLOBALS['tz_opts'] ) );
 
+// Titan Central was retired (Supercharged #471). The newer TZSEM_SUPERCHARGED_URL wins over the older TZSEM_CENTRAL_URL.
+define( 'TZSEM_SUPERCHARGED_URL', 'https://supercharged.example.test/' );
+check( 'I8 TZSEM_SUPERCHARGED_URL wins over TZSEM_CENTRAL_URL, without the trailing slash', 'https://supercharged.example.test' === TZSEM_AI_Pairing::central_url() );
+check( 'I9 TZSEM_AI_PAIRING_ENDPOINT still wins over TZSEM_SUPERCHARGED_URL', ENDPOINT === TZSEM_AI_Pairing::endpoint() );
+
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

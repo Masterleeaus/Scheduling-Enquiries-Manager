@@ -53,11 +53,11 @@ The owner said to apply these, using any answer they had given earlier first. Wh
 3. Company-0 opt-outs: no migration added. The owner said on 2026-12-13 that no site runs the plugin yet, and opt-outs now need a company, so no company-0 rows can exist.
 4. Licence: `class-tzsem-business-knowledge.php` and `class-tzsem-business-facts-answer.php` now say GPL-2.0-only.
 5. Release commit: still the owner's.
-6. Guided booking: off by default (already the code).
+6. Guided booking: off by default (already the code). The reservation source from stored bookings and holds is built (PR #545).
 7. Guided booking privacy text: the A17 draft is shown under the guided panel and added to the privacy policy text.
 8. Get-started records: consent wording, "kept until cleared" and the conversion definition approved as they stand.
 9. Pro link: the neutral wording from A9 ("A screen in this plugin, on this site. No registration is needed.") is kept, with no price claim, because paid AI upgrades exist (owner note of 2026-11-18).
-10. Reports D1 to D4: definitions approved as recommended. The screens and storage they need are not built yet; that is the next piece of work.
+10. Reports D1 to D4: definitions approved as recommended and built in PR #547: enquiry-to-booking link, first logged reply, conversion by lead source, median first reply, saved views for administrators, customers by service and location. T4 revenue shows a note instead of a figure, because the plugin records no payments (D1 counts only payments the plugin records).
 11. Utilisation: optional "bookable hours per week" per location (1 to 168), and a utilisation section in the booking report that stays blank when unset.
 12. Hosted 501 operations: settings.get (business name, time zone, currency) and form_fields.list (name, label, type, required) now answer; staff.list and transaction.list stay 501.
 13. Approved agent calls: counted once toward the hourly ceiling.
@@ -96,7 +96,7 @@ The owner said to apply these, using any answer they had given earlier first. Wh
 
 ### #365
 - T1 lead source per enquiry: **Done** (A8, report screen).
-- T2, T3, T4, T6, T7: **Decision** 10.
+- T2, T3, T4, T6, T7: **Done** in PR #547 (Decision 10). T4 shows a note until the plugin records payments.
 - T5 utilisation: booked minutes **Done**; rate **Decision** 11.
 - T8 permission and regression tests: **Done** for the new paths (A8).
 - T9 and closing boxes: **Sign-off**.

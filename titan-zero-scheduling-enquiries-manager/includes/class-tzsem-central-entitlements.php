@@ -24,7 +24,8 @@
  *   free clears the paid levels at once; assistant and agent_team switch them on.
  * - Central unreachable, rate limited, unavailable or an invalid answer: the cache is left as it is, so a paid level
  *   keeps working until the cache expires and then the site falls back to Free (docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md).
- * - 401 (site revoked, or a secret Central no longer accepts): the cached level is removed at once, so the site is Free.
+ * - 401 (site revoked, or a secret Central no longer accepts): the pairing ends at once (TZSEM_AI_Connector::pairing_revoked()):
+ *   the cached level, the pairing, the secret, the endpoint and consent are removed, so the site is Free and sends nothing.
  * - Local booking, customers, calendars and rules never depend on this class.
  *
  * Checked hourly by WP-Cron (hook tzsem_central_entitlements_refresh) while the site is paired, right after a
@@ -153,8 +154,16 @@ final class TZSEM_Central_Entitlements {
             return self::finish( 'ok', $now, array( 'plan_level' => $level ) );
         }
         if ( 401 === $http ) {
-            // Central does not accept this site any more (revoked, or the secret was rotated): no paid level stays on.
-            self::forget();
+            // Central does not accept this site any more (revoked, or a secret it no longer accepts). Issue #543: the
+            // pairing ends here, not only the paid level, so no hosted request is sent on a pairing Central has
+            // dropped. The pairing, secret, endpoint, consent and cached plan are removed and the revocation is
+            // recorded for the AI Services screen. The owner pairs again with a new code. Local data is not touched.
+            if ( class_exists( 'TZSEM_AI_Connector' ) ) {
+                TZSEM_AI_Connector::pairing_revoked();
+            } else {
+                self::forget();
+                if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::revoke( $now ); }
+            }
             return self::finish( 'unauthenticated', $now, array( 'http_status' => 401 ) );
         }
         $map    = array( 429 => 'rate_limited', 503 => 'unavailable', 409 => 'replayed' );

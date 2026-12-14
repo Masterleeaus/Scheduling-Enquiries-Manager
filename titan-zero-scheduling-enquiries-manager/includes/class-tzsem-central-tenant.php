@@ -27,6 +27,7 @@ final class TZSEM_Central_Tenant {
     const SECRET_OPTION   = 'tzsem_central_tenant_secret'; // per-site credential, autoload off
     const NONCE_OPTION    = 'tzsem_central_pairing_nonces'; // consumed nonces => hash => time
     const AUDIT_OPTION    = 'tzsem_central_tenant_audit';   // company UUIDs and times only, never secrets
+    const ENDED_OPTION    = 'tzsem_central_pairing_ended';  // why the last pairing ended without the owner: reason and time only
     const MIN_SECRET      = 32;                      // characters
     const MAX_BODY_BYTES  = 8192;
     const SKEW            = 300;                     // seconds either side of the site clock
@@ -149,6 +150,7 @@ final class TZSEM_Central_Tenant {
         );
         update_option( self::OPTION, $record, false );
         update_option( self::SECRET_OPTION, $secret, false );
+        delete_option( self::ENDED_OPTION ); // a verified pairing replaces any earlier revocation notice
         self::remember_nonce( $headers, $now );
         self::audit( $action, $claims['company_uuid'], $now );
         return array( 'ok' => true, 'reason' => $action, 'company_uuid' => $claims['company_uuid'] );
@@ -184,13 +186,85 @@ final class TZSEM_Central_Tenant {
 
     /**
      * Removes the pairing reference and the site credential. Local bookings, customers, settings and
-     * integer company_id values stay exactly as they were.
+     * integer company_id values stay exactly as they were. An owner's disconnect also clears any earlier
+     * revocation notice, so the screen starts again from "not paired".
      */
     public static function disconnect( $now = null ) {
+        return self::remove( 'disconnect', null === $now ? time() : (int) $now );
+    }
+
+    /**
+     * Titan Central or the hosted service said this site is no longer paired (issue #543). Removes the pairing and
+     * the site credential like disconnect(), and records why and when, so the AI Services screen can tell the
+     * owner what happened and offer to pair again. Only the reason and the time are kept: never a secret.
+     */
+    public static function revoke( $now = null ) {
+        $now = null === $now ? time() : (int) $now;
+        self::remove( 'revoked', $now );
+        update_option( self::ENDED_OPTION, array( 'reason' => 'revoked', 'at' => $now ), false );
+        return true;
+    }
+
+    /** Why the last pairing ended without the owner (reason revoked, time), or null. */
+    public static function ended() {
+        $e = get_option( self::ENDED_OPTION, null );
+        if ( ! is_array( $e ) || ! isset( $e['reason'] ) || 'revoked' !== $e['reason'] ) { return null; }
+        return array( 'reason' => 'revoked', 'at' => isset( $e['at'] ) ? (int) $e['at'] : 0 );
+    }
+
+    /**
+     * Pairing health for the AI Services screen (issue #543). No network call and no secret in the answer.
+     *
+     * state: active (hosted calls may be sent), not_paired, revoked (Central or the hosted service ended it),
+     *        expired, site_changed (the Site ID is not the one that was paired), no_hosted (paired without
+     *        hosted.request), broken (unknown record version, invalid record or missing credential).
+     *
+     * @param string   $site_id This site's current Site ID.
+     * @param int|null $now     Unix time.
+     * @return array{state:string, company_uuid:string, expires_at:int, ended_at:int}
+     */
+    public static function health( $site_id, $now = null ) {
+        $now    = null === $now ? time() : (int) $now;
+        $record = get_option( self::OPTION, null );
+        if ( ! is_array( $record ) ) {
+            $ended = self::ended();
+            return array(
+                'state'        => null === $ended ? 'not_paired' : $ended['reason'],
+                'company_uuid' => '',
+                'expires_at'   => 0,
+                'ended_at'     => null === $ended ? 0 : $ended['at'],
+            );
+        }
+        $map = array(
+            'resolved'             => 'active',
+            'pairing_expired'      => 'expired',
+            'site_mismatch'        => 'site_changed',
+            'operation_not_paired' => 'no_hosted',
+        );
+        $r = self::resolve( $site_id, self::OPERATION_HOSTED, $now );
+        return array(
+            'state'        => isset( $map[ $r['reason'] ] ) ? $map[ $r['reason'] ] : 'broken',
+            'company_uuid' => isset( $record['company_uuid'] ) && self::is_company_uuid( $record['company_uuid'] ) ? $record['company_uuid'] : '',
+            'expires_at'   => isset( $record['expires_at'] ) ? (int) $record['expires_at'] : 0,
+            'ended_at'     => 0,
+        );
+    }
+
+    /**
+     * True when the stored pairing no longer holds (expired, Site ID changed, or a broken record), so a new
+     * verified pairing may replace it without the explicit company switch. A valid pairing, or one without
+     * hosted.request that Central still holds, keeps the switch rule.
+     */
+    public static function replaceable( $site_id, $now = null ) {
+        return in_array( self::health( $site_id, $now )['state'], array( 'expired', 'site_changed', 'broken' ), true );
+    }
+
+    private static function remove( $action, $now ) {
         $current = self::current();
         delete_option( self::SECRET_OPTION );
         delete_option( self::OPTION );
-        if ( null !== $current ) { self::audit( 'disconnect', $current['company_uuid'], null === $now ? time() : (int) $now ); }
+        delete_option( self::ENDED_OPTION );
+        if ( null !== $current ) { self::audit( $action, $current['company_uuid'], $now ); }
         return true;
     }
 

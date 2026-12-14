@@ -17,9 +17,25 @@ $other   = $company + 1000;
 srw_check( 'company resolves for the test site', $company > 0, 'company=' . $company );
 $tag = substr( md5( uniqid( '', true ) ), 0, 8 );
 
-// Approved facts for this company, so drafts and sends are not blocked by missing facts.
-TZSEM_Scoped_Store::update( 'tz_sem_business_profile', array( 'name' => 'Sparkle ' . $tag ), $company );
-TZSEM_Scoped_Store::update( 'tz_sem_ai_opening_hours', 'Mon-Fri 8am-5pm', $company );
+// Approved facts for this company, so drafts and sends are not blocked by missing facts. Since #400 T6 they come only
+// from published knowledge builder entries (sources business_name and opening_hours); the site's own entries are kept
+// aside and put back at the end.
+if ( ! class_exists( 'TZSEM_Ai_Knowledge_Builder' ) ) {
+    require_once WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-knowledge-builder.php';
+}
+wp_set_current_user( 1 );
+$srw_kb_orig = get_option( TZSEM_Ai_Knowledge_Builder::OPTION, null );
+$srw_facts   = array(
+    array( 'id' => 'business_name', 'text' => 'Sparkle ' . $tag, 'approved' => true ),
+    array( 'id' => 'opening_hours', 'text' => 'Mon-Fri 8am-5pm', 'approved' => true ),
+);
+$srw_kb_ok = true;
+foreach ( array( array( 'What is the name of your business?', 'Sparkle ' . $tag, 'business_name' ), array( 'What are your opening hours?', 'Mon-Fri 8am-5pm', 'opening_hours' ) ) as $srw_e ) {
+    $srw_saved = TZSEM_Ai_Knowledge_Builder::save_draft( $company, null, $srw_e[0], $srw_e[1], array( $srw_e[2] ), time(), 1 );
+    $srw_pub   = ! empty( $srw_saved['ok'] ) ? TZSEM_Ai_Knowledge_Builder::publish( $company, $srw_saved['id'], $srw_facts, time(), 1 ) : array();
+    if ( empty( $srw_pub['ok'] ) ) { $srw_kb_ok = false; }
+}
+srw_check( 'facts: business name and opening hours published as knowledge entries', $srw_kb_ok );
 
 $own_id = TZSEM_Lead_Intake::receive( array( 'company_id' => $company, 'name' => 'Owner ' . $tag, 'email' => 'owner-' . $tag . '@example.test', 'enquiry' => 'Own enquiry ' . $tag ) );
 $oth_id = TZSEM_Lead_Intake::receive( array( 'company_id' => $other, 'name' => 'Other ' . $tag, 'email' => 'other-' . $tag . '@example.test', 'enquiry' => 'Other enquiry ' . $tag ) );
@@ -81,7 +97,10 @@ unset( $_GET['enquiry'] );
 srw_check( 'hooks: send action is registered for admin-post only', false !== has_action( 'admin_post_' . TZSEM_AI_Smart_Reply_Screen::SEND_ACTION ) );
 srw_check( 'hooks: no cron hook sends smart replies', ! wp_next_scheduled( 'tzsem_smart_reply_auto_send' ) );
 
-TZSEM_Scoped_Store::delete( 'tz_sem_business_profile', $company );
-TZSEM_Scoped_Store::delete( 'tz_sem_ai_opening_hours', $company );
+if ( null === $srw_kb_orig ) {
+    delete_option( TZSEM_Ai_Knowledge_Builder::OPTION );
+} else {
+    update_option( TZSEM_Ai_Knowledge_Builder::OPTION, $srw_kb_orig, false );
+}
 
 echo 'Summary: ' . $GLOBALS['srw_pass'] . ' passed, ' . $GLOBALS['srw_fail'] . " failed\n";

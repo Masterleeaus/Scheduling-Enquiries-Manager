@@ -180,7 +180,9 @@ final class TZSEM_Ai_Setup_Check {
 			$list = is_array( $edits['value'] ?? null ) ? $edits['value'] : (array) $suggestion['value'];
 			$clean = array();
 			foreach ( $list as $t ) {
-				$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( (string) $t ) ), '-' );
+				// Markup is removed before the slug is made, so "<b>x</b>" gives "x" and not a "b-x-b" tag (#400 T5).
+				$t    = TZSEM_Ai_Free_Core::plain_text( is_scalar( $t ) ? (string) $t : '', 120 );
+				$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $t ) ), '-' );
 				if ( '' !== $slug && ! in_array( $slug, $clean, true ) ) { $clean[] = $slug; }
 			}
 			return array( 'ok' => true, 'value' => array_slice( $clean, 0, self::MAX_TAGS ) );

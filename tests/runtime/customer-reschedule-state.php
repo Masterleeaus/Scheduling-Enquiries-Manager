@@ -67,7 +67,14 @@ if ( 'setup' === $mode ) {
 		echo "FAIL reschedule setup -- calendar 1 does not exist\n";
 		exit( 1 );
 	}
-	$original_reminder = class_exists( 'TZSEM_Addon_Support' ) ? TZSEM_Addon_Support::form_settings( TZSEM_Reminder::KEY, 1, TZSEM_Reminder::defaults() ) : null;
+	// A site with no add-on switched on (for example one upgraded from 3.0.128 with none active) does not load the
+	// add-on files, so the reminder add-on class is absent in this process. Load the audited add-on list the way the
+	// plugin does once any add-on is on; the list itself is switched on below and restored by the restore mode.
+	if ( ! class_exists( 'TZSEM_Reminder' ) && class_exists( 'TZSEM_Addon_Loader' ) ) {
+		$tzsem_rs_addons = dirname( ( new ReflectionClass( 'TZSEM_Addon_Loader' ) )->getFileName(), 2 ) . '/addons';
+		foreach ( TZSEM_Addon_Loader::files( $tzsem_rs_addons ) as $tzsem_rs_file ) { require_once $tzsem_rs_file; }
+	}
+	$original_reminder = class_exists( 'TZSEM_Addon_Support' ) && class_exists( 'TZSEM_Reminder' ) ? TZSEM_Addon_Support::form_settings( TZSEM_Reminder::KEY, 1, TZSEM_Reminder::defaults() ) : null;
 	// The reminder add-on re-queues reminders on a reschedule only while it is active. The CI add-on list does not
 	// include it, so enable it for this run (the list is restored by the restore mode).
 	$addons_scoped = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::get_for_boot( 'tz_sem_addons_active_list', array() ) : array();
@@ -141,7 +148,7 @@ if ( 'setup' === $mode ) {
 	// The reminder add-on queues one reminder per appointment when a booking is saved. Mirror that for this row.
 	$hours  = tzsem_rs_reminder_hours();
 	$before = array();
-	if ( $hours > 0 && class_exists( 'TZSEM_Timed_Notices' ) ) {
+	if ( $hours > 0 && class_exists( 'TZSEM_Timed_Notices' ) && class_exists( 'TZSEM_Reminder' ) ) {
 		TZSEM_Timed_Notices::schedule_booking( array( 'itemnumber' => $id, 'formid' => $form_id, 'apps' => array( $app ) ),
 			TZSEM_Reminder::KEY, TZSEM_Reminder::HOOK, 'start', -1, TZSEM_Reminder::defaults(), $company );
 		$before = tzsem_rs_reminder_times( $id );

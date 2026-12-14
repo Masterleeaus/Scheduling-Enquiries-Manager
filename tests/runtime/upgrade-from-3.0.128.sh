@@ -7,7 +7,7 @@
 # WordPress does not run the activation hook on a file-replacement update; deactivate and reactivate is the
 # closest reproducible equivalent, and it is what the plugin's install routines run on.
 #
-# Usage: tests/runtime/upgrade-from-3.0.128.sh      Env: SAME_VERSION_OK (default 1, same-version release ZIP), BASE_SHA (default 22dc106^), BASE_ZIP (release ZIP path at BASE_SHA), WP_CLI, TZSEM_RT_DB_ADMIN, UPGRADE_MULTISITE=1 (provision a network with a second site, seed both sites, and run the same upgrade and downgrade on each)
+# Usage: tests/runtime/upgrade-from-3.0.128.sh      Env: SAME_VERSION_OK (default 1, same-version release ZIP), BASE_SHA (default 22dc106^), BASE_ZIP (release ZIP path at BASE_SHA), WP_CLI, TZSEM_RT_DB_ADMIN, UPGRADE_MULTISITE=1 (provision a network with a second site, seed both sites, and run the same upgrade and downgrade on each), UPGRADE_E2E=1 (after the upgrade, serve the upgraded site on UPGRADE_E2E_PORT, default 8090, and run the customer journeys over HTTP: oversell-http-tests.sh, customer-cancel-http-tests.sh and customer-reschedule-http-tests.sh), TZSEM_RT_WP_VERSION (WordPress core for the disposable site; empty means latest)
 # Exit:  0 all upgrade checks passed; 1 a check failed; 3 prerequisites missing.
 set -u
 
@@ -31,7 +31,7 @@ SERVER_PID=""
 
 say() { echo "$*" | tee -a "$LOG"; }
 cleanup() {
-  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
+  if [ -n "$SERVER_PID" ]; then pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null; fi
   if [ -n "${DB:-}" ]; then mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e "DROP DATABASE IF EXISTS \`$DB\`" 2>/dev/null; fi
   rm -rf "$WORK/wp"
 }
@@ -66,6 +66,16 @@ if [ "$OLD_VER" = "$NEW_VER" ] && [ "${SAME_VERSION_OK:-0}" != 1 ]; then
 fi
 
 # 2. Site on the old plugin.
+# End-to-end run on the upgraded site (issue #462): the site is served by PHP's built-in server on its own port, so its
+# URL must be that address from the start (WordPress stores it at install).
+E2E="${UPGRADE_E2E:-0}"
+if [ "$E2E" = 1 ]; then
+  [ "${UPGRADE_MULTISITE:-0}" = 1 ] && { say "FAIL upgrade -- UPGRADE_E2E=1 runs on a single site only"; exit 3; }
+  E2E_PORT="${UPGRADE_E2E_PORT:-8090}"
+  export TZSEM_RT_URL="http://127.0.0.1:$E2E_PORT"
+  say "End-to-end run after the upgrade: UPGRADE_E2E=1 on $TZSEM_RT_URL"
+fi
+[ -n "${TZSEM_RT_WP_VERSION:-}" ] && say "WordPress core for the disposable site: $TZSEM_RT_WP_VERSION"
 MS_ARGS=()
 if [ "${UPGRADE_MULTISITE:-0}" = 1 ]; then MS_ARGS=(--multisite); say "Network (multisite) run: UPGRADE_MULTISITE=1"; fi
 PROV="$("$HERE/provision-wp-site.sh" "$WORK/wp" "$OLD_PLUGIN" "${MS_ARGS[@]}" 2>>"$LOG")" || { say "FAIL provision -- see $LOG"; exit 1; }
@@ -145,6 +155,32 @@ if [ "$SEEDED" = 1 ]; then run_php verify; [ -z "$SITE2_URL" ] || run_php2 verif
 say "--- location registry written on $NEW_VER"
 run_loc locseed 1
 run_loc locverify 1
+
+# 3b. Customer journeys over HTTP on the upgraded site (issue #462): booking with the slot hold and oversell prevention,
+#     customer cancel through the signed link and the customer outbox, and reschedule with the outbox and the reminder
+#     queue. The same scripts as the fresh-site CI step; each prints PASS and FAIL lines into this log, and a script that
+#     exits non-zero without a FAIL line is counted as a failure here. The downgrade below then runs on the site those
+#     journeys used, so the seeded data must survive real customer activity as well.
+if [ "$E2E" = 1 ]; then
+  say "--- end to end on the upgraded site ($NEW_VER, upgraded from $OLD_VER)"
+  ( cd "$WORK/wp" && PHP_CLI_SERVER_WORKERS=4 exec php -S "127.0.0.1:$E2E_PORT" -t "$WORK/wp" ) > "$WORK/server.log" 2>&1 < /dev/null &
+  SERVER_PID=$!
+  code=""
+  for i in $(seq 1 30); do code="$(curl -s -o /dev/null -w '%{http_code}' "$TZSEM_RT_URL/" || true)"; [ "$code" = "200" ] && break; sleep 1; done
+  if [ "$code" != "200" ]; then
+    say "FAIL [upgraded] web server -- $TZSEM_RT_URL/ answered '${code:-none}'"
+  else
+    say "PASS [upgraded] web server answers on the upgraded site"
+    for script in oversell-http-tests.sh customer-cancel-http-tests.sh customer-reschedule-http-tests.sh; do
+      say "--- $script on the upgraded site"
+      B="$TZSEM_RT_URL" WP_ROOT="$WORK/wp" WP_CLI="$WP_CLI" bash "$HERE/$script" > "$WORK/e2e.out" 2>&1
+      rc=$?
+      tee -a "$LOG" < "$WORK/e2e.out"
+      if [ "$rc" -ne 0 ] && ! grep -q '^FAIL ' "$WORK/e2e.out"; then say "FAIL [upgraded] $script -- exit status $rc with no FAIL line"; fi
+    done
+  fi
+  if [ -n "$SERVER_PID" ]; then pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""; fi
+fi
 
 # 4. Downgrade back to the old folder: the same data must still read.
 say "--- downgrade back to $OLD_VER"

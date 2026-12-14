@@ -83,14 +83,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { php: "8.3", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
-          - { php: "8.1", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
-          - { php: "8.2", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
-          - { php: "8.4", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
-          - { php: "8.3", wp: "6.6", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
+          # upgrade_wp is the WordPress core of the upgrade-from-3.0.128 sites (issue #462). The 3.0.128 base declares
+          # "Requires at least: 7.0", so it cannot be installed on 6.6: the 6.6 entries run the upgrade on 7.0, the base's own
+          # minimum, and every other entry on the latest WordPress. Each entry keeps its own PHP version.
+          - { php: "8.3", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "latest" }
+          - { php: "8.1", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "latest" }
+          - { php: "8.2", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "latest" }
+          - { php: "8.4", wp: "latest", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "latest" }
+          - { php: "8.3", wp: "6.6", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "7.0" }
           # Issue #428: the declared minimum (Requires PHP: 7.4) with the plugin minimum WordPress (6.6).
-          - { php: "7.4", wp: "6.6", db: "mariadb:10.11", db_label: "MariaDB 10.11" }
-          - { php: "8.3", wp: "latest", db: "mysql:8.0", db_label: "MySQL 8.0" }
+          - { php: "7.4", wp: "6.6", db: "mariadb:10.11", db_label: "MariaDB 10.11", upgrade_wp: "7.0" }
+          - { php: "8.3", wp: "latest", db: "mysql:8.0", db_label: "MySQL 8.0", upgrade_wp: "latest" }
     services:
       db:
         image: ${{ matrix.db }}
@@ -246,6 +249,35 @@ jobs:
           for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
+      - name: Hosted-service contract over HTTP with a disposable contract key (issue #458)
+        run: |
+          set -o pipefail
+          cd "$WP_DIR"
+          LOG="$RUNNER_TEMP/service-contract.log"
+          : > "$LOG"
+          # The same provisioning as tests/runtime/run-wp-runtime.sh: a random test key and the read-only agent scopes,
+          # stored on this disposable site only. The key is masked in the log and removed again when the step ends.
+          LINES="$(php "$WP_CLI" --allow-root --path="$WP_DIR" eval '$k = bin2hex(random_bytes(32)); update_option("tzsem_hosted_contract_key", $k, false); update_option("tzsem_hosted_contract_scopes", array("read_settings", "read_services", "read_locations", "read_bookings", "read_reports", "read_forms", "read_transactions"), false); echo "\nTZSEM_RT_CONTRACT_KEY=" . $k . "\nTZSEM_RT_CONTRACT_TENANT=" . (int) TZSEM_Scoped_Store::company_id() . "\n";' --user=1 | grep '^TZSEM_RT_CONTRACT_' || true)"
+          KEY="$(printf '%s\n' "$LINES" | sed -n 's/^TZSEM_RT_CONTRACT_KEY=//p')"
+          TENANT="$(printf '%s\n' "$LINES" | sed -n 's/^TZSEM_RT_CONTRACT_TENANT=//p')"
+          [ -n "$KEY" ] && echo "::add-mask::$KEY"
+          remove_key() { php "$WP_CLI" --allow-root --path="$WP_DIR" eval 'delete_option("tzsem_hosted_contract_key"); delete_option("tzsem_hosted_contract_scopes");' --user=1 || true; }
+          trap remove_key EXIT
+          if [ -z "$KEY" ] || [ -z "$TENANT" ] || [ "$TENANT" -lt 1 ]; then echo "FAIL contract setup -- could not store the test contract key"; exit 1; fi
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          # The server started in an earlier step may not answer here; start it again in its own session if needed.
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true)" != "200" ]; then
+            setsid nohup php -S localhost:$WP_PORT -t "$WP_DIR" > "$GITHUB_WORKSPACE/server-contract.log" 2>&1 < /dev/null &
+            for i in $(seq 1 30); do c=$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true); [ "$c" = "200" ] && break; sleep 1; done
+            test "$c" = "200"
+          fi
+          rc=0
+          B="$WP_URL" KEY="$KEY" TENANT="$TENANT" bash service-contract-http-tests.sh 2>&1 | tee -a "$LOG" || rc=$?
+          if grep -q '^FAIL ' "$LOG"; then echo "Contract checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          [ "$rc" -eq 0 ] || { echo "service-contract-http-tests.sh exited with status $rc"; exit 1; }
+          for check in 'valid signed capability.check allowed' 'same signed envelope replayed refused' 'tampered payload refused' 'wrong key refused' 'other tenant refused' 'unscoped read refused' 'settings read returns nothing outside the allowlist' 'booking list answers with appointments' 'stale timestamp refused'; do
+            grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
       - name: Extra WordPress test files (if any)
         run: |
           cd "$WP_DIR"
@@ -261,6 +293,8 @@ jobs:
           # Some of these files print FAIL lines and still exit 0 (quote-request-runtime-tests.php and
           # security-runtime-tests.php have no exit status), so the step gates on the log like the runtime step.
           if grep -q '^FAIL ' "$LOG"; then echo "Extra WordPress checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
+          grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
       - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
         run: |
           cd "$WP_DIR"
@@ -284,14 +318,35 @@ jobs:
         run: |
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/uninstall-wipe-check.php" --user=1
-      - name: Upgrade and downgrade from 3.0.128 (own disposable site)
+      - name: Upgrade and downgrade from 3.0.128, then the customer journeys on the upgraded site (own disposable site, issue #462)
+        env:
+          # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
         run: |
           # The helper scripts connect as root over TCP to the service container (credentials as the service sets them).
           printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
           chmod 600 "$HOME/.my.cnf"
           cd "$GITHUB_WORKSPACE"
-          TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh
+          LOG="$RUNNER_TEMP/upgrade-e2e.log"
+          set -o pipefail
+          echo "Upgrade site: WordPress ${TZSEM_RT_WP_VERSION:-latest} on PHP ${{ matrix.php }}"
+          # UPGRADE_E2E=1: after the upgrade checks, the upgraded site is served on its own port and the same oversell,
+          # customer-cancel and customer-reschedule HTTP scripts as the fresh-site step run against it, then the downgrade runs.
+          UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          if [ -n "$TZSEM_RT_WP_VERSION" ]; then
+            grep -q "^WordPress core for the disposable site: $TZSEM_RT_WP_VERSION" "$LOG" || { echo "The upgrade site did not use WordPress $TZSEM_RT_WP_VERSION"; exit 1; }
+          fi
+          # The journeys must have run on the upgraded site (between the upgrade and the downgrade), not been skipped.
+          for check in 'PASS \[upgraded\] web server answers on the upgraded site' 'PASS A18 the first booking for a free slot is stored' 'PASS A18 a second booking for a full slot is refused' 'PASS A18 a different free slot is still bookable' 'PASS B13 confirmed POST cancels the booking' 'PASS B13 the customer event is dispatched from the outbox' 'PASS B13 replayed confirmation is refused' 'PASS R5 confirmed POST saves the change' 'PASS R7 both reschedule events are dispatched' 'PASS R9 one reminder is queued for the new start'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run on the upgraded site: $check"; exit 1; }
+          done
+          # The seeded 3.0.128 bookings read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Seeded bookings were checked $n time(s), expected 2"; exit 1; }
       - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        env:
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
         run: |
           cd "$GITHUB_WORKSPACE"
           LOG="$RUNNER_TEMP/upgrade-network.log"

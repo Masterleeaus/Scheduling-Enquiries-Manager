@@ -178,6 +178,9 @@ $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/ai-guided-setup-runtime-
 echo "--- smart reply owner screen (smart-reply-screen-wp-tests.php, issue #402)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/smart-reply-screen-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
 
+echo "--- setup choices and smart reply facts (setup-choices-400-wp-tests.php, issue #400 T3 to T6)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/setup-choices-400-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
+
 echo "--- reply languages, company isolation and hosted-translation gate (tests/ai-assist/run-multilingual-wp-tests.php, issue #402)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/../ai-assist/run-multilingual-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
 MULTI_RC=${PIPESTATUS[0]}

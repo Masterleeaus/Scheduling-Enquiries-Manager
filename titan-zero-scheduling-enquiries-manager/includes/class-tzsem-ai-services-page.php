@@ -392,7 +392,7 @@ final class TZSEM_AI_Services_Page {
                 <p class="description"><?php esc_html_e( 'Optional. Booking, customers, calendars and FAQ work without it. Read the hosted AI consent below before you connect. Enter the pairing code shown by Supercharged. Each code works once.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p><strong><?php esc_html_e( 'How to connect this site to Supercharged', 'titan-zero-scheduling-enquiries-manager' ); ?></strong></p>
                 <ol>
-                    <li><?php esc_html_e( 'In Supercharged, open Settings > Front Desk and create a connection. It shows the site secret and a pairing code once.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
+                    <li><?php esc_html_e( 'In Supercharged, open Settings and create a WordPress site connection. It shows the site secret and a pairing code once.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
                     <li><?php esc_html_e( 'Add the secret to wp-config.php as TZSEM_CENTRAL_SITE_SECRET. Never paste it into a page or a setting. TZSEM_SUPERCHARGED_URL changes the Supercharged address if you were given another one.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
                     <li><?php esc_html_e( 'Enter the code below and press Connect hosted account. Then grant consent. Your plan (Free, AI Assistant or AI Agent Team) is read from Supercharged and checked every hour.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
                 </ol>

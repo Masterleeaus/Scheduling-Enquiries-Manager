@@ -4,7 +4,8 @@
  *
  * Owner decisions recorded on #347: the pairing endpoint is https://titanzero.pro/api/tzfd/pair (Central's
  * sign-in address, owner decision of 2026-12-13 on #533, replacing central.titanzero.io from #456). The Central
- * address (default https://titanzero.pro) is set with the constant TZSEM_CENTRAL_URL or the filter tzsem_central_url;
+ * address (default https://titanzero.pro), now served by Supercharged, is set with the constant TZSEM_SUPERCHARGED_URL,
+ * the older constant TZSEM_CENTRAL_URL or the filter tzsem_central_url;
  * the pairing and plan (entitlements) routes are under it.
  * the site owner enters a pairing code shown by Supercharged, and the per-site secret is delivered out of
  * band through the secret store, provisioned by the Central operator. It is never in the pairing response.
@@ -64,6 +65,9 @@ final class TZSEM_AI_Pairing {
     /** SuperchargedAt.Work's app host (owner decision 2026-12-13). Also allowed by default. */
     const FEATURE_HOST_APP     = 'app.superchargedat.work';
     const SITE_CONST      = 'TZSEM_CENTRAL_SITE_ID';
+    /** Preferred name for the address constant. Titan Central was retired; Supercharged serves the same routes. */
+    const SUPERCHARGED_URL_CONST = 'TZSEM_SUPERCHARGED_URL';
+    /** Older name, still read so existing sites keep working. */
     const CENTRAL_URL_CONST  = 'TZSEM_CENTRAL_URL';
     const CENTRAL_URL_FILTER = 'tzsem_central_url';
     /** Central's sign-in address (owner decision 2026-12-13). */
@@ -74,13 +78,15 @@ final class TZSEM_AI_Pairing {
     const DEFAULT_ENDPOINT = 'https://titanzero.pro/api/tzfd/pair';
 
     /**
-     * Titan Central's address, without a trailing slash: the constant TZSEM_CENTRAL_URL, else the filter
-     * tzsem_central_url, else https://titanzero.pro. It must be https with a host, and no userinfo, query or fragment.
+     * Supercharged's address (formerly Titan Central), without a trailing slash: the constant TZSEM_SUPERCHARGED_URL,
+     * else the older constant TZSEM_CENTRAL_URL, else the filter tzsem_central_url, else https://titanzero.pro. It must be https with a host, and no userinfo, query or fragment.
      * Returns '' when the configured value is not valid, so nothing is sent to it.
      */
     public static function central_url() {
         $raw = self::DEFAULT_CENTRAL_URL;
-        if ( defined( self::CENTRAL_URL_CONST ) ) {
+        if ( defined( self::SUPERCHARGED_URL_CONST ) ) {
+            $raw = constant( self::SUPERCHARGED_URL_CONST );
+        } elseif ( defined( self::CENTRAL_URL_CONST ) ) {
             $raw = constant( self::CENTRAL_URL_CONST );
         } elseif ( function_exists( 'apply_filters' ) ) {
             $raw = apply_filters( 'tzsem_central_url', self::DEFAULT_CENTRAL_URL );

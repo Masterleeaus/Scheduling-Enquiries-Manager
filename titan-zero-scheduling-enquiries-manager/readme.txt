@@ -239,15 +239,15 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    Purpose: sending approved missed-call and escalation texts.
 
-6. Titan Zero Central account pairing (optional, off until you enter a pairing code)
+6. Supercharged account pairing (optional, off until you enter a pairing code)
 
-   What it is: Titan Zero Central (titanzero.pro), the Titan Zero account service run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
+   What it is: Supercharged (titanzero.pro), the Titan Zero business platform run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
 
-   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. Then, once an hour while paired, to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (Free, AI Assistant or AI Agent Team). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_CENTRAL_URL or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
+   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. Then, once an hour while paired, to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (Free, AI Assistant or AI Agent Team). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
 
    Kept on this site: the paired company, the pairing dates, the site key and the last plan check. A pairing lasts 365 days. The pairing code is not stored.
 
-   How to stop it: press Disconnect on the AI Services screen. If Titan Zero stops accepting the site, the plugin removes the pairing at the next plan check and says so.
+   How to stop it: press Disconnect on the AI Services screen. If Supercharged stops accepting the site, the plugin removes the pairing at the next plan check and says so.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 

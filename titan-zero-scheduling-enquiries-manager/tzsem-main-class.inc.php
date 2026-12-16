@@ -2251,6 +2251,32 @@ public function render_form_admin( $atts ) {
         if (defined('TZSEM_HOUR_BLOCK_TIMES_PROCESS'))
             $sanitized_email = $this->blocked_by_admin_indicator;
 
+        // Explicit connected forms use only the canonical Supercharged writer.
+        // This branch precedes local capacity locks, insert and local confirmation hooks.
+        require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
+        $tzsem_connected = TZSEM_Connected_Booking::mapping( (int) $this->item );
+        if ( null !== $tzsem_connected ) {
+            // The remote create-only contract cannot represent requests, group
+            // bookings, block time or admin status/CRM changes. Fail closed.
+            $tzsem_remote = array( 'status' => 'unconfirmed' );
+            if ( ! $tzsem_admin_submission && ! defined( 'TZSEM_HOUR_BLOCK_TIMES_PROCESS' ) &&
+                 TZSEM_Intake_Mode::MODE_INSTANT === $tzsem_intake_mode ) {
+                $tzsem_remote = TZSEM_Connected_Booking::submit(
+                    $tzsem_connected, (int) $this->item, (int) TZSEM_Scoped_Store::company_id(),
+                    $tzsem_local_params, $sanitized_email
+                );
+            }
+            if ( 'confirmed' === $tzsem_remote['status'] ) {
+                echo '<p>' . esc_html__( 'Your booking is confirmed.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<p>' . sprintf( /* translators: %s: canonical booking reference */ esc_html__( 'Booking reference: %s', 'titan-zero-scheduling-enquiries-manager' ), esc_html( $tzsem_remote['id'] ) ) . '</p>';
+            } elseif ( 'existing' === $tzsem_remote['status'] ) {
+                echo esc_html__( 'This request already has a booking record. Contact the business to check its current status.', 'titan-zero-scheduling-enquiries-manager' );
+            } else {
+                echo esc_html__( 'The connected booking could not be confirmed. Contact the business before submitting a different request. No local booking was created.', 'titan-zero-scheduling-enquiries-manager' );
+            }
+            return;
+        }
+
         if (!$this->performAdvancedDoubleBookingVerification($tzsem_local_params, $sequence))
         {
             do_action( 'tzsem_process_data_insert_failed', $tzsem_local_params );

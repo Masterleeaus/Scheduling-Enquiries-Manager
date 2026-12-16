@@ -34,6 +34,19 @@ final class TZSEM_Connected_Booking {
         $stamp = $utc->getTimestamp();
         $changes = $zone->getTransitions( $stamp - 172800, $stamp + 172800 );
         if ( ! is_array( $changes ) ) { return false; }
+        // A transition at UTC t changes the wall clock from t+old offset to
+        // t+new offset. The half-open interval between them is never uniquely
+        // representable, including on older PHP/tzdata implementations.
+        $previous = null;
+        foreach ( $changes as $change ) {
+            $offset = (int) $change['offset'];
+            if ( null !== $previous && $offset !== $previous ) {
+                $before = (int) $change['ts'] + $previous;
+                $after = (int) $change['ts'] + $offset;
+                if ( $stamp >= min( $before, $after ) && $stamp < max( $before, $after ) ) { return false; }
+            }
+            $previous = $offset;
+        }
         $matches = array();
         foreach ( $changes as $change ) {
             $candidate = ( new DateTimeImmutable( '@' . ( $stamp - $change['offset'] ) ) )->setTimezone( $zone );

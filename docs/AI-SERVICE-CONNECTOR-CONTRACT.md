@@ -139,3 +139,28 @@ The hosted service must check the nonce for replay within the signature window, 
 - Screen layout for consent and connection is tracked in the AI Services view (#46).
 - No approved-answer cache or cost report yet (#43 acceptance). Usage records token counts only; no cost calculation.
 - The plan check is built against Central's code (`front-desk-pairing.mjs`, PR #191 and migration 0044) and checked in a local loopback run against Central's real handler (December 2026), not against a deployed Central. Central's route stays off until `TITAN_FRONT_DESK_PAIRING_ENABLED=1` (#285 for the shape).
+
+## Connected booking create (Supercharged #477 / Front Desk #551)
+
+Separate from hosted AI, with no model usage. Standalone booking forms remain local unless explicitly mapped by the operator in `wp-config.php`. Example (replace every identifier with verified records):
+
+```php
+define( 'TZSEM_CONNECTED_BOOKING_FORMS', array(
+    7 => array(
+        'local_company_id' => 1,
+        'company_uuid' => '11111111-1111-4111-8111-111111111111',
+        'calendar_id' => '22222222-2222-4222-8222-222222222222',
+        'timezone' => 'Australia/Melbourne',
+        'field' => 'fieldname1',
+        'services' => array( 'local-stable-service-id' => '33333333-3333-4333-8333-333333333333' ),
+        'name_field' => 'fieldname2',
+        'phone_field' => 'fieldname3', // optional; form's configured email is also used
+    ),
+) );
+```
+
+Only a public single instant-booking submission with one unit and a mapped stable service ID is supported. The operator must validate mapping and timezone, pairing company, privacy disclosure/customer consent, server-side connection grant and actual availability before enabling a form. The canonical server checks pricing and availability; no local price or company identifier is submitted. Group bookings, requests, admin changes, recurrence, payments, cancellation/reschedule, calendar/availability synchronization and migration of existing local records are not connected by this create-only slice. Do not offer those workflows on an opted-in form until separately integrated. The local booking picker is not a live remote availability feed. Do not activate solely because this code exists.
+
+POST uses the fixed canonical HTTPS endpoint `https://titanzero.pro/api/tzfd/v1/bookings` with the current stored pairing secret, contract and audience, fresh timestamp and nonce, and a durable opaque key derived from the mapped canonical payload using a site-local persistent random key. Identical submissions recover the same booking. Keep the identity option across reinstalls/credential rotation while recovering uncertain requests; changing mapping, request details or identity key is not a retry. Do not delete it or switch a connected form to local mode until outstanding requests are reconciled. Verify signed success, exact site, request key, nonce and booking UUID/version/status. Unsigned errors, timeout, revoked pairing or invalid receipt do not confirm anything and must never cause local fallback. A recovered non-confirmed booking is not represented as confirmed. No local row or legacy local post-commit notification is generated on this branch. Existing remote booking management is via Supercharged.
+
+This is an operator-gated rollout, not a finished configuration UI or release. Requires Supercharged #987 and live end-to-end staging; tests use a fake HTTP port, not a live production host.

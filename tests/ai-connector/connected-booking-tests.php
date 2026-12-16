@@ -54,6 +54,17 @@ $bad = $params; $bad['apps'][0]['sid'] = 'unmapped';
 check( false === TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'unknown service' );
 $bad = $params; $bad['apps'][0]['date'] = '2027-04-04'; $bad['apps'][0]['slot'] = '02:00/03:00';
 check( false === TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'ambiguous daylight saving time rejected' );
+foreach ( array( '2025-04-06', '2027-04-04' ) as $fold ) {
+    $bad = $params; $bad['apps'][0]['date'] = $fold; $bad['apps'][0]['slot'] = '02:30/03:30';
+    check( false === TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'fold midpoint rejected ' . $fold );
+    $bad['apps'][0]['slot'] = '03:00/04:00';
+    check( false !== TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'post-fold unique time ' . $fold );
+}
+foreach ( array( '2025-10-05', '2027-10-03' ) as $gap ) {
+    $bad = $params; $bad['apps'][0]['date'] = $gap; $bad['apps'][0]['slot'] = '02:30/03:30';
+    check( false === TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'gap midpoint rejected ' . $gap );
+}
+
 $mode = 'offline'; check( 'unconfirmed' === $submit()['status'], 'lost acknowledgement not confirmed' );
 $mode = 'ok'; check( 'confirmed' === $submit()['status'], 'verified remote receipt' );
 check( $requests[0]['key'] === $requests[1]['key'] && $requests[0]['nonce'] !== $requests[1]['nonce'], 'same persistent identity with fresh nonce' );

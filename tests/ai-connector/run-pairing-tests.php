@@ -394,7 +394,7 @@ check( 'J7 a valid endpoint with a bad signature is refused and nothing is set',
 $r = pair_with( signed_reply( array( 'feature_endpoint' => 'https://superchargedat.work/api/tzfd/other' ) ) );
 check( 'J8 a new signed endpoint on the same host is accepted and replaces the old one', 'paired' === $r['status'] && 'https://superchargedat.work/api/tzfd/other' === stored_endpoint() );
 
-// ---- K. Feature endpoint host allowlist (owner decision on #347): https, exact host, default superchargedat.work ----
+// ---- K. Feature endpoint host allowlist (#551): canonical HTTPS host plus legacy compatibility ----
 function feature_reply( $url ) { return signed_reply( array( 'feature_endpoint' => $url ) ); }
 function refused_feature( $url, $reset = true ) {
     if ( $reset ) { reset_state(); use_endpoint( ENDPOINT ); } // $reset false keeps the filters the test set up
@@ -404,7 +404,7 @@ function refused_feature( $url, $reset = true ) {
 
 reset_state();
 use_endpoint( ENDPOINT );
-check( 'K0 the default allowlist is superchargedat.work and its app host', array( 'superchargedat.work', 'app.superchargedat.work' ) === TZSEM_AI_Pairing::feature_hosts() );
+check( 'K0 the default allowlist is titanzero.pro and both legacy hosts', array( 'titanzero.pro', 'superchargedat.work', 'app.superchargedat.work' ) === TZSEM_AI_Pairing::feature_hosts() );
 $r = pair_with( feature_reply( 'https://app.superchargedat.work/api/tzfd/ai' ) );
 check( 'K0b an https endpoint on app.superchargedat.work is accepted and set', 'paired' === $r['status'] && 'https://app.superchargedat.work/api/tzfd/ai' === stored_endpoint() );
 reset_state();
@@ -426,7 +426,20 @@ check( 'K4 http is refused on the allowlisted host', refused_feature( 'http://su
 check( 'K5 an explicit port is refused', refused_feature( 'https://superchargedat.work:8443/api/tzfd/ai' ) );
 check( 'K6 userinfo is refused', refused_feature( 'https://user@superchargedat.work/api/tzfd/ai' ) );
 check( 'K7 a trailing dot on the host is refused (not an exact match)', refused_feature( 'https://superchargedat.work./api/tzfd/ai' ) );
-check( 'K8 the pairing endpoint host is no longer enough (titanzero.pro is not on the default list)', refused_feature( 'https://titanzero.pro/api/tzfd/ai' ) );
+reset_state();
+use_endpoint( ENDPOINT );
+$canonical_feature = 'https://titanzero.pro/api/tzfd/v1/ai';
+$r = pair_with( feature_reply( $canonical_feature ) );
+check( 'K8 signed canonical endpoint is accepted without a filter', 'paired' === $r['status'] && $canonical_feature === stored_endpoint() );
+$r = pair_with( signed_reply( array( 'feature_endpoint' => $canonical_feature ), array(), null, str_repeat( 'c', 64 ) ) );
+check( 'K8a invalid signature does not replace the canonical pairing', 'bad_signature' === $r['reason'] && $canonical_feature === stored_endpoint() );
+check( 'K8b marketing host is refused', refused_feature( 'https://titanzero.io/api/tzfd/v1/ai' ) );
+check( 'K8c untrusted subdomain is refused', refused_feature( 'https://api.titanzero.pro/api/tzfd/v1/ai' ) );
+check( 'K8d lookalike is refused', refused_feature( 'https://titanzero.pro.example.test/api/tzfd/v1/ai' ) );
+check( 'K8e canonical http is refused', refused_feature( 'http://titanzero.pro/api/tzfd/v1/ai' ) );
+check( 'K8f canonical explicit port is refused', refused_feature( 'https://titanzero.pro:443/api/tzfd/v1/ai' ) );
+check( 'K8g canonical userinfo is refused', refused_feature( 'https://user@titanzero.pro/api/tzfd/v1/ai' ) );
+check( 'K8h canonical trailing-dot host is refused', refused_feature( 'https://titanzero.pro./api/tzfd/v1/ai' ) );
 
 reset_state();
 use_endpoint( ENDPOINT );

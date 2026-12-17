@@ -201,7 +201,13 @@ t_eq( 1, $p->calls, 'provider was called once for the query' );
 
 // Weak similarity is refused, not guessed.
 $p->map['widgets for ducks'] = array( 0.0, 0.0, 1.0 );
-t_eq( 'no_answer', $e['search']->answer( 'widgets for ducks' )['status'], 'low similarity is refused' );
+$weak = $e['search']->answer( 'widgets for ducks' );
+t_eq( 'no_answer', $weak['status'], 'low similarity is refused' );
+t_eq( 1, $weak['model_calls'], 'low similarity counts the completed hosted attempt' );
+$p->map['unrelated geometry'] = array( 1.0, 0.0 );
+$mismatch = $e['search']->answer( 'unrelated geometry' );
+t_eq( 'index_mismatch', $mismatch['reason'], 'different vector dimensions cannot rank' );
+t_eq( 1, $mismatch['model_calls'], 'index mismatch counts the completed hosted attempt' );
 
 // Provider outage: local answers still work, and a semantic-only question gets a manual fallback.
 $p->throw = true;
@@ -209,6 +215,7 @@ t_eq( 'answered', $e['search']->answer( 'call out fee' )['status'], 'rules answe
 $down = $e['search']->answer( 'after hours surcharge fresh wording' );
 t_eq( 'no_answer', $down['status'], 'proxy outage does not produce an answer' );
 t_eq( 'manual', $down['fallback'], 'proxy outage gives the manual fallback' );
+t_eq( 1, $down['model_calls'], 'uncertain provider failure still counts the attempted call' );
 $p->throw = false;
 
 // Budget: once the monthly pilot limit is used, no hosted call is made.

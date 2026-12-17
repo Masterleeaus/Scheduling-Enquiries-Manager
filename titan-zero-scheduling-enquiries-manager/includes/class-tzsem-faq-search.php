@@ -304,14 +304,14 @@ final class TZSEM_FAQ_Search {
         } catch ( \Throwable $t ) {
             $vec = null;
         }
-        if ( ! is_array( $vec ) || ! $vec ) { return $this->result( 'no_answer', 'proxy_unavailable', 1 ); }
+        if ( ! is_array( $vec ) || ! $vec ) { return $this->result( 'no_answer', 'proxy_unavailable', null, null, null, 0.0, 1 ); }
 
         // No stale text or clarification can escape after a concurrent publication/edit.
         // Include all approved entries, not only the eventual winner (a new competitor matters).
         $this->refresh_semantic_knowledge();
         $fresh_approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
         if ( $revision !== $this->knowledge_version() || $approved !== $fresh_approved || $index !== $this->read_index() ) {
-            return $this->result( 'no_answer', 'knowledge_changed', 1 );
+            return $this->result( 'no_answer', 'knowledge_changed', null, null, null, 0.0, 1 );
         }
 
         $ranked = array();
@@ -320,7 +320,7 @@ final class TZSEM_FAQ_Search {
             if ( null !== $sim ) { $ranked[] = array( 'id' => $id, 'score' => $sim, 'entry' => $approved[ $id ] ); }
         }
         usort( $ranked, static function ( $a, $b ) { return $b['score'] <=> $a['score']; } );
-        if ( ! $ranked ) { return $this->result( 'no_answer', 'index_mismatch', 1 ); }
+        if ( ! $ranked ) { return $this->result( 'no_answer', 'index_mismatch', null, null, null, 0.0, 1 ); }
 
         $top = $ranked[0];
         if ( $top['score'] >= self::EMBED_ACCEPT ) {
@@ -336,7 +336,7 @@ final class TZSEM_FAQ_Search {
         if ( $near ) {
             return $this->clarify( array_slice( $near, 0, self::MAX_CLARIFY ), 'weak_semantic', 1 );
         }
-        return $this->result( 'no_answer', 'low_similarity', 1 );
+        return $this->result( 'no_answer', 'low_similarity', null, null, null, 0.0, 1 );
     }
 
     /**

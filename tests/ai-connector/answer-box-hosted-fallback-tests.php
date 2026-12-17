@@ -213,7 +213,28 @@ $r = ask( 'v-default-off' );
 check( 'fallback off by default: refused, no hosted call', 'refused' === $r['status'] && 0 === calls(), json_encode( $r ) );
 $GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array( function () { return true; } );
 
-// 9. Text already supplied by another provider passes through without touching the connector.
+// 9. Native admin opt-in works without a custom filter; consent revocation and scope changes stop calls.
+reset_state();
+connect_all();
+$GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array();
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+check( 'existing consent does not automatically enable public fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+check( 'explicit FAQ consent opt-in enables public fallback', TZSEM_AI_Answer_Box::fallback_enabled() );
+$r = ask( 'native-opt-in' );
+check( 'native opt-in reaches signed hosted FAQ transport', 'model' === $r['source'] && 1 === calls() );
+TZSEM_AI_Connector::revoke_consent();
+check( 'revoking consent clears opt-in', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'reports.read' ), true );
+check( 'non-FAQ scope cannot enable public fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
+check( 'regranting without opt-in stays off', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+TZSEM_AI_Connector::set_enabled( false );
+check( 'disabled AI does not enable native fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+check( 'no additional transport after revoke or disable', 1 === calls() );
+
+// 10. Text already supplied by another provider passes through without touching the connector.
 check( 'a text from an earlier provider is passed through', 'other' === TZSEM_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
 
 echo "\nPassed: {$GLOBALS['tz_pass']}  Failed: {$GLOBALS['tz_fail']}\n";

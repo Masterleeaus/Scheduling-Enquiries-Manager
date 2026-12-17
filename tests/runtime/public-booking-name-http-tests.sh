@@ -27,7 +27,14 @@ BODY="$(mktemp)"
 # Helper call: wpe <mode>. The state helper prints KEY=value lines for this script to read.
 wpe() { env TZSEM_PN_MODE="$1" TZSEM_PN_EMAIL="$EMAIL" TZSEM_PN_CHALLENGE="${CHALLENGE:-}" $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/public-booking-name-state.php" --user=1 2>&1; }
 # Whatever happens, the test rows, the calendar row and the page are put back.
-trap 'rm -f "$JAR" "$BODY"; wpe restore >/dev/null 2>&1' EXIT
+CONNECTED="${TZSEM_PN_CONNECTED:-0}"
+MU_FIXTURE=""
+cleanup() {
+  rm -f "$JAR" "$BODY"
+  wpe restore >/dev/null 2>&1
+  if [ -n "$MU_FIXTURE" ]; then rm -f "$MU_FIXTURE"; fi
+}
+trap cleanup EXIT
 
 SETUP="$(wpe setup)"
 CAPTCHA="$(echo "$SETUP" | sed -n 's/^TZSEM_PN_CAPTCHA=//p')"
@@ -36,6 +43,18 @@ PAGE_ID="$(echo "$SETUP" | sed -n 's/^TZSEM_PN_PAGE=//p')"
 DATE="$(echo "$SETUP" | sed -n 's/^TZSEM_PN_DATE=//p')"
 if [ -z "$PAGE_ID" ] || [ -z "$DATE" ]; then echo "FAIL public-booking setup -- $SETUP"; exit 2; fi
 
+if [ "$CONNECTED" = "1" ]; then
+  mkdir -p "$WP_ROOT/wp-content/mu-plugins" || exit 2
+  fixture="$WP_ROOT/wp-content/mu-plugins/tzsem-connected-booking-ci.php"
+  if [ -e "$fixture" ]; then echo "FAIL connected fixture path already exists"; exit 2; fi
+  cp "$HERE/connected-booking-http-fixture.php" "$fixture" || exit 2
+  MU_FIXTURE="$fixture"
+  SETUP_CONNECTED="$(wpe connected_setup)"
+  if ! grep -q '^TZSEM_CB_READY=1$' <<< "$SETUP_CONNECTED"; then echo "FAIL connected setup -- $SETUP_CONNECTED"; exit 2; fi
+fi
+
+submit_public() {
+  : > "$JAR"
 # 1. The form renders with its nonce and sequence. WordPress may redirect ?page_id=N to the permalink; post to the final URL.
 PAGE="$B/?page_id=$PAGE_ID"
 PAGE="$(curl -s -L -o /dev/null -w '%{url_effective}' --max-time 30 "$PAGE" || true)"
@@ -81,6 +100,60 @@ if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then
   ok "public POST with name and email only reaches the handler" "HTTP $code"
 else
   bad "public POST with name and email only reaches the handler" "HTTP ${code:-000}: $(tr '\n' ' ' < "$BODY" | head -c 160)"
+fi
+
+}
+submit_public
+
+if [ "$CONNECTED" = "1" ]; then
+  check_state() {
+    local expected="$1" state lookup
+    state="$(wpe connected_status)"
+    lookup="$(wpe lookup)"
+    if grep -qx "TZSEM_CB_CALLS=$expected" <<< "$state" &&
+       grep -qx "TZSEM_CB_VALID=$expected" <<< "$state" &&
+       grep -qx 'TZSEM_CB_KEYS=1' <<< "$state" &&
+       grep -qx "TZSEM_CB_NONCES=$expected" <<< "$state" &&
+       grep -qx 'TZSEM_CB_RECEIPTS=1' <<< "$state" &&
+       grep -qx 'TZSEM_PN_ROWS=0' <<< "$lookup"; then
+      ok "connected state $expected" "one receipt, one key, fresh nonces, zero local bookings"
+    else
+      bad "connected state $expected" "$state / $lookup"
+    fi
+  }
+  if grep -q 'The connected booking could not be confirmed' "$BODY" && ! grep -q 'Your booking is confirmed' "$BODY"; then
+    ok "connected timeout refuses local fallback" "no false confirmation"
+  else
+    bad "connected timeout refuses local fallback" "unexpected response: $(tr '\n' ' ' < "$BODY" | head -c 200)"
+  fi
+  check_state 1
+  wpe connected_retry >/dev/null || exit 2
+  submit_public
+  if grep -q 'Your booking is confirmed' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
+    ok "connected retry confirms original signed receipt" "same canonical reference"
+  else
+    bad "connected retry confirms original signed receipt" "unexpected response: $(tr '\n' ' ' < "$BODY" | head -c 200)"
+  fi
+  check_state 2
+  wpe connected_rotate >/dev/null || exit 2
+  submit_public
+  if grep -q 'Your booking is confirmed' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
+    ok "connected rotation retains request identity" "same canonical reference with new credential"
+  else
+    bad "connected rotation retains request identity" "unexpected response"
+  fi
+  check_state 3
+  wpe connected_revoke >/dev/null || exit 2
+  submit_public
+  if grep -q 'The connected booking could not be confirmed' "$BODY" && ! grep -q 'Your booking is confirmed' "$BODY"; then
+    ok "connected revocation prevents transport and local fallback" "no confirmation"
+  else
+    bad "connected revocation prevents transport and local fallback" "unexpected response"
+  fi
+  check_state 3
+  echo "Summary (connected-booking-http): $pass passed, $fail failed, $gap gap"
+  [ "$fail" -eq 0 ]
+  exit $?
 fi
 
 # 3. Exactly one stored booking carries the test email.

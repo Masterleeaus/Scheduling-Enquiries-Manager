@@ -234,7 +234,30 @@ TZSEM_AI_Connector::set_enabled( false );
 check( 'disabled AI does not enable native fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
 check( 'no additional transport after revoke or disable', 1 === calls() );
 
-// 10. Text already supplied by another provider passes through without touching the connector.
+// 10. Never send contact-like details, ambiguous approved matches or negated queries.
+reset_state();
+connect_all();
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+foreach ( array( 'my email is visitor@example.test', 'call me on 0412 345 678', 'see https://example.test/page', 'do you not repair gutters' ) as $private_question ) {
+    $r = ask( 'private-visitor', $private_question );
+    check( 'private or negated question stays local', 'refused' === $r['status'] && 0 === calls() && 0 === model_used() );
+}
+$GLOBALS['tz_filters']['tzsem_ai_approved_answers'] = array( function () { return array(
+    array( 'id' => 'a', 'keywords' => array( 'gutter' ), 'answer' => 'First approved answer' ),
+    array( 'id' => 'b', 'keywords' => array( 'gutter' ), 'answer' => 'Second approved answer' ),
+); } );
+$r = ask( 'ambiguous-visitor', 'gutter' );
+check( 'ambiguous approved matches stay local', 'refused' === $r['status'] && 0 === calls() );
+$GLOBALS['tz_filters']['tzsem_ai_approved_answers'] = array( function () { return array(); } );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), false );
+$r = ask( 'before-opt-in' );
+check( 'disabled fallback is a local refusal', 'refused' === $r['status'] && 0 === calls() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+$r = ask( 'after-opt-in' );
+check( 'old refusal does not mask newly granted consent', 'model' === $r['source'] && 1 === calls() );
+
+// 11. Text already supplied by another provider passes through without touching the connector.
 check( 'a text from an earlier provider is passed through', 'other' === TZSEM_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
 
 echo "\nPassed: {$GLOBALS['tz_pass']}  Failed: {$GLOBALS['tz_fail']}\n";

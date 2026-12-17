@@ -8,11 +8,36 @@ $GLOBALS['calls'] = array();
 $GLOBALS['reply'] = array();
 $GLOBALS['revoke'] = false;
 function current_user_can( $cap ) { return $GLOBALS['owner']; }
-function get_current_user_id() { return 17; }
+$GLOBALS['user'] = 17;
+$GLOBALS['options'] = array();
+function get_current_user_id() { return $GLOBALS['user']; }
 function get_option( $key, $default = false ) {
     if ( 'signed_pin' === $key ) { return $GLOBALS['pin']; }
-    return $default;
+    return $GLOBALS['options'][$key] ?? $default;
 }
+function wp_json_encode( $value ) { return json_encode( $value ); }
+final class Recovery_Test_DB {
+    public $options = 'wp_options';
+    public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
+    public function get_var( $query ) { return $GLOBALS['options'][$query[1][0]] ?? null; }
+    public function query( $query ) {
+        list( $sql, $args ) = $query;
+        if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) {
+            if ( array_key_exists( $args[0], $GLOBALS['options'] ) ) { return 0; }
+            $GLOBALS['options'][$args[0]] = $args[1]; return 1;
+        }
+        if ( 0 === strpos( $sql, 'UPDATE' ) ) {
+            if ( ( $GLOBALS['options'][$args[1]] ?? null ) !== $args[2] ) { return 0; }
+            $GLOBALS['options'][$args[1]] = $args[0]; return 1;
+        }
+        if ( 0 === strpos( $sql, 'DELETE' ) ) {
+            if ( ( $GLOBALS['options'][$args[0]] ?? null ) !== $args[1] ) { return 0; }
+            unset( $GLOBALS['options'][$args[0]] ); return 1;
+        }
+        return false;
+    }
+}
+$GLOBALS['wpdb'] = new Recovery_Test_DB();
 final class TZSEM_Local_Business { public static function id() { return 1; } }
 final class TZSEM_AI_Pairing { public static function current_site_id() { return 'site-test'; } }
 final class TZSEM_Central_Entitlements { const SIGNATURE_OPTION = 'signed_pin'; }
@@ -73,4 +98,37 @@ paid_check( empty( TZSEM_Paid_AI_Workspace::submit( 'status', '', '', '', $run )
 $GLOBALS['reply']['data']['run_id'] = $run;
 $GLOBALS['revoke'] = true;
 paid_check( empty( TZSEM_Paid_AI_Workspace::submit( 'status', '', '', '', $run )['ok'] ), 'withdrawn signed context discards result' );
+// A lost reply must remain discoverable across fresh page loads without a repeated start.
+$GLOBALS['pin'] = 'site-test';
+$GLOBALS['revoke'] = false;
+$GLOBALS['reply'] = array( 'ok' => false );
+$before = count( $GLOBALS['calls'] );
+$r = TZSEM_Paid_AI_Workspace::start_tracked( $req, 'Review internal process', 'front-desk-enquiry-reception' );
+paid_check( empty( $r['ok'] ) && $before + 1 === count( $GLOBALS['calls'] ), 'one unconfirmed start was sent' );
+$saved = TZSEM_Paid_AI_Workspace::recent_team_request();
+paid_check( $req === $saved['request_id'] && '' === $saved['run_id'] && 32 === strlen( $saved['token'] ), 'original opaque reference survives lost reply and subsequent read' );
+paid_check( false === strpos( serialize( $GLOBALS['options'] ), 'Review internal process' ), 'journal stores no prompt' );
+$r = TZSEM_Paid_AI_Workspace::start_tracked( $req, 'Review internal process', 'front-desk-enquiry-reception' );
+paid_check( 'recovery_required' === $r['status'] && $before + 1 === count( $GLOBALS['calls'] ), 'repeat POST never resends start' );
+$r = TZSEM_Paid_AI_Workspace::start_tracked( $run, 'Another task', 'front-desk-enquiry-reception' );
+paid_check( 'recovery_required' === $r['status'] && $before + 1 === count( $GLOBALS['calls'] ), 'new request cannot overwrite unresolved reference' );
+$GLOBALS['user'] = 18;
+paid_check( null === TZSEM_Paid_AI_Workspace::recent_team_request(), 'different administrator cannot see reference' );
+$GLOBALS['user'] = 17;
+$GLOBALS['pin'] = '';
+paid_check( null === TZSEM_Paid_AI_Workspace::recent_team_request(), 'withdrawn signed plan hides reference' );
+$GLOBALS['pin'] = 'site-test';
+$GLOBALS['reply'] = array( 'ok' => true, 'data' => array( 'kind' => 'run', 'state' => 'queued', 'run_id' => $run ) );
+$r = TZSEM_Paid_AI_Workspace::lookup_tracked( $req );
+paid_check( ! empty( $r['ok'] ) && array( 'operation' => 'status', 'request_id' => $req ) === $GLOBALS['calls'][$before + 1][1], 'recovery is lookup only' );
+$confirmed = TZSEM_Paid_AI_Workspace::recent_team_request();
+paid_check( $req === $confirmed['request_id'] && $run === $confirmed['run_id'] && $saved['token'] === $confirmed['token'], 'confirmed run id survives reload' );
+paid_check( ! TZSEM_Paid_AI_Workspace::clear_recovery( $run, $saved['token'] ), 'unrelated id cannot clear saved reference' );
+paid_check( TZSEM_Paid_AI_Workspace::clear_recovery( $req, $saved['token'] ) && null === TZSEM_Paid_AI_Workspace::recent_team_request(), 'explicit matching acknowledgement clears local reference only' );
+$GLOBALS['reply'] = array( 'ok' => false );
+TZSEM_Paid_AI_Workspace::start_tracked( $req, 'A new intentional request', 'front-desk-enquiry-reception' );
+$replacement = TZSEM_Paid_AI_Workspace::recent_team_request();
+paid_check( $saved['token'] !== $replacement['token'] && ! TZSEM_Paid_AI_Workspace::clear_recovery( $req, $saved['token'] ), 'old acknowledgement cannot clear replacement even with same request id' );
+paid_check( $replacement === TZSEM_Paid_AI_Workspace::recent_team_request(), 'replacement remains intact' );
+TZSEM_Paid_AI_Workspace::clear_recovery( $req, $replacement['token'] );
 exit( $failed ? 1 : 0 );

@@ -268,5 +268,53 @@ check( 'J1 register() hooks the hourly check and the schedule keeper', isset( $G
 $hooks = include __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/tzsem-cron-hooks.php';
 check( 'J2 the cron hook is cleared on deactivation and uninstall', in_array( E::CRON, $hooks, true ) );
 
+// ---- K. Signed Supercharged entitlement receipts (server PR #1018) ----
+reset_state();
+pair();
+function signed_plan_reply( $request, $mode = 'ok' ) {
+    $reply = fake_central( $request );
+    $nonce = $request['headers']['X-TZFD-Nonce'];
+    $ts = (string) time();
+    if ( 'stale' === $mode ) { $ts = (string) ( time() - 601 ); }
+    if ( 'nonce' === $mode ) { $nonce = bin2hex( random_bytes( 16 ) ); }
+    $reply['headers'] = array(
+        'X-TZFD-Contract' => E::CONTRACT,
+        'X-TZFD-Timestamp' => $ts,
+        'X-TZFD-Nonce' => $nonce,
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $GLOBALS['tz_secret'], $ts, $nonce, $reply['body'] ),
+    );
+    if ( 'tamper' === $mode ) { $reply['body'] = str_replace( '"assistant"', '"agent_team"', $reply['body'] ); }
+    if ( 'partial' === $mode ) { unset( $reply['headers']['X-TZFD-Signature'] ); }
+    if ( 'contract' === $mode ) { $reply['headers']['X-TZFD-Contract'] = 'other/1'; }
+    return $reply;
+}
+$GLOBALS['tz_plan'] = 'assistant';
+$GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
+$r = E::refresh();
+check( 'K1 valid signed response updates plan and pins signed mode', 'ok' === $r['status'] && 'assistant' === level() && TZSEM_AI_Pairing::site_id() === get_option( E::SIGNATURE_OPTION ) );
+foreach ( array( 'tamper', 'stale', 'nonce', 'partial', 'contract' ) as $mode ) {
+    $GLOBALS['tz_central'] = function ( $request ) use ( $mode ) { return signed_plan_reply( $request, $mode ); };
+    $r = E::refresh();
+    check( "K2 {$mode} signed response refused", 'invalid_response' === $r['status'] && 'assistant' === level() );
+}
+$GLOBALS['tz_plan'] = 'agent_team';
+$GLOBALS['tz_central'] = null;
+$r = E::refresh();
+check( 'K3 unsigned upgrade refused after signed mode is pinned', 'invalid_response' === $r['status'] && 'assistant' === level() );
+$GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
+$r = E::refresh();
+check( 'K4 valid signed upgrade still accepted', 'ok' === $r['status'] && 'agent_team' === level() );
+TZSEM_AI_Connector::disconnect();
+check( 'K5 disconnect clears signed pin', '' === get_option( E::SIGNATURE_OPTION, '' ) );
+
+reset_state();
+define( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS', true );
+pair();
+check( 'K6 strict cutover refuses unsigned initial plan', 'invalid_response' === E::last_check()['status'] && null === cached() );
+$GLOBALS['tz_plan'] = 'assistant';
+$GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
+$r = E::refresh();
+check( 'K7 strict cutover accepts a valid signed plan', 'ok' === $r['status'] && 'assistant' === level() );
+
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

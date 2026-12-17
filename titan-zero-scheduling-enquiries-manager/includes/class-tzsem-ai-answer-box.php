@@ -66,8 +66,16 @@ final class TZSEM_AI_Answer_Box {
 	 */
 	public static function approved_entries() {
 		$raw = apply_filters( 'tzsem_ai_approved_answers', array() );
-		if ( ! is_array( $raw ) ) {
-			return array();
+		$raw = is_array( $raw ) ? $raw : array();
+		// Published Knowledge Builder content belongs to this immutable site-local business.
+		// Use exact approved questions only: never invent keywords or infer approval from drafts.
+		if ( class_exists( 'TZSEM_Ai_Knowledge_Builder' ) && class_exists( 'TZSEM_Local_Business' ) ) {
+			$company = (int) TZSEM_Local_Business::id();
+			if ( $company > 0 ) {
+				foreach ( TZSEM_Ai_Knowledge_Builder::published( $company ) as $entry ) {
+					$raw[] = array( 'id' => $entry['id'], 'answer' => $entry['answer'], 'keywords' => array(), 'questions' => array( $entry['question'] ) );
+				}
+			}
 		}
 		$entries = array();
 		foreach ( $raw as $entry ) {
@@ -89,9 +97,6 @@ final class TZSEM_AI_Answer_Box {
 					$keywords[] = $norm;
 				}
 			}
-			if ( empty( $keywords ) ) {
-				continue;
-			}
 			$questions = array();
 			if ( isset( $entry['questions'] ) && is_array( $entry['questions'] ) ) {
 				foreach ( array_slice( $entry['questions'], 0, 20 ) as $question ) {
@@ -101,6 +106,7 @@ final class TZSEM_AI_Answer_Box {
 					}
 				}
 			}
+			if ( empty( $keywords ) && empty( $questions ) ) { continue; }
 			$entries[] = array(
 				'id'        => $id,
 				'keywords'  => array_values( array_unique( $keywords ) ),
@@ -169,6 +175,13 @@ final class TZSEM_AI_Answer_Box {
 	public static function is_sensitive( $norm ) {
 		$tokens = '' === $norm ? array() : explode( ' ', $norm );
 		return (bool) array_intersect( $tokens, self::SENSITIVE_TOKENS );
+	}
+
+	/** Refuse recognisable contact details before normalisation destroys their delimiters. */
+	private static function has_private_detail( $text ) {
+		if ( ! is_string( $text ) || ! preg_match( '//u', $text ) ) { return true; }
+		$matches = preg_match( '~@|https?://|www\\.|\\+?\\d(?:[\\s().-]?\\d){7,}~iu', $text );
+		return 0 !== $matches;
 	}
 
 	/**
@@ -240,7 +253,7 @@ final class TZSEM_AI_Answer_Box {
 
 		$cache_key = self::cache_key( $norm, $lang );
 		$cached    = get_transient( $cache_key );
-		if ( is_array( $cached ) && isset( $cached['status'] ) ) {
+		if ( is_array( $cached ) && self::STATUS_ANSWERED === ( $cached['status'] ?? '' ) && 'approved_rule' === ( $cached['source'] ?? '' ) ) {
 			$cached['cached'] = true;
 			return $cached;
 		}
@@ -263,8 +276,8 @@ final class TZSEM_AI_Answer_Box {
 
 		// Unmatched, ambiguous or negated questions are refused, and sensitive topics never reach a model.
 		$refusal = array_merge( $base, array( 'status' => self::STATUS_REFUSED, 'handoff' => true, 'source' => 'none' ) );
-		if ( self::is_sensitive( $norm ) || ! self::fallback_enabled() ) {
-			set_transient( $cache_key, $refusal, self::CACHE_TTL );
+		if ( self::is_sensitive( $norm ) || $found['ambiguous'] || $found['negated'] || self::has_private_detail( $question ) || ! self::fallback_enabled() ) {
+			// Do not cache a refusal: consent or connectivity may change before the next question.
 			return $refusal;
 		}
 
@@ -286,7 +299,7 @@ final class TZSEM_AI_Answer_Box {
 		if ( null !== $text ) {
 			return $text;
 		}
-		if ( ! class_exists( 'TZSEM_AI_Connector' ) ) {
+		if ( ! class_exists( 'TZSEM_AI_Connector' ) || self::has_private_detail( $norm ) ) {
 			return null;
 		}
 		// Fails closed: any exception on the hosted path becomes a handoff, never a page error or an unbudgeted answer.
@@ -301,9 +314,10 @@ final class TZSEM_AI_Answer_Box {
 		return $result['data']['answer'];
 	}
 
-	/** @return bool Whether the proxy fallback is switched on. Off unless the site enables it. */
+	/** @return bool Whether the site opted into hosted fallback; existing operator filters remain supported. */
 	public static function fallback_enabled() {
-		return (bool) apply_filters( 'tzsem_ai_fallback_enabled', false );
+		$enabled = class_exists( 'TZSEM_AI_Connector' ) && TZSEM_AI_Connector::answer_box_fallback_enabled();
+		return (bool) apply_filters( 'tzsem_ai_fallback_enabled', $enabled );
 	}
 
 	/**

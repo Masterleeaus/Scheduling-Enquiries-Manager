@@ -203,11 +203,11 @@ foreach ( $it as $f ) {
 }
 lg_check( 'E1: the scan read the whole plugin', $files > 100, (string) $files );
 lg_check( 'E2: no browser or REST request field named for a company, tenant or site is read anywhere in the plugin', array() === $hits, implode( '; ', $hits ) );
-lg_check( 'E3: the AI Services forms read only the pairing code, the switch tick, scopes and retention', ( function () use ( $root ) {
+lg_check( 'E3: the AI Services forms read only the pairing code, the switch tick, scopes, retention and explicit fallback opt-in', ( function () use ( $root ) {
     preg_match_all( '/post_string\(\s*[\'"]([a-z_]+)[\'"]|\$_POST\[\s*[\'"]([a-z_]+)[\'"]/', file_get_contents( $root . '/includes/class-tzsem-ai-services-page.php' ), $m );
     $fields = array_values( array_unique( array_filter( array_merge( $m[1], $m[2] ) ) ) );
     sort( $fields );
-    return array( 'pairing_code', 'retention_days', 'scopes', 'switch_company' ) === $fields;
+    return array( 'answer_box_fallback', 'pairing_code', 'retention_days', 'scopes', 'switch_company' ) === $fields;
 } )() );
 
 lg_finish();

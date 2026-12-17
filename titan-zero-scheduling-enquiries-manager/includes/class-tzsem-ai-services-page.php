@@ -80,7 +80,7 @@ final class TZSEM_AI_Services_Page {
         if ( array() === $scopes ) {
             self::redirect_notice( 'consent_none' );
         }
-        TZSEM_AI_Connector::grant_consent( $scopes );
+        TZSEM_AI_Connector::grant_consent( $scopes, '1' === self::post_string( 'answer_box_fallback' ) );
         self::redirect_notice( 'consent_saved' );
     }
 
@@ -469,6 +469,11 @@ final class TZSEM_AI_Services_Page {
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
+                <p><label>
+                    <input type="checkbox" name="answer_box_fallback" value="1" <?php checked( TZSEM_AI_Connector::answer_box_fallback_enabled() ); ?> />
+                    <?php esc_html_e( 'Allow the public Answer Box to ask Supercharged when local answers do not match (requires faq.read consent).', 'titan-zero-scheduling-enquiries-manager' ); ?>
+                </label></p>
+                <p class="description"><?php esc_html_e( 'Unmatched visitor questions may be sent to the hosted service. Approved local answers are used first; sensitive questions and unavailable or exhausted hosted services still use the local handoff.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p class="description"><?php echo esc_html( $setup['confirmation'] ); ?></p>
                 <p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save consent', 'titan-zero-scheduling-enquiries-manager' ); ?></button></p>
             </form>

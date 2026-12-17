@@ -26,8 +26,10 @@ final class TZSEM_AI_Connector {
     public static $calls = array();
     public static $reply = array( 'ok' => true, 'data' => array( 'embedding' => array( 0.3, 0.4 ) ) );
     public static $revoke = false;
+    public static $during_request = null;
     public static function request( $feature, $data ) {
         self::$calls[] = array( $feature, $data );
+        if ( is_callable( self::$during_request ) ) { call_user_func( self::$during_request ); }
         if ( self::$revoke ) { TZSEM_Scoped_Store::$consent = false; }
         return self::$reply;
     }
@@ -94,4 +96,26 @@ foreach ( array( 'dedicated', 'scope', 'hold', 'pairing' ) as $denial ) {
 TZSEM_Central_Tenant::$paired = true;
 $r = $search->answer( 'rainwater drainage' );
 check_embedding( 'answered' === $r['status'] && 1 === $r['model_calls'] && $before + 1 === count( TZSEM_AI_Connector::$calls ), 'same query recovers after consent and pairing restored' );
+// Real Knowledge Builder publication projection changes while native transport is in flight.
+$GLOBALS['native_kb_option'] = array();
+function get_option( $key, $default = false ) {
+    return 'tz_sem_ai_kb' === $key ? $GLOBALS['native_kb_option'] : $default;
+}
+require_once $root . 'class-tzsem-ai-knowledge-builder.php';
+$GLOBALS['native_kb_option'] = array( 1 => array( 'version' => 1, 'entries' => array(
+    'kb-111111111111' => array( 'id' => 'kb-111111111111', 'status' => 'published', 'question' => 'Do you inspect roofs?', 'answer' => 'Old roof answer.' ),
+) ) );
+$search->index_entries();
+TZSEM_AI_Connector::$during_request = static function () {
+    $GLOBALS['native_kb_option'][1]['version'] = 2;
+    $GLOBALS['native_kb_option'][1]['entries']['kb-111111111111']['status'] = 'draft';
+};
+$before = count( TZSEM_AI_Connector::$calls );
+$r = $search->answer( 'rainwater drainage' );
+check_embedding( 'knowledge_changed' === $r['reason'] && null === $r['answer'] && 1 === $r['model_calls'] &&
+    $before + 1 === count( TZSEM_AI_Connector::$calls ), 'Builder withdrawal during native call invalidates all candidates' );
+TZSEM_AI_Connector::$during_request = null;
+$search->index_entries();
+$r = $search->answer( 'rainwater drainage' );
+check_embedding( 'answered' === $r['status'] && 'Yes, we clean gutters.' === $r['answer'], 'next query uses current published index' );
 exit( $fail > 0 ? 1 : 0 );

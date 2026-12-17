@@ -7,6 +7,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-recurring-series.php';
+require_once __DIR__ . '/class-tzsem-connected-booking.php';
 
 final class TZSEM_Booking_Create_Transaction {
     /**
@@ -19,6 +20,9 @@ final class TZSEM_Booking_Create_Transaction {
              ! is_int( $company_id ) || $company_id < 1 ||
              ! class_exists( 'TZSEM_Tables' ) || ! class_exists( 'TZSEM_Final_Booking_Write' ) ||
              ! class_exists( 'TZSEM_Transaction_Storage' ) ) {
+            return array( 'status' => 'failed', 'id' => 0 );
+        }
+        if ( ! TZSEM_Connected_Booking::local_write_allowed( $initial_row['formid'] ?? null ) ) {
             return array( 'status' => 'failed', 'id' => 0 );
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
@@ -80,6 +84,11 @@ final class TZSEM_Booking_Create_Transaction {
              ! class_exists( 'TZSEM_Tables' ) || ! class_exists( 'TZSEM_Final_Booking_Write' ) ||
              ! class_exists( 'TZSEM_Transaction_Storage' ) || ! class_exists( 'TZSEM_Recurring_Series' ) ) {
             return $refused;
+        }
+        // Reject the entire mixed series before a transaction, callback or write.
+        foreach ( $jobs as $job ) {
+            if ( ! is_array( $job ) || ! isset( $job['initial_row'] ) || ! is_array( $job['initial_row'] ) ||
+                 ! TZSEM_Connected_Booking::local_write_allowed( $job['initial_row']['formid'] ?? null ) ) { return $refused; }
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
         if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table ), $db ) ) {

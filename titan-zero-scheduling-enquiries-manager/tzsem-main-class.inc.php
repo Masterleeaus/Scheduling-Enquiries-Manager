@@ -3048,6 +3048,14 @@ public function replace_tags ( $tzsem_message, $tzsem_local_params, $urlencode =
             $calendars[] = $calendar;
         }
         $calendars = array_unique( $calendars );
+        require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
+        // Remote availability is owned by Supercharged. Reject the whole bulk
+        // selection before the first local blocked-time write.
+        foreach ( $calendars as $calendar ) {
+            if ( ! TZSEM_Connected_Booking::local_write_allowed( $calendar ) ) {
+                wp_die( esc_html__( 'Manage connected calendar availability in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 409 ) );
+            }
+        }
         $company_id = class_exists( 'TZSEM_Scoped_Store' ) ? absint( TZSEM_Scoped_Store::company_id() ) : 0;
         if ( $company_id < 1 ) {
             wp_die( esc_html__( 'Company context required.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );

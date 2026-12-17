@@ -156,6 +156,28 @@ if ( $connected && 'connected_revoke' === $mode ) {
     delete_option( 'tzsem_central_tenant_secret' );
     exit( 0 );
 }
+if ( $connected && 'connected_guard' === $mode ) {
+    require_once WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-booking-create-transaction.php';
+    $before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . TZSEM_Tables::BOOKINGS );
+    $row = array( 'formid' => 1, 'time' => current_time( 'mysql' ), 'ipaddr' => '', 'notifyto' => $email, 'posted_data' => 'x', 'data' => 'ci-connected-guard', 'whoadded' => '1' );
+    $params = array( 'apps' => array(), 'email' => $email );
+    $single = TZSEM_Booking_Create_Transaction::create( $wpdb, 1, $row, $params, 'instant' );
+    $local = $row;
+    $local['formid'] = 2;
+    $calls = 0;
+    $series = TZSEM_Booking_Create_Transaction::create_series( $wpdb, 1, array(
+        array( 'initial_row' => $local, 'params' => $params ),
+        array( 'initial_row' => $row, 'params' => $params ),
+    ), 'instant', function() use ( &$calls ) { ++$calls; return true; } );
+    $after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . TZSEM_Tables::BOOKINGS );
+    if ( 'failed' !== $single['status'] || 'failed' !== $series['status'] || 0 !== $calls || $before !== $after ||
+         ! TZSEM_Connected_Booking::local_write_allowed( 2 ) || TZSEM_Connected_Booking::local_write_allowed( 1 ) ) {
+        echo "FAIL connected local writer guard\n";
+        exit( 1 );
+    }
+    echo "TZSEM_CB_GUARD=1\n";
+    exit( 0 );
+}
 if ( $connected && 'connected_status' === $mode ) {
     $calls = get_option( 'tzsem_cb_http_calls', array() );
     $receipts = get_option( 'tzsem_cb_http_receipts', array() );

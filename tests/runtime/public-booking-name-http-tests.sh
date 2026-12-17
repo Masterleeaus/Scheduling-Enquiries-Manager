@@ -127,6 +127,12 @@ if [ "$CONNECTED" = "1" ]; then
     bad "connected timeout refuses local fallback" "unexpected response: $(tr '\n' ' ' < "$BODY" | head -c 200)"
   fi
   check_state 1
+  GUARD="$(wpe connected_guard)"
+  if grep -qx 'TZSEM_CB_GUARD=1' <<< "$GUARD"; then
+    ok "connected calendar refuses local single and mixed series writes" "no row or capacity callback"
+  else
+    bad "connected calendar refuses local single and mixed series writes" "$GUARD"
+  fi
   wpe connected_retry >/dev/null || exit 2
   submit_public
   if grep -q 'Your booking is confirmed' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then

@@ -24,6 +24,14 @@ final class TZSEM_Connected_Booking {
         return is_array( $maps[ $form_id ] ) ? $maps[ $form_id ] : false;
     }
 
+    /** Local creation must never bypass an explicit connected mapping. */
+    public static function local_write_allowed( $form_id ) {
+        if ( ! defined( self::FORMS ) ) { return true; }
+        if ( ! is_int( $form_id ) && ! ( is_string( $form_id ) && ctype_digit( $form_id ) ) ) { return false; }
+        $id = (int) $form_id;
+        return $id > 0 && null === self::mapping( $id );
+    }
+
     /** Reject nonexistent and ambiguous local times (DST gap/fold), not merely PHP normalization. */
     private static function instant( $date, $time, DateTimeZone $zone ) {
         if ( ! is_string( $date ) || ! is_string( $time ) ||

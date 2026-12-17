@@ -249,7 +249,7 @@ jobs:
           B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           [ "$rc" -eq 0 ] || { echo "A script exited with a failure status"; exit 1; }
-          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
+          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'connected calendar refuses local single and mixed series writes' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
       - name: Hosted-service contract over HTTP with a disposable contract key (issue #458)

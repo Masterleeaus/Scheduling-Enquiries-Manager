@@ -6,6 +6,41 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+/** Internal opaque-reference storage. The options table's unique key is the claim authority. */
+final class TZSEM_Team_Recovery_Store {
+    private $db;
+    public function __construct( $db ) { $this->db = $db; }
+
+    public function read( $key ) {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- concurrent reference must not use cached options.
+        $raw = $this->db->get_var( $this->db->prepare( "SELECT option_value FROM {$this->db->options} WHERE option_name = %s", $key ) );
+        if ( ! is_string( $raw ) ) { return null; }
+        $v = json_decode( $raw, true );
+        if ( ! is_array( $v ) || ! is_string( $v['request_id'] ?? null ) || ! is_string( $v['run_id'] ?? null ) || ! is_string( $v['token'] ?? null ) ) { return null; }
+        return $v;
+    }
+
+    public function claim( $key, array $record ) {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- conditional insert on unique option_name, never upsert.
+        $n = $this->db->query( $this->db->prepare( "INSERT IGNORE INTO {$this->db->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, wp_json_encode( $record ) ) );
+        return 1 === $n;
+    }
+
+    public function complete( $key, array $observed, $run ) {
+        $next = $observed;
+        $next['run_id'] = $run;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- exact-record compare-and-swap, no stale overwrite.
+        $n = $this->db->query( $this->db->prepare( "UPDATE {$this->db->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", wp_json_encode( $next ), $key, wp_json_encode( $observed ) ) );
+        return 1 === $n;
+    }
+
+    public function clear( $key, array $observed ) {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- exact-record conditional deletion.
+        $n = $this->db->query( $this->db->prepare( "DELETE FROM {$this->db->options} WHERE option_name = %s AND BINARY option_value = %s", $key, wp_json_encode( $observed ) ) );
+        return 1 === $n;
+    }
+}
+
 final class TZSEM_Paid_AI_Workspace {
     const PAGE = 'tzsem-paid-ai-workspace';
     const NONCE = 'tzsem_paid_ai_workspace';
@@ -97,16 +132,23 @@ final class TZSEM_Paid_AI_Workspace {
         return 'tzsem_team_recovery_' . hash( 'sha256', $context['site'] . '|' . $context['company'] . '|' . (int) $context['user'] );
     }
 
+    private static function recovery_store() {
+        global $wpdb;
+        return new TZSEM_Team_Recovery_Store( $wpdb );
+    }
+
     public static function recent_team_request() {
         $context = self::context( 'agent.run' );
         if ( null === $context ) { return null; }
-        $value = get_option( self::recovery_key( $context ), null );
-        if ( ! is_array( $value ) || ! self::id( $value['request_id'] ?? null ) ) { return null; }
+        $value = self::recovery_store()->read( self::recovery_key( $context ) );
+        if ( ! is_array( $value ) || ! self::id( $value['request_id'] ?? null ) ||
+             ! is_string( $value['token'] ?? null ) || 1 !== preg_match( '/^[0-9a-f]{32}$/D', $value['token'] ) ) { return null; }
         $run = $value['run_id'] ?? '';
-        return array( 'request_id' => $value['request_id'], 'run_id' => self::id( $run ) ? $run : '' );
+        if ( '' !== $run && ! self::id( $run ) ) { return null; }
+        return $value;
     }
 
-    /** Persist the original reference before transport. add_option is an atomic first-claim, not a retry. */
+    /** Persist the original reference using a conditional insert, never an upsert or retry. */
     public static function start_tracked( $request_id, $text, $role ) {
         $context = self::context( 'agent.run' );
         if ( null === $context ) { return array( 'ok' => false, 'status' => 'not_available' ); }
@@ -114,38 +156,40 @@ final class TZSEM_Paid_AI_Workspace {
             return array( 'ok' => false, 'status' => 'invalid_request' );
         }
         $key = self::recovery_key( $context );
-        if ( ! add_option( $key, array( 'request_id' => $request_id, 'run_id' => '' ), '', false ) ) {
+        $record = array( 'request_id' => $request_id, 'run_id' => '', 'token' => bin2hex( random_bytes( 16 ) ) );
+        if ( ! self::recovery_store()->claim( $key, $record ) ) {
             return array( 'ok' => false, 'status' => 'recovery_required' );
         }
         if ( $context !== self::context( 'agent.run' ) ) { return array( 'ok' => false, 'status' => 'not_available' ); }
         $result = self::submit( 'start', $request_id, $text, $role );
-        self::remember_run( $context, $request_id, $result );
+        self::remember_run( $context, $record, $result );
         return $result;
     }
 
-    private static function remember_run( array $context, $request_id, array $result ) {
-        if ( empty( $result['ok'] ) || 'run' !== ( $result['kind'] ?? '' ) || ! self::id( $result['run_id'] ?? null ) ||
-             $context !== self::context( 'agent.run' ) ) { return; }
-        $recent = self::recent_team_request();
-        if ( null !== $recent && $request_id === $recent['request_id'] ) {
-            update_option( self::recovery_key( $context ), array( 'request_id' => $request_id, 'run_id' => $result['run_id'] ), false );
-        }
+    private static function remember_run( array $context, $observed, array $result ) {
+        if ( ! is_array( $observed ) || empty( $result['ok'] ) || 'run' !== ( $result['kind'] ?? '' ) ||
+             ! self::id( $result['run_id'] ?? null ) || $context !== self::context( 'agent.run' ) ) { return; }
+        self::recovery_store()->complete( self::recovery_key( $context ), $observed, $result['run_id'] );
     }
 
     public static function lookup_tracked( $request_id ) {
         $context = self::context( 'agent.run' );
         if ( null === $context ) { return array( 'ok' => false, 'status' => 'not_available' ); }
+        $observed = self::recent_team_request();
         $result = self::submit( 'lookup', $request_id );
-        self::remember_run( $context, $request_id, $result );
+        if ( null !== $observed && $request_id === $observed['request_id'] ) {
+            self::remember_run( $context, $observed, $result );
+        }
         return $result;
     }
 
-    /** Explicit acknowledgement only. This cannot cancel or delete a Supercharged run. */
-    public static function clear_recovery( $request_id ) {
+    /** Explicit acknowledgement only. The form token pins the exact local generation. */
+    public static function clear_recovery( $request_id, $token ) {
         $context = self::context( 'agent.run' );
         $recent = self::recent_team_request();
-        if ( null === $context || null === $recent || $request_id !== $recent['request_id'] ) { return false; }
-        return delete_option( self::recovery_key( $context ) );
+        if ( null === $context || null === $recent || $request_id !== $recent['request_id'] ||
+             ! is_string( $token ) || ! hash_equals( $recent['token'], $token ) ) { return false; }
+        return self::recovery_store()->clear( self::recovery_key( $context ), $recent );
     }
 
     public static function render() {
@@ -163,7 +207,7 @@ final class TZSEM_Paid_AI_Workspace {
             } elseif ( 'lookup' === $operation ) {
                 $result = self::lookup_tracked( $request_id );
             } elseif ( 'clear_recovery' === $operation ) {
-                $result = '1' === ( $post['confirm_clear'] ?? null ) && self::clear_recovery( $request_id ) ? null : array( 'ok' => false, 'status' => 'not_available' );
+                $result = '1' === ( $post['confirm_clear'] ?? null ) && self::clear_recovery( $request_id, $post['recovery_token'] ?? '' ) ? null : array( 'ok' => false, 'status' => 'not_available' );
             } else {
                 $result = self::submit( $operation, $request_id, $post['text'] ?? '', $post['role'] ?? '', $post['run_id'] ?? '' );
             }
@@ -206,7 +250,7 @@ final class TZSEM_Paid_AI_Workspace {
                 echo '<p>' . esc_html__( 'Check the existing request or run before starting another. Clearing this reference does not cancel work in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
                 echo '<form method="post" action="' . esc_url( $url ) . '">';
                 wp_nonce_field( self::NONCE );
-                echo '<input type="hidden" name="request_id" value="' . esc_attr( $recent['request_id'] ) . '"><p><label><input type="checkbox" name="confirm_clear" value="1" required> ' . esc_html__( 'I have checked the existing request and understand clearing this reference does not cancel it.', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p><button class="button" name="tzsem_paid_operation" value="clear_recovery">' . esc_html__( 'Clear recovery reference', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+                echo '<input type="hidden" name="request_id" value="' . esc_attr( $recent['request_id'] ) . '"><input type="hidden" name="recovery_token" value="' . esc_attr( $recent['token'] ) . '"><p><label><input type="checkbox" name="confirm_clear" value="1" required> ' . esc_html__( 'I have checked the existing request and understand clearing this reference does not cancel it.', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p><button class="button" name="tzsem_paid_operation" value="clear_recovery">' . esc_html__( 'Clear recovery reference', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
             } else {
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );

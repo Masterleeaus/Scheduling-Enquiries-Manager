@@ -6,8 +6,10 @@ final class TZSEM_Test_Provider implements TZSEM_Embedding_Provider {
     public $calls = 0;
     public $map = array();
     public $throw = false;
+    public $during_embed = null;
     public function embed( $text ) {
         $this->calls++;
+        if ( is_callable( $this->during_embed ) ) { call_user_func( $this->during_embed ); }
         if ( $this->throw ) { throw new \RuntimeException( 'proxy down' ); }
         return $this->map[ $text ] ?? array( 0.0, 0.0, 1.0 );
     }
@@ -199,7 +201,13 @@ t_eq( 1, $p->calls, 'provider was called once for the query' );
 
 // Weak similarity is refused, not guessed.
 $p->map['widgets for ducks'] = array( 0.0, 0.0, 1.0 );
-t_eq( 'no_answer', $e['search']->answer( 'widgets for ducks' )['status'], 'low similarity is refused' );
+$weak = $e['search']->answer( 'widgets for ducks' );
+t_eq( 'no_answer', $weak['status'], 'low similarity is refused' );
+t_eq( 1, $weak['model_calls'], 'low similarity counts the completed hosted attempt' );
+$p->map['unrelated geometry'] = array( 1.0, 0.0 );
+$mismatch = $e['search']->answer( 'unrelated geometry' );
+t_eq( 'index_mismatch', $mismatch['reason'], 'different vector dimensions cannot rank' );
+t_eq( 1, $mismatch['model_calls'], 'index mismatch counts the completed hosted attempt' );
 
 // Provider outage: local answers still work, and a semantic-only question gets a manual fallback.
 $p->throw = true;
@@ -207,6 +215,7 @@ t_eq( 'answered', $e['search']->answer( 'call out fee' )['status'], 'rules answe
 $down = $e['search']->answer( 'after hours surcharge fresh wording' );
 t_eq( 'no_answer', $down['status'], 'proxy outage does not produce an answer' );
 t_eq( 'manual', $down['fallback'], 'proxy outage gives the manual fallback' );
+t_eq( 1, $down['model_calls'], 'uncertain provider failure still counts the attempted call' );
 $p->throw = false;
 
 // Budget: once the monthly pilot limit is used, no hosted call is made.
@@ -229,6 +238,56 @@ $pr = $pv['search']->answer( 'call out fee for jane@example.com 0412 345 678' );
 t_eq( 'answered', $pr['status'], 'redacted query still matches' );
 $audit_blob = json_encode( $pv['mem']->data );
 t_ok( false === strpos( $audit_blob, 'jane@example' ) && false === strpos( $audit_blob, '0412 345' ), 'no raw personal data is stored' );
+
+// Bounded index batches resume without repeating the unchanged vectors.
+$batch_provider = new TZSEM_Test_Provider();
+$batch = fs_build( 7, $batch_provider );
+fs_entry( $batch['store'], 'Do you repair solar panels?', 'Yes, solar panels.', array( 'solar' ) );
+fs_entry( $batch['store'], 'Do you install rainwater tanks?', 'Yes, rainwater tanks.', array( 'tank' ) );
+fs_entry( $batch['store'], 'Do you inspect roofs?', 'Yes, roofs.', array( 'roof' ) );
+t_eq( array( 'approved' => 3, 'indexed' => 0 ), $batch['search']->index_progress(), 'index progress starts empty' );
+t_eq( 'partial', $batch['search']->index_entries( 2 )['code'], 'bounded batch stops after two new vectors' );
+t_eq( array( 'approved' => 3, 'indexed' => 2 ), $batch['search']->index_progress(), 'partial progress persists' );
+t_eq( 2, $batch_provider->calls, 'only two provider calls in first batch' );
+t_eq( 'indexed', $batch['search']->index_entries( 2 )['code'], 'second batch completes the remaining vector' );
+t_eq( 3, $batch_provider->calls, 'unchanged vectors are not embedded again' );
+t_eq( 'clarify', $batch['search']->answer( 'unrelated wording' )['status'], 'equal high-similarity answers with different text clarify instead of guessing' );
+
+// Semantic answers cannot be replayed from an old cache when hosted consent/provider state changes.
+$sem_provider = new TZSEM_Test_Provider();
+$sem_cache = fs_build( 7, $sem_provider );
+fs_entry( $sem_cache['store'], 'Do you clean solar panels?', 'Yes, solar panels.', array( 'solar' ) );
+t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'unindexed phrase starts without an answer' );
+$sem_cache['search']->index_entries();
+t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'semantic answer sourced from approved index' );
+$sem_provider->throw = true;
+t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'previous semantic answer not served after provider refusal' );
+$sem_provider->throw = false;
+t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'identical phrase recovers without any knowledge change' );
+
+// Editing or withdrawing a candidate while the query is in flight must discard the old snapshot.
+$drift_provider = new TZSEM_Test_Provider();
+$drift = fs_build( 7, $drift_provider );
+$drift_id = fs_entry( $drift['store'], 'Do you clean solar panels?', 'Old answer.', array( 'solar' ) );
+$drift['search']->index_entries();
+$drift_provider->during_embed = static function () use ( $drift, $drift_id ) {
+    $drift['store']->save_entry( array( 'id' => $drift_id, 'question' => 'Do you clean solar panels?', 'answer' => 'New answer.', 'keywords' => array( 'solar' ), 'status' => 'approved' ) );
+};
+$before = $drift_provider->calls;
+$changed = $drift['search']->answer( 'photovoltaic washing' );
+t_eq( 'knowledge_changed', $changed['reason'], 'concurrent FAQ edit invalidates semantic snapshot' );
+t_eq( null, $changed['answer'], 'old text does not escape' );
+t_eq( 1, $changed['model_calls'], 'drift preserves attempted call accounting' );
+t_eq( $before + 1, $drift_provider->calls, 'no extra provider call on drift' );
+$drift_provider->during_embed = null;
+$drift['search']->index_entries();
+t_eq( 'New answer.', $drift['search']->answer( 'photovoltaic washing' )['answer'], 'next query uses current approved text' );
+$drift_provider->during_embed = static function () use ( $drift, $drift_id ) { $drift['store']->delete_entry( $drift_id ); };
+$withdrawn = $drift['search']->answer( 'photovoltaic washing' );
+t_eq( 'knowledge_changed', $withdrawn['reason'], 'withdrawal during transport fails closed' );
+t_eq( 1, $withdrawn['model_calls'], 'withdrawal preserves attempt count' );
+$drift_provider->during_embed = null;
+t_eq( 'no_answer', $drift['search']->answer( 'photovoltaic washing' )['status'], 'withdrawn entry is not served on next query' );
 
 // Resolver ignores anything that is not a provider.
 t_ok( TZSEM_Embedding_Provider_Resolver::resolve() instanceof TZSEM_Embedding_Provider_Stub, 'resolver returns the stub by default' );

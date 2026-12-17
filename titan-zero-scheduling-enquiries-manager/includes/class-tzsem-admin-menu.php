@@ -381,7 +381,7 @@ final class TZSEM_Admin_Menu {
      * ------------------------------------------------------------- */
 
     public static function setup_url() {
-        return admin_url( 'admin.php?page=' . self::SETUP . '&step=1' );
+        return admin_url( 'admin.php?page=' . self::SETUP . ( current_user_can( 'manage_options' ) ? '&step=quick' : '&step=1' ) );
     }
 
     public static function page_dashboard() {

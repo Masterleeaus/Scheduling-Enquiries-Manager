@@ -413,7 +413,7 @@ final class TZSEM_Admin_Menu {
         echo '<div class="tzsem-card tzsem-welcome"><div class="tzsem-welcome-main">';
         /* translators: %s: first name of the signed-in user. */
         echo '<h2>' . esc_html( sprintf( __( 'Welcome back, %s', 'titan-zero-scheduling-enquiries-manager' ), $first ) ) . '</h2>';
-        echo '<p class="tzsem-muted">' . esc_html( $ready ? __( 'Scheduling & Enquiries Manager is set up. The figures below show what needs you today.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Scheduling & Enquiries Manager is ready. Finish setup to open bookings.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
+        echo '<p class="tzsem-muted">' . esc_html( $ready ? __( 'Basic configuration is saved. Check the setup checklist before accepting public bookings.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Finish basic configuration, then review the launch checklist.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
         echo '<div class="tzsem-bar"><span style="width:' . (int) $percent . '%"></span></div>';
         /* translators: 1: steps done, 2: total steps. */
         echo '<p class="tzsem-muted tzsem-progress-text">' . esc_html( sprintf( __( '%1$d of %2$d steps complete', 'titan-zero-scheduling-enquiries-manager' ), $done_n, $total ) ) . '</p>';
@@ -424,6 +424,8 @@ final class TZSEM_Admin_Menu {
         echo '</ul></div>';
         if ( $can_set && ! $ready ) {
             echo '<div class="tzsem-welcome-action"><a class="tzsem-btn tzsem-btn-primary" href="' . esc_url( self::setup_url() ) . '">' . esc_html__( 'Continue setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
+        } elseif ( $ready && current_user_can( 'manage_options' ) ) {
+            echo '<div class="tzsem-welcome-action"><a class="tzsem-btn tzsem-btn-secondary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-get-started' ) ) . '">' . esc_html__( 'Review launch checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
         } elseif ( ! $ready ) {
             echo '<p class="tzsem-muted">' . esc_html__( 'Ask an administrator to run setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }

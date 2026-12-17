@@ -276,11 +276,40 @@ final class TZSEM_AI_Answer_Box {
 
 		// Unmatched, ambiguous or negated questions are refused, and sensitive topics never reach a model.
 		$refusal = array_merge( $base, array( 'status' => self::STATUS_REFUSED, 'handoff' => true, 'source' => 'none' ) );
-		if ( self::is_sensitive( $norm ) || $found['ambiguous'] || $found['negated'] || self::has_private_detail( $question ) || ! self::fallback_enabled() ) {
-			// Do not cache a refusal: consent or connectivity may change before the next question.
+		if ( self::is_sensitive( $norm ) || $found['ambiguous'] || $found['negated'] || self::has_private_detail( $question ) ) {
 			return $refusal;
 		}
 
+		// Use the existing scoped FAQ engine before the generative fallback. No raw contact-like input
+		// reaches either hosted path. An ambiguous match or any attempted embedding ends in handoff,
+		// rather than paying for a second external call or overriding a clarification.
+		if ( class_exists( 'TZSEM_Native_FAQ', false ) ) {
+			try {
+				$search = TZSEM_Native_FAQ::search();
+				$version = $search->knowledge_version();
+				$native = $search->answer( $question, $lang );
+				if ( $version !== $search->knowledge_version() ) { return $refusal; }
+				if ( 'answered' === ( $native['status'] ?? '' ) ) {
+					$method = $native['method'] ?? '';
+					$source = $native['source'] ?? array();
+					$text = is_string( $native['answer'] ?? null ) ? trim( wp_strip_all_tags( $native['answer'] ) ) : '';
+					$id = $source['id'] ?? '';
+					if ( ! in_array( $method, array( 'rules', 'fact', 'embedding' ), true ) ||
+						( 'embedding' === $method && ! TZSEM_Native_FAQ::consent() ) ||
+						'' === $text || strlen( $text ) > self::MAX_ANSWER_LENGTH ||
+						! is_string( $id ) || ! preg_match( '/^[a-z0-9_-]{1,64}$/D', $id ) ) { return $refusal; }
+					return array(
+						'status' => self::STATUS_ANSWERED, 'answer' => $text, 'entry_id' => $id,
+						'source' => 'embedding' === $method ? 'approved_semantic' : 'approved_rule',
+						'handoff' => false, 'cached' => 'hit' === ( $native['cache'] ?? '' ),
+					);
+				}
+				if ( 'clarify' === ( $native['status'] ?? '' ) || ! empty( $native['model_calls'] ) ) { return $refusal; }
+			} catch ( Throwable $e ) {
+				return $refusal;
+			}
+		}
+		if ( ! self::fallback_enabled() ) { return $refusal; }
 		return self::generative_fallback( $norm, (string) $visitor_key, $lang, $refusal );
 	}
 

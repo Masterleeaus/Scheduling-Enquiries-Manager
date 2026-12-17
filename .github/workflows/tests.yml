@@ -57,6 +57,8 @@ jobs:
         run: php -d error_reporting=-1 tests/ai-connector/run-ai-connector-tests.php
       - name: Hosted account pairing tests (issue #347, offline)
         run: php -d error_reporting=-1 tests/ai-connector/run-pairing-tests.php
+      - name: Connected booking contract
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-tests.php
       - name: Central company pairing tests (issue #376, offline)
         run: php -d error_reporting=-1 tests/central-tenant/run-central-tenant-tests.php
       - name: Central plan check tests (tzfd-entitlements/1, offline)
@@ -242,11 +244,12 @@ jobs:
           # the step gates on both, and on the checks that must have run.
           rc=0
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          TZSEM_PN_CONNECTED=1 B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           [ "$rc" -eq 0 ] || { echo "A script exited with a failure status"; exit 1; }
-          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
+          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'connected calendar refuses local single and mixed series writes' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
       - name: Hosted-service contract over HTTP with a disposable contract key (issue #458)

@@ -35,6 +35,11 @@ $backup   = 'tzsem_pn_test_backup';
 $form_id  = 1;
 $date     = gmdate( 'Y-m-d', strtotime( '+30 days' ) );
 $slot     = '13:00/14:00';
+$connected = '1' === getenv( 'TZSEM_PN_CONNECTED' );
+$cb_options = array( 'tzsem_cb_http_mapping', 'tzsem_cb_http_email', 'tzsem_cb_http_calls', 'tzsem_cb_http_receipts',
+    'tzsem_cb_http_mode', 'tzsem_central_tenant', 'tzsem_central_tenant_secret', 'tzsem_ai_pair_site_id',
+    'tzsem_connected_booking_identity_key', 'tzsem_intake_mode_1' );
+
 
 // Only a test address under example.test may be read or deleted by this helper.
 $tzsem_pn_test_email = (bool) preg_match( '/^[a-z0-9._+-]+@example\.test$/', $email );
@@ -89,6 +94,7 @@ if ( 'setup' === $mode ) {
 	update_option( $backup, $row, false );
 	$fapp->services = array( (object) array(
 		'name' => 'Name check visit', 'price' => 0, 'duration' => 60, 'capacity' => 1, 'pb' => 0, 'pa' => 0, 'ohindex' => 0,
+		'idx' => 'ci-connected-service',
 	) );
 	$wpdb->update( $forms, array( 'form_structure' => wp_json_encode( $decoded ) ), array( 'id' => $form_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture write
 
@@ -107,6 +113,80 @@ if ( 'setup' === $mode ) {
 	echo 'TZSEM_PN_PAGE=' . $page_id . "\n";
 	echo 'TZSEM_PN_DATE=' . $date . "\n";
 	exit( 0 );
+}
+
+if ( $connected && 'connected_setup' === $mode ) {
+    if ( ! $tzsem_pn_test_email || get_option( 'tzsem_cb_http_backup', null ) !== null ) { exit( 1 ); }
+    $company = (int) TZSEM_Scoped_Store::company_for_form( 1 );
+    if ( $company < 1 ) { exit( 1 ); }
+    $previous = array();
+    foreach ( $cb_options as $key ) { $previous[ $key ] = get_option( $key, null ); }
+    update_option( 'tzsem_cb_http_backup', $previous, false );
+    $remote_company = '11111111-1111-4111-8111-111111111111';
+    update_option( 'tzsem_cb_http_mapping', array(
+        'local_company_id' => $company, 'company_uuid' => $remote_company,
+        'calendar_id' => '22222222-2222-4222-8222-222222222222', 'timezone' => 'Australia/Melbourne',
+        'field' => 'fieldname1', 'services' => array( 'ci-connected-service' => '33333333-3333-4333-8333-333333333333' ),
+        'name_field' => 'name',
+    ), false );
+    update_option( 'tzsem_cb_http_email', $email, false );
+    update_option( 'tzsem_cb_http_calls', array(), false );
+    update_option( 'tzsem_cb_http_receipts', array(), false );
+    update_option( 'tzsem_cb_http_mode', 'timeout', false );
+    update_option( 'tzsem_central_tenant', array(
+        'v' => 1, 'site_id' => 'ci-connected-site', 'company_uuid' => $remote_company,
+        'expires_at' => time() + 3600, 'operations' => array( 'hosted.request' ),
+    ), false );
+    update_option( 'tzsem_central_tenant_secret', bin2hex( random_bytes( 32 ) ), false );
+    update_option( 'tzsem_ai_pair_site_id', 'ci-connected-site', false );
+    update_option( 'tzsem_intake_mode_1', 'instant', false );
+    echo "TZSEM_CB_READY=1\n";
+    exit( 0 );
+}
+if ( $connected && 'connected_retry' === $mode ) {
+    update_option( 'tzsem_cb_http_mode', 'ok', false );
+    exit( 0 );
+}
+if ( $connected && 'connected_rotate' === $mode ) {
+    update_option( 'tzsem_central_tenant_secret', bin2hex( random_bytes( 32 ) ), false );
+    exit( 0 );
+}
+if ( $connected && 'connected_revoke' === $mode ) {
+    delete_option( 'tzsem_central_tenant' );
+    delete_option( 'tzsem_central_tenant_secret' );
+    exit( 0 );
+}
+if ( $connected && 'connected_guard' === $mode ) {
+    require_once WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-booking-create-transaction.php';
+    $before = (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . TZSEM_Tables::BOOKINGS );
+    $row = array( 'formid' => 1, 'time' => current_time( 'mysql' ), 'ipaddr' => '', 'notifyto' => $email, 'posted_data' => 'x', 'data' => 'ci-connected-guard', 'whoadded' => '1' );
+    $params = array( 'apps' => array(), 'email' => $email );
+    $single = TZSEM_Booking_Create_Transaction::create( $wpdb, 1, $row, $params, 'instant' );
+    $local = $row;
+    $local['formid'] = 2;
+    $calls = 0;
+    $series = TZSEM_Booking_Create_Transaction::create_series( $wpdb, 1, array(
+        array( 'initial_row' => $local, 'params' => $params ),
+        array( 'initial_row' => $row, 'params' => $params ),
+    ), 'instant', function() use ( &$calls ) { ++$calls; return true; } );
+    $after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . $wpdb->prefix . TZSEM_Tables::BOOKINGS );
+    if ( 'failed' !== $single['status'] || 'failed' !== $series['status'] || 0 !== $calls || $before !== $after ||
+         ! TZSEM_Connected_Booking::local_write_allowed( 2 ) || TZSEM_Connected_Booking::local_write_allowed( 1 ) ) {
+        echo "FAIL connected local writer guard\n";
+        exit( 1 );
+    }
+    echo "TZSEM_CB_GUARD=1\n";
+    exit( 0 );
+}
+if ( $connected && 'connected_status' === $mode ) {
+    $calls = get_option( 'tzsem_cb_http_calls', array() );
+    $receipts = get_option( 'tzsem_cb_http_receipts', array() );
+    echo 'TZSEM_CB_CALLS=' . count( $calls ) . "\n";
+    echo 'TZSEM_CB_VALID=' . count( array_filter( $calls, function( $call ) { return $call['valid']; } ) ) . "\n";
+    echo 'TZSEM_CB_KEYS=' . count( array_unique( array_column( $calls, 'key' ) ) ) . "\n";
+    echo 'TZSEM_CB_NONCES=' . count( array_unique( array_column( $calls, 'nonce' ) ) ) . "\n";
+    echo 'TZSEM_CB_RECEIPTS=' . count( $receipts ) . "\n";
+    exit( 0 );
 }
 
 if ( 'lookup' === $mode ) {
@@ -133,6 +213,17 @@ if ( 'lookup' === $mode ) {
 }
 
 if ( 'restore' === $mode ) {
+    if ( $connected ) {
+        $previous = get_option( 'tzsem_cb_http_backup', null );
+        if ( is_array( $previous ) ) {
+            foreach ( $cb_options as $key ) {
+                if ( ! array_key_exists( $key, $previous ) || null === $previous[ $key ] ) { delete_option( $key ); }
+                else { update_option( $key, $previous[ $key ], false ); }
+            }
+            delete_option( 'tzsem_cb_http_backup' );
+        }
+    }
+
 	if ( $tzsem_pn_test_email ) {
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE formid=%d AND posted_data LIKE %s', $bookings, $form_id, '%' . $wpdb->esc_like( $email ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test cleanup
 	}

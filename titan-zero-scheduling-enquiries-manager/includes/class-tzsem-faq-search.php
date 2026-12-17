@@ -113,7 +113,7 @@ final class TZSEM_FAQ_Search {
         }
 
         $cached = $this->cache->get( $this->site, $company, $kv, $lang, $norm );
-        if ( is_array( $cached ) ) {
+        if ( is_array( $cached ) && 'embedding' !== ( $cached['method'] ?? '' ) ) {
             $cached['cache']       = 'hit';
             $cached['model_calls'] = 0;
             $this->audit( $cached, $norm, $kv );
@@ -122,7 +122,8 @@ final class TZSEM_FAQ_Search {
 
         $result = $this->compute( $query, $redacted, $lang );
         $result['cache'] = 'miss';
-        $this->cache->put( $this->site, $company, $kv, $lang, $norm, $result );
+        // Semantic results depend on current hosted consent and provider identity. Keep only local rule/fact answers cached.
+        if ( 'embedding' !== $result['method'] ) { $this->cache->put( $this->site, $company, $kv, $lang, $norm, $result ); }
         return $this->finish( $result, $norm, $kv, 'miss' );
     }
 
@@ -133,10 +134,10 @@ final class TZSEM_FAQ_Search {
      *
      * @return array{ok:bool,code:string,embedded:int,pruned:int}
      */
-    public function index_entries() {
+    public function index_entries( $max_new = 0 ) {
         if ( ! $this->allowed() ) { return array( 'ok' => false, 'code' => 'forbidden', 'embedded' => 0, 'pruned' => 0 ); }
         $index    = $this->read_index();
-        $approved = $this->faq->approved( 'en' );
+        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
         $embedded = 0;
         $pruned   = 0;
 
@@ -149,6 +150,10 @@ final class TZSEM_FAQ_Search {
         foreach ( $approved as $id => $e ) {
             $hash = self::entry_hash( $e );
             if ( isset( $index[ $id ]['hash'] ) && hash_equals( $index[ $id ]['hash'], $hash ) ) { continue; }
+            if ( $max_new > 0 && $embedded >= $max_new ) {
+                $saved = $this->storage->write( self::VECTOR_KEY, $this->faq->company(), $index );
+                return array( 'ok' => (bool) $saved, 'code' => $saved ? 'partial' : 'storage_error', 'embedded' => $embedded, 'pruned' => $pruned );
+            }
             try {
                 $vec = $this->provider->embed( self::redact( $e['question'] . ' ' . implode( ' ', $e['keywords'] ) ) );
             } catch ( \Throwable $t ) {
@@ -162,8 +167,10 @@ final class TZSEM_FAQ_Search {
             $index[ $id ] = array( 'hash' => $hash, 'vector' => array_map( 'floatval', $vec ) );
             $embedded++;
         }
-        $this->storage->write( self::VECTOR_KEY, $this->faq->company(), $index );
-        return array( 'ok' => true, 'code' => 'indexed', 'embedded' => $embedded, 'pruned' => $pruned );
+        $saved = $this->storage->write( self::VECTOR_KEY, $this->faq->company(), $index );
+        // WordPress update_option returns false for an unchanged value; an exact read-back is success.
+        $saved = $saved || $index === $this->read_index();
+        return array( 'ok' => $saved, 'code' => $saved ? 'indexed' : 'storage_error', 'embedded' => $embedded, 'pruned' => $pruned );
     }
 
     /**
@@ -226,16 +233,18 @@ final class TZSEM_FAQ_Search {
             return $this->clarify( array_slice( $band, 0, self::MAX_CLARIFY ), 'weak_match' );
         }
 
-        return $this->semantic( $redacted, $lang, $fact_reason );
+        return $this->semantic( $redacted, $lang, $fact_reason, $q_neg );
     }
 
     /** Hosted similarity stage. Runs only when deterministic rules found nothing usable. */
-    private function semantic( $redacted, $lang, $fallback_reason ) {
+    private function semantic( $redacted, $lang, $fallback_reason, $q_neg ) {
         // The vector index covers English entries only (see index_entries). Other languages stop at rules.
         if ( 'en' !== $lang ) { return $this->result( 'no_answer', 'language_not_indexed' ); }
         $index = $this->read_index();
         $live  = array();
-        foreach ( $this->faq->approved( 'en' ) as $id => $e ) {
+        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        foreach ( $approved as $id => $e ) {
+            if ( TZSEM_Intent_Engine::has_negation( $e['question'] ) !== $q_neg ) { continue; }
             if ( isset( $index[ $id ]['hash'], $index[ $id ]['vector'] ) && hash_equals( $index[ $id ]['hash'], self::entry_hash( $e ) ) ) {
                 $live[ $id ] = $index[ $id ]['vector'];
             }
@@ -254,13 +263,19 @@ final class TZSEM_FAQ_Search {
         $ranked = array();
         foreach ( $live as $id => $v ) {
             $sim = self::cosine( $vec, $v );
-            if ( null !== $sim ) { $ranked[] = array( 'id' => $id, 'score' => $sim, 'entry' => $this->faq->approved( 'en' )[ $id ] ); }
+            if ( null !== $sim ) { $ranked[] = array( 'id' => $id, 'score' => $sim, 'entry' => $approved[ $id ] ); }
         }
         usort( $ranked, static function ( $a, $b ) { return $b['score'] <=> $a['score']; } );
         if ( ! $ranked ) { return $this->result( 'no_answer', 'index_mismatch', 1 ); }
 
         $top = $ranked[0];
         if ( $top['score'] >= self::EMBED_ACCEPT ) {
+            foreach ( array_slice( $ranked, 1 ) as $candidate ) {
+                if ( $candidate['score'] < $top['score'] - self::TIE_GAP ) { break; }
+                if ( TZSEM_Knowledge_Store::fold( $candidate['entry']['answer'] ) !== TZSEM_Knowledge_Store::fold( $top['entry']['answer'] ) ) {
+                    return $this->clarify( array_slice( $ranked, 0, self::MAX_CLARIFY ), 'tied_semantic', 1 );
+                }
+            }
             return $this->result( 'answered', 'embedding_match', $top['entry']['answer'], array( 'type' => 'faq', 'id' => $top['id'], 'knowledge_version' => $this->knowledge_version() ), 'embedding', round( $top['score'], 4 ), 1 );
         }
         $near = array_values( array_filter( $ranked, static function ( $c ) { return $c['score'] >= self::EMBED_CLARIFY; } ) );

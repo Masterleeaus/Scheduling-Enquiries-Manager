@@ -301,9 +301,10 @@ final class TZSEM_AI_Answer_Box {
 		return $result['data']['answer'];
 	}
 
-	/** @return bool Whether the proxy fallback is switched on. Off unless the site enables it. */
+	/** @return bool Whether the site opted into hosted fallback; existing operator filters remain supported. */
 	public static function fallback_enabled() {
-		return (bool) apply_filters( 'tzsem_ai_fallback_enabled', false );
+		$enabled = class_exists( 'TZSEM_AI_Connector' ) && TZSEM_AI_Connector::answer_box_fallback_enabled();
+		return (bool) apply_filters( 'tzsem_ai_fallback_enabled', $enabled );
 	}
 
 	/**

@@ -12,7 +12,17 @@ final class TZSEM_Scoped_Store {
         return self::$consent;
     }
 }
+final class TZSEM_AI_Pairing {
+    public static function current_site_id() { return 'site-a'; }
+}
+final class TZSEM_Central_Tenant {
+    const OPERATION_HOSTED = 'hosted.request';
+    public static $paired = true;
+    public static function resolve( $site, $operation ) { return array( 'ok' => self::$paired && 'site-a' === $site && self::OPERATION_HOSTED === $operation ); }
+}
 final class TZSEM_AI_Connector {
+    public static $status = array( 'enabled' => true, 'consent' => true, 'connected' => true, 'scopes' => array( 'faq.read' ), 'site_id' => 'site-a', 'server_hold' => null );
+    public static function status() { return self::$status; }
     public static $calls = array();
     public static $reply = array( 'ok' => true, 'data' => array( 'embedding' => array( 0.3, 0.4 ) ) );
     public static $revoke = false;
@@ -49,4 +59,39 @@ check_embedding( null === $p->embed( 'gutter cleaning' ), 'connector refusal sta
 TZSEM_AI_Connector::$reply = array( 'ok' => true, 'data' => array( 'embedding' => array( 0.5 ) ) );
 TZSEM_AI_Connector::$revoke = true;
 check_embedding( null === $p->embed( 'gutter cleaning' ), 'consent revoked during request discards vector' );
+// Real FAQ_Search with the native adapter and a previously built index.
+$root = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
+foreach ( array( 'tenant-storage', 'knowledge-store', 'business-facts', 'answer-cache', 'intent-engine', 'faq-search' ) as $name ) {
+    require_once $root . 'class-tzsem-' . $name . '.php';
+}
+final class Native_Embedding_Test_Storage implements TZSEM_Tenant_Storage {
+    public $data = array();
+    public function read( $key, $company, $default ) { return $this->data[$company][$key] ?? $default; }
+    public function write( $key, $company, $value ) { $this->data[$company][$key] = $value; return true; }
+}
+TZSEM_AI_Connector::$revoke = false;
+TZSEM_Scoped_Store::$consent = true;
+TZSEM_AI_Connector::$reply = array( 'ok' => true, 'data' => array( 'embedding' => array( 0.3, 0.4 ) ) );
+$mem = new Native_Embedding_Test_Storage();
+$manager = static function () { return true; };
+$faq = new TZSEM_Knowledge_Store( $mem, 1, $manager );
+$faq->save_entry( array( 'question' => 'Do you offer gutter cleaning?', 'answer' => 'Yes, we clean gutters.', 'keywords' => array( 'gutters' ), 'status' => 'approved' ) );
+$search = new TZSEM_FAQ_Search( $faq, new TZSEM_Business_Facts( $mem, 1, $manager ), new TZSEM_Answer_Cache(), $mem, $p, array( 'can_manage' => $manager ) );
+check_embedding( 'indexed' === $search->index_entries()['code'] && 1 === $search->index_progress()['indexed'], 'native adapter builds a live index' );
+$before = count( TZSEM_AI_Connector::$calls );
+$budget = $mem->read( TZSEM_FAQ_Search::BUDGET_KEY, 1, null );
+foreach ( array( 'dedicated', 'scope', 'hold', 'pairing' ) as $denial ) {
+    TZSEM_Scoped_Store::$consent = 'dedicated' !== $denial;
+    TZSEM_AI_Connector::$status['scopes'] = 'scope' === $denial ? array() : array( 'faq.read' );
+    TZSEM_AI_Connector::$status['server_hold'] = 'hold' === $denial ? array( 'reason' => 'paused' ) : null;
+    TZSEM_Central_Tenant::$paired = 'pairing' !== $denial;
+    $r = $search->answer( 'rainwater drainage' );
+    check_embedding( 'no_answer' === $r['status'] && 0 === $r['model_calls'] && $before === count( TZSEM_AI_Connector::$calls ) &&
+        $budget === $mem->read( TZSEM_FAQ_Search::BUDGET_KEY, 1, null ), 'existing index with local denial: no calls or allowance (' . $denial . ')' );
+    $known = $search->answer( 'Do you offer gutter cleaning?' );
+    check_embedding( 'answered' === $known['status'] && 0 === $known['model_calls'], 'deterministic FAQ survives local denial' );
+}
+TZSEM_Central_Tenant::$paired = true;
+$r = $search->answer( 'rainwater drainage' );
+check_embedding( 'answered' === $r['status'] && 1 === $r['model_calls'] && $before + 1 === count( TZSEM_AI_Connector::$calls ), 'same query recovers after consent and pairing restored' );
 exit( $fail > 0 ? 1 : 0 );

@@ -282,5 +282,59 @@ check( 'exact published question does not match a different longer question', nu
 // 12. Text already supplied by another provider passes through without touching the connector.
 check( 'a text from an earlier provider is passed through', 'other' === TZSEM_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
 
+// 13. Widget routing contract: substitute only the native search boundary. The real engine
+// and its provider/index are independently exercised by their existing contract suites.
+if ( ! class_exists( 'TZSEM_Native_FAQ', false ) ) {
+    final class TZSEM_Native_FAQ {
+        public static $result = array();
+        public static $calls = 0;
+        public static $consent = true;
+        public static $version = 'v1';
+        public static $drift = false;
+        public static function search() { return new self(); }
+        public static function consent() { return self::$consent; }
+        public function knowledge_version() { return self::$version; }
+        public function answer( $question, $lang ) {
+            self::$calls++;
+            if ( self::$drift ) { self::$version = 'v2'; }
+            return self::$result;
+        }
+    }
+}
+reset_state();
+connect_all();
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), false );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+TZSEM_Native_FAQ::$result = array( 'status' => 'answered', 'method' => 'rules', 'source' => array( 'id' => 'kb-123' ), 'answer' => 'Approved local answer.', 'model_calls' => 0 );
+$r = ask( 'native-rules', 'photovoltaic washing' );
+check( 'native deterministic answer works with generative fallback off', 'approved_rule' === $r['source'] && 'Approved local answer.' === $r['answer'] && 0 === calls() );
+TZSEM_Native_FAQ::$result['method'] = 'embedding';
+TZSEM_Native_FAQ::$result['model_calls'] = 1;
+$r = ask( 'native-semantic', 'photovoltaic washing' );
+check( 'semantic answer is approved text with no generative call', 'approved_semantic' === $r['source'] && 0 === calls() );
+TZSEM_Native_FAQ::$consent = false;
+$r = ask( 'native-revoked', 'photovoltaic washing' );
+check( 'withdrawn semantic consent discards answer', 'refused' === $r['status'] && 0 === calls() );
+TZSEM_Native_FAQ::$consent = true;
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+TZSEM_Native_FAQ::$result = array( 'status' => 'clarify', 'model_calls' => 0 );
+$r = ask( 'native-ambiguous', 'photovoltaic washing' );
+check( 'clarification never falls through to generative model', 'refused' === $r['status'] && 0 === calls() );
+TZSEM_Native_FAQ::$result = array( 'status' => 'no_answer', 'model_calls' => 1 );
+$r = ask( 'native-low-confidence', 'photovoltaic washing' );
+check( 'attempted embedding does not trigger second hosted call', 'refused' === $r['status'] && 0 === calls() );
+$before = TZSEM_Native_FAQ::$calls;
+foreach ( array( 'what is the price', 'not photovoltaic washing', 'email a@example.test', 'call 0412 345 678' ) as $q ) {
+    $r = ask( 'native-private', $q );
+    check( 'sensitive or private question never reaches native search', 'refused' === $r['status'] && $before === TZSEM_Native_FAQ::$calls && 0 === calls() );
+}
+TZSEM_Native_FAQ::$result = array( 'status' => 'no_answer', 'model_calls' => 0 );
+TZSEM_Native_FAQ::$drift = true;
+$r = ask( 'native-drift', 'photovoltaic washing' );
+check( 'knowledge revision during search fails closed', 'refused' === $r['status'] && 0 === calls() );
+TZSEM_Native_FAQ::$drift = false;
+$r = ask( 'native-last-resort', 'photovoltaic washing' );
+check( 'unresolved query without prior hosted attempt may use opted-in fallback', 'model' === $r['source'] && 1 === calls() );
+
 echo "\nPassed: {$GLOBALS['tz_pass']}  Failed: {$GLOBALS['tz_fail']}\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

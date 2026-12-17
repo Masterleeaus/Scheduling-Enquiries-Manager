@@ -29,13 +29,30 @@ final class TZSEM_Admin_Menu {
     const EQUIPMENT = 'tzsem-equipment';
     const LOCATIONS = 'tzsem-locations';
     const PIPELINE = TZSEM_Tables::PIPELINE;
+    /** Shared primary destinations for the native menu order and the UI pack. WordPress registers and authorizes each route separately. */
+    public static function primary_navigation() {
+        return array(
+            array( 'page' => 'tzsem', 'label' => __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_sem_bookings', 'label' => __( 'Bookings', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_sem_calendar', 'label' => __( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_sem_enquiries', 'label' => __( 'Enquiries', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz-customers', 'label' => __( 'Customers', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_sem_services', 'label' => __( 'Services', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_pipeline', 'label' => __( 'Pipeline', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-resources', 'label' => __( 'Workers', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-equipment', 'label' => __( 'Equipment & rooms', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-locations', 'label' => __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-customer-portal-manager', 'label' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-ai-services', 'label' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-booking-report', 'label' => __( 'Booking report', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'manage_options' ),
+            array( 'page' => 'tz_sem_addons', 'label' => __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tz_sem_settings', 'label' => __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+        );
+    }
+
     /** Standalone Scheduling & Enquiries Manager navigation order. */
     public static function main_menu_order() {
-        $tzsem_order = array(
-            self::PARENT, self::BOOKINGS, self::CALENDAR, self::ENQUIRIES, self::CUSTOMERS, self::SERVICES, self::PIPELINE, self::WORKERS, self::EQUIPMENT,
-            self::LOCATIONS, self::ADDONS, self::SETTINGS,
-            self::EMAILS, self::PREVIEW, self::SETUP, self::PACKS,
-        );
+        $tzsem_order = array_merge( array_column( self::primary_navigation(), 'page' ), array( self::EMAILS, self::PREVIEW, self::SETUP, self::PACKS ) );
         $tzsem_order = apply_filters( 'tzsem_admin_menu_order', $tzsem_order );
         return $tzsem_order;
     }
@@ -151,7 +168,7 @@ final class TZSEM_Admin_Menu {
         add_submenu_page( self::PARENT, __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::SETTINGS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::SETTINGS ) );
 
         add_submenu_page( '', __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::HELP, array( 'TZSEM_Admin_Menu', 'route_scheduling' ) );
-        add_submenu_page( '', __( 'Customer Portal', 'titan-zero-scheduling-enquiries-manager' ), __( 'Customer Portal', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', 'tzsem-customer-portal-manager', array( __CLASS__, 'customer_portal_builder' ) );
+        add_submenu_page( self::PARENT, __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', 'tzsem-customer-portal-manager', self::ui_wrap( array( __CLASS__, 'customer_portal_builder' ), 'tzsem-customer-portal-manager' ) );
     }
     /** Old admin.php?page= slugs (from plugin links and older bookmarks) mapped to the current slug. */
     public static function legacy_routes() {
@@ -188,7 +205,7 @@ final class TZSEM_Admin_Menu {
             self::HELP                     => __( 'Help', 'titan-zero-scheduling-enquiries-manager' ),
             self::PACKS                    => __( 'Industry packs', 'titan-zero-scheduling-enquiries-manager' ),
             self::EMAILS                   => __( 'Scheduling & Enquiries Manager Status Emails', 'titan-zero-scheduling-enquiries-manager' ),
-            'tzsem-customer-portal-manager' => __( 'Customer Portal', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-customer-portal-manager' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ),
         );
         if ( '' === $page || ! isset( $titles[ $page ] ) ) { return; }
         global $title;
@@ -414,9 +431,9 @@ final class TZSEM_Admin_Menu {
         // Headline tiles.
         $week_url = TZSEM_Booking_View::url( array( 'view' => 'week', 'date' => $today ) );
         echo '<div class="tzsem-stats" role="list">';
-        TZSEM_Admin_Layout::stat( ! empty( $head['enquiries_available'] ) ? (string) $head['enquiries'] : '—', __( 'New enquiries', 'titan-zero-scheduling-enquiries-manager' ), __( 'today', 'titan-zero-scheduling-enquiries-manager' ), 'red' );
+        TZSEM_Admin_Layout::stat( ! empty( $head['enquiries_available'] ) ? (string) $head['enquiries'] : '—', __( 'New enquiries', 'titan-zero-scheduling-enquiries-manager' ), __( 'today', 'titan-zero-scheduling-enquiries-manager' ), 'red', admin_url( 'admin.php?page=' . self::ENQUIRIES ) );
         TZSEM_Admin_Layout::stat( ! empty( $head['upcoming_available'] ) ? (string) $head['upcoming'] : '—', __( 'Upcoming bookings', 'titan-zero-scheduling-enquiries-manager' ), __( 'next 7 days', 'titan-zero-scheduling-enquiries-manager' ), 'blue', $week_url );
-        TZSEM_Admin_Layout::stat( ! empty( $head['attention_available'] ) ? (string) $head['attention'] : '—', __( 'Needs attention', 'titan-zero-scheduling-enquiries-manager' ), __( 'awaiting approval', 'titan-zero-scheduling-enquiries-manager' ), 'green', admin_url( 'admin.php?page=' . self::BOOKINGS ) );
+        TZSEM_Admin_Layout::stat( ! empty( $head['attention_available'] ) ? (string) $head['attention'] : '—', __( 'Needs attention', 'titan-zero-scheduling-enquiries-manager' ), __( 'awaiting approval', 'titan-zero-scheduling-enquiries-manager' ), 'green', admin_url( 'admin.php?page=' . self::BOOKINGS . '&tab=approval&range=next7' ) );
         echo '</div>';
 
         echo '<div class="tzsem-dash-grid">';
@@ -447,7 +464,7 @@ final class TZSEM_Admin_Menu {
 
         // Right column: activity, then quick actions.
         echo '<div class="tzsem-side-col">';
-        echo '<div class="tzsem-card"><div class="tzsem-card-head"><h2>' . esc_html__( 'Booking and enquiry activity', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><span class="tzsem-live">' . esc_html__( 'LIVE', 'titan-zero-scheduling-enquiries-manager' ) . '</span></div>';
+        echo '<div class="tzsem-card"><div class="tzsem-card-head"><h2>' . esc_html__( 'Recent bookings', 'titan-zero-scheduling-enquiries-manager' ) . '</h2></div>';
         echo '<ul class="tzsem-activity">';
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own tables; values are bound with prepare().
         $recent_company = TZSEM_Company_Read_Context::id();
@@ -462,7 +479,7 @@ final class TZSEM_Admin_Menu {
             $name = is_array( $data ) ? TZSEM_Booking_View::customer_name( $data ) : '';
             $name = '' !== $name ? $name : __( 'a customer', 'titan-zero-scheduling-enquiries-manager' );
             /* translators: %s: customer name. */
-            echo '<li><strong>' . esc_html__( 'New enquiry received', 'titan-zero-scheduling-enquiries-manager' ) . '</strong><span>' . esc_html( sprintf( __( 'Booking from %s', 'titan-zero-scheduling-enquiries-manager' ), $name ) ) . '</span><small>' . esc_html( mysql2date( 'j M, H:i', (string) $row->time ) ) . '</small></li>';
+            echo '<li><strong>' . esc_html__( 'Booking received', 'titan-zero-scheduling-enquiries-manager' ) . '</strong><span>' . esc_html( sprintf( __( 'Booking from %s', 'titan-zero-scheduling-enquiries-manager' ), $name ) ) . '</span><small>' . esc_html( mysql2date( 'j M, H:i', (string) $row->time ) ) . '</small></li>';
         }
         if ( empty( $recent ) && ! $recent_available ) {
             echo '<li class="tzsem-muted">' . esc_html__( 'Booking activity is unavailable. Check the database and reload this page.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
@@ -475,7 +492,19 @@ final class TZSEM_Admin_Menu {
         echo '<div class="tzsem-card"><h2>' . esc_html__( 'Quick actions', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
         $booked_today = ! empty( $figures['bookings_available'] ) ? TZSEM_Local_Money::format( $figures['booked'] ) : '—';
         echo '<p class="tzsem-muted">' . esc_html( sprintf( /* translators: %s: amount booked today. */ __( 'Today: %s booked', 'titan-zero-scheduling-enquiries-manager' ), $booked_today ) ) . '</p>';
-        echo '<div class="tzsem-quick"><a class="tzsem-btn tzsem-btn-primary" href="' . esc_url( $add_url ) . '">+ ' . esc_html__( 'Add booking', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
+        echo '<div class="tzsem-quick"><a class="tzsem-btn tzsem-btn-primary" href="' . esc_url( $add_url ) . '">+ ' . esc_html__( 'Add booking', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+        foreach ( array(
+            self::ENQUIRIES => __( 'Review enquiries', 'titan-zero-scheduling-enquiries-manager' ),
+            self::SERVICES => __( 'Manage services', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-customer-portal-manager' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-ai-services' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+        ) as $page => $label ) {
+            $url = menu_page_url( $page, false );
+            if ( is_string( $url ) && '' !== $url ) {
+                echo '<a class="tzsem-btn tzsem-btn-secondary" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
+            }
+        }
+        echo '</div>';
         echo '</div>';
         echo '</div>';
 

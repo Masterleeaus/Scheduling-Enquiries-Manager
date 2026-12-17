@@ -54,7 +54,7 @@ final class TZSEM_Location_Policy_Admin {
 	}
 
 	private static function back( $code ) {
-		$args = array( 'page' => 'tzsem-locations', 'tzsem_location_notice' => sanitize_key( $code ) );
+		$args = array( 'page' => 'tzsem-location-access', 'tzsem_location_notice' => sanitize_key( $code ) );
 		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
 		exit;
 	}

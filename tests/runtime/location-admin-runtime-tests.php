@@ -97,6 +97,8 @@ $saved = array();
 foreach ( $opt as $k ) { $saved[ $k ] = get_option( $k, null ); delete_option( $k ); }
 
 // 1. Wiring and gates.
+tzsem_la_ok( 'location-admin: booking and access routes have distinct slugs', TZSEM_Location_Admin::PAGE !== TZSEM_Resource_Admin::LOCATIONS_SLUG );
+tzsem_la_ok( 'location-admin: access route keeps administrator capability', 'manage_options' === TZSEM_Location_Admin::CAP );
 tzsem_la_ok( 'location-admin: save action is registered', false !== has_action( 'admin_post_tzsem_location_save' ) );
 tzsem_la_ok( 'location-admin: status action is registered', false !== has_action( 'admin_post_tzsem_location_status' ) );
 $sub = wp_create_user( 'rt_la_sub_362', wp_generate_password( 20, true, true ), 'rt-la-sub-362@example.test' );

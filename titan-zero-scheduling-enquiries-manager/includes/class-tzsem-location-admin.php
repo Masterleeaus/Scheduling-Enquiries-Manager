@@ -15,7 +15,7 @@ require_once __DIR__ . '/class-tzsem-staff-access.php';
 
 final class TZSEM_Location_Admin {
 
-	const PAGE = 'tzsem-locations';
+	const PAGE = 'tzsem-location-access';
 	const CAP  = 'manage_options';
 
 	public static function register() {
@@ -27,7 +27,7 @@ final class TZSEM_Location_Admin {
 	public static function menu() {
 		if ( ! current_user_can( self::CAP ) ) { return; }
 		$parent = class_exists( 'TZSEM_Admin_Menu' ) ? TZSEM_Admin_Menu::PARENT : '';
-		add_submenu_page( $parent, __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), self::CAP, self::PAGE, array( __CLASS__, 'render' ) );
+		add_submenu_page( $parent, __( 'Location access & policies', 'titan-zero-scheduling-enquiries-manager' ), __( 'Location access & policies', 'titan-zero-scheduling-enquiries-manager' ), self::CAP, self::PAGE, array( __CLASS__, 'render' ) );
 	}
 
 	private static function company() {
@@ -100,7 +100,11 @@ final class TZSEM_Location_Admin {
 		$notice = isset( $_GET['tzsem_location_notice'] ) ? sanitize_key( wp_unslash( $_GET['tzsem_location_notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
 		$view   = isset( $_GET['location'] ) ? sanitize_text_field( wp_unslash( $_GET['location'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
 		$company = self::company();
-		echo '<div class="wrap"><h1>' . esc_html__( 'Locations', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+		echo '<div class="wrap tzsem-admin-page"><h1>' . esc_html__( 'Location access & policies', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+		echo '<p>' . esc_html__( 'Registered locations control staff access and location policies. Booking locations are managed separately in the resource catalogue.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+		if ( current_user_can( 'tz_sem_access' ) ) {
+			echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-locations' ) ) . '">' . esc_html__( 'Manage booking locations', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+		}
 		if ( '' !== $notice ) { echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( str_replace( '_', ' ', $notice ) ) . '</p></div>'; }
 		if ( '0' === $company ) {
 			echo '<p>' . esc_html__( 'Set up your business first. Locations apply to one business at a time.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';

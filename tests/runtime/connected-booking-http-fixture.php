@@ -31,7 +31,7 @@ add_filter( 'pre_http_request', function( $pre, $args, $url ) {
         ( $body['booking']['calendar_id'] ?? '' ) === '22222222-2222-4222-8222-222222222222' &&
         ( $body['booking']['service_id'] ?? '' ) === '33333333-3333-4333-8333-333333333333' &&
         ( $body['booking']['customer_email'] ?? '' ) === get_option( 'tzsem_cb_http_email', '' ) &&
-        ! isset( $body['booking']['price'], $body['company_id'] );
+        ! isset( $body['booking']['price'] ) && ! isset( $body['company_id'] );
     $log[] = array( 'valid' => (bool) $valid, 'key' => $key, 'nonce' => $nonce );
     update_option( 'tzsem_cb_http_calls', $log, false );
     if ( ! $valid ) { return new WP_Error( 'test_invalid_request', 'Invalid connected booking fixture request' ); }

@@ -248,10 +248,13 @@ t_eq( 'clarify', $batch['search']->answer( 'unrelated wording' )['status'], 'equ
 $sem_provider = new TZSEM_Test_Provider();
 $sem_cache = fs_build( 7, $sem_provider );
 fs_entry( $sem_cache['store'], 'Do you clean solar panels?', 'Yes, solar panels.', array( 'solar' ) );
+t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'unindexed phrase starts without an answer' );
 $sem_cache['search']->index_entries();
 t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'semantic answer sourced from approved index' );
 $sem_provider->throw = true;
 t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'previous semantic answer not served after provider refusal' );
+$sem_provider->throw = false;
+t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'identical phrase recovers without any knowledge change' );
 
 // Resolver ignores anything that is not a provider.
 t_ok( TZSEM_Embedding_Provider_Resolver::resolve() instanceof TZSEM_Embedding_Provider_Stub, 'resolver returns the stub by default' );

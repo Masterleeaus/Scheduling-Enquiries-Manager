@@ -113,7 +113,7 @@ final class TZSEM_FAQ_Search {
         }
 
         $cached = $this->cache->get( $this->site, $company, $kv, $lang, $norm );
-        if ( is_array( $cached ) && 'embedding' !== ( $cached['method'] ?? '' ) ) {
+        if ( is_array( $cached ) && self::is_local_cache_result( $cached ) ) {
             $cached['cache']       = 'hit';
             $cached['model_calls'] = 0;
             $this->audit( $cached, $norm, $kv );
@@ -123,8 +123,14 @@ final class TZSEM_FAQ_Search {
         $result = $this->compute( $query, $redacted, $lang );
         $result['cache'] = 'miss';
         // Semantic results depend on current hosted consent and provider identity. Keep only local rule/fact answers cached.
-        if ( 'embedding' !== $result['method'] ) { $this->cache->put( $this->site, $company, $kv, $lang, $norm, $result ); }
+        if ( self::is_local_cache_result( $result ) ) { $this->cache->put( $this->site, $company, $kv, $lang, $norm, $result ); }
         return $this->finish( $result, $norm, $kv, 'miss' );
+    }
+
+    /** Cache only deterministic outcomes; a semantic miss can change without a knowledge edit. */
+    private static function is_local_cache_result( array $result ) {
+        return in_array( $result['method'] ?? '', array( 'rules', 'fact' ), true ) ||
+            in_array( $result['reason'] ?? '', array( 'tied_matches', 'weak_match' ), true );
     }
 
     /** Current approved English entry count and matching persisted vectors; no network call. */

@@ -222,9 +222,86 @@ final class TZSEM_Ai_Monthly_Insights {
 		return wp_date( 'Y-m', strtotime( 'first day of last month', current_time( 'timestamp' ) ) );
 	}
 
-	/** Registers the read-only local report page. The page never calls the hosted service. */
+	/** The only payload the native hosted report accepts: fixed categories and suppressed counts.
+	 * Arbitrary status names, extra report labels, customer fields and local IDs never leave WordPress.
+	 */
+	public static function native_payload( $month, array $report ) {
+		$base = $report['base'] ?? null;
+		if ( null === self::month_window( $month ) || ! empty( $report['suppressed'] ) || ! is_int( $base ) || $base < self::MIN_BASE || $base > 1000000000 ) { return null; }
+		$allowed = array( 'Enquiries by source' => array_merge( self::SOURCES, array( 'other' ) ), 'Call outcomes' => array_merge( self::CALL_STATES, array( 'other' ) ) );
+		$rows = array();
+		foreach ( $report['sections'] ?? array() as $section ) {
+			$name = $section['section'] ?? '';
+			if ( ! is_string( $name ) || ! isset( $allowed[ $name ] ) ) { continue; }
+			foreach ( $section['rows'] ?? array() as $row ) {
+				$label = $row['label'] ?? '';
+				$count = $row['count'] ?? null;
+				$den = $row['base'] ?? null;
+				if ( ! in_array( $label, $allowed[ $name ], true ) || ! is_int( $count ) || ! is_int( $den ) || $count < self::MIN_CELL || $den < self::MIN_BASE || $count > $den || $den > 1000000000 ) { continue; }
+				$rows[] = array( 'section' => $name, 'label' => $label, 'count' => $count, 'base' => $den );
+			}
+		}
+		return empty( $rows ) || count( $rows ) > 13 ? null : array( 'month' => $month, 'base' => $base, 'rows' => $rows );
+	}
+
+	/** Current local owner plus live pairing and reports consent. Never accepts an ID from the browser. */
+	private static function native_context( $company ) {
+		if ( ! class_exists( 'TZSEM_Local_Business' ) || ! class_exists( 'TZSEM_AI_Connector' ) || ! class_exists( 'TZSEM_Central_Tenant' ) || ! class_exists( 'TZSEM_AI_Pairing' ) ||
+			$company < 1 || (int) TZSEM_Local_Business::id() !== $company || ! current_user_can( 'manage_options' ) ) { return null; }
+		$status = TZSEM_AI_Connector::status();
+		if ( empty( $status['enabled'] ) || empty( $status['consent'] ) || ! in_array( 'reports.read', $status['scopes'] ?? array(), true ) ) { return null; }
+		$site = TZSEM_AI_Pairing::current_site_id();
+		$pair = TZSEM_Central_Tenant::resolve( $site, TZSEM_Central_Tenant::OPERATION_HOSTED );
+		return empty( $pair['ok'] ) ? null : array( $site, $pair['company_uuid'] );
+	}
+
+	/** Request only from a deliberate administrator action, never on report GET. */
+	public static function native_summary( $company, $month, array $report ) {
+		$context = self::native_context( $company );
+		$payload = self::native_payload( $month, $report );
+		if ( null === $context || null === $payload ) { return null; }
+		try { $reply = TZSEM_AI_Connector::request( 'insight.monthly', $payload ); }
+		catch ( Throwable $e ) { return null; }
+		// Compare again after network I/O so a changed pairing or withdrawn consent cannot publish the response.
+		if ( $context !== self::native_context( $company ) || empty( $reply['ok'] ) || ! is_string( $reply['data']['summary'] ?? null ) ) { return null; }
+		$text = TZSEM_Ai_Free_Core::plain_text( $reply['data']['summary'], self::SUMMARY_MAX );
+		return '' === $text || ! empty( TZSEM_Ai_Free_Core::ungrounded_figures( $text, $report['text'] ?? array() ) ) ? null : $text;
+	}
+
+	private static function native_receipt_key( $company, $month, array $report ) {
+		$context = self::native_context( $company );
+		$payload = self::native_payload( $month, $report );
+		if ( null === $context || null === $payload ) { return ''; }
+		return 'tzsem_insight_' . hash( 'sha256', wp_json_encode( array( $context, $company, get_current_user_id(), $payload ) ) );
+	}
+
+	public static function handle_native_summary() {
+		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ) {
+			wp_die( esc_html__( 'You are not allowed to request a hosted report.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'tzsem_native_insight' );
+		$month = isset( $_POST['month'] ) && is_string( $_POST['month'] ) ? sanitize_text_field( wp_unslash( $_POST['month'] ) ) : '';
+		$company = (int) TZSEM_Scoped_Store::company_id();
+		global $wpdb;
+		$agg = self::aggregate( $wpdb, $company, $month );
+		if ( null !== $agg ) {
+			$report = self::local_report( $month, $agg, array_filter( array( self::call_outcome_section( self::aggregate_calls( $wpdb, $company, $month ) ) ) ) );
+			$key = self::native_receipt_key( $company, $month, $report );
+			if ( '' !== $key && false === get_transient( $key ) ) {
+				$text = self::native_summary( $company, $month, $report );
+				if ( $key === self::native_receipt_key( $company, $month, $report ) ) {
+					set_transient( $key, array( 'summary' => $text ), 300 );
+				}
+			}
+		}
+		wp_safe_redirect( add_query_arg( array( 'page' => 'tzsem-monthly-insights', 'month' => $month ), admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	/** Registers the local report page and a separate explicit hosted POST action. GET never calls the hosted service. */
 	public static function register() {
 		add_action( 'admin_menu', array( __CLASS__, 'add_page' ), 13 );
+		add_action( 'admin_post_tzsem_native_insight', array( __CLASS__, 'handle_native_summary' ) );
 	}
 
 	public static function add_page() {
@@ -262,6 +339,20 @@ final class TZSEM_Ai_Monthly_Insights {
 			return;
 		}
 		$report = self::local_report( $month, $agg, $extra );
+		$key = self::native_receipt_key( $company, $month, $report );
+		if ( '' !== $key ) {
+			$receipt = get_transient( $key );
+			if ( is_array( $receipt ) ) {
+				echo '<p>' . esc_html( $receipt['summary'] ?? __( 'Hosted summary unavailable. Your local report is unchanged.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
+			} else {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				echo '<input type="hidden" name="action" value="tzsem_native_insight"><input type="hidden" name="month" value="' . esc_attr( $month ) . '">';
+				wp_nonce_field( 'tzsem_native_insight' );
+				echo '<p>' . esc_html__( 'Optional: send only grouped enquiry-source and call-outcome counts to Supercharged. No customer records are sent.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+				submit_button( __( 'Request Supercharged summary', 'titan-zero-scheduling-enquiries-manager' ), 'secondary' );
+				echo '</form>';
+			}
+		}
 		foreach ( $report['text'] as $line ) {
 			echo '<p>' . esc_html( $line ) . '</p>';
 		}

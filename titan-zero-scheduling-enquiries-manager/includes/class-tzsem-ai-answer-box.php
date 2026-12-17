@@ -171,6 +171,13 @@ final class TZSEM_AI_Answer_Box {
 		return (bool) array_intersect( $tokens, self::SENSITIVE_TOKENS );
 	}
 
+	/** Refuse recognisable contact details before normalisation destroys their delimiters. */
+	private static function has_private_detail( $text ) {
+		if ( ! is_string( $text ) || ! preg_match( '//u', $text ) ) { return true; }
+		$matches = preg_match( '~@|https?://|www\\.|\\+?\\d(?:[\\s().-]?\\d){7,}~iu', $text );
+		return 0 !== $matches;
+	}
+
 	/**
 	 * Version tag used in cache keys. Bumping it makes every cached answer unreachable.
 	 *
@@ -263,8 +270,8 @@ final class TZSEM_AI_Answer_Box {
 
 		// Unmatched, ambiguous or negated questions are refused, and sensitive topics never reach a model.
 		$refusal = array_merge( $base, array( 'status' => self::STATUS_REFUSED, 'handoff' => true, 'source' => 'none' ) );
-		if ( self::is_sensitive( $norm ) || ! self::fallback_enabled() ) {
-			set_transient( $cache_key, $refusal, self::CACHE_TTL );
+		if ( self::is_sensitive( $norm ) || $found['ambiguous'] || $found['negated'] || self::has_private_detail( $question ) || ! self::fallback_enabled() ) {
+			// Do not cache a refusal: consent or connectivity may change before the next question.
 			return $refusal;
 		}
 
@@ -286,7 +293,7 @@ final class TZSEM_AI_Answer_Box {
 		if ( null !== $text ) {
 			return $text;
 		}
-		if ( ! class_exists( 'TZSEM_AI_Connector' ) ) {
+		if ( ! class_exists( 'TZSEM_AI_Connector' ) || self::has_private_detail( $norm ) ) {
 			return null;
 		}
 		// Fails closed: any exception on the hosted path becomes a handoff, never a page error or an unbudgeted answer.

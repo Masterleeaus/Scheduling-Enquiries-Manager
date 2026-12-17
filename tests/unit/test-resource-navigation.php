@@ -12,3 +12,7 @@ function tzsem_test_resource_navigation() {
     tzsem_assert( false !== strpos( $menu, "'page' => 'tzsem-location-access'" ), 'access route is in shared navigation' );
     tzsem_assert( false !== strpos( $resources, 'That resource was not found.' ), 'stale edit links cannot open a create form' );
 }
+if ( ! defined( 'TZSEM_UNIT_FILE_RUNNER' ) && realpath( (string) ( $_SERVER['SCRIPT_FILENAME'] ?? '' ) ) === __FILE__ ) {
+	require_once __DIR__ . '/tzsem-standalone-runner.php';
+	exit( tzsem_standalone_run( __FILE__ ) );
+}

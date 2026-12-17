@@ -59,3 +59,11 @@
 .tzsem-screen #wpbody-content .wrap h2:first-child {margin-top:8px;}
 @media (max-width:700px) {.tzsem-screen #wpbody-content .wrap .tzsem-qa-row {padding:12px;} .tzsem-screen #wpbody-content .wrap details.tzsem-policy-group > :not(summary) {margin-left:12px;margin-right:12px;}}
 
+
+/* Local smart setup: three stages, real form controls, no JavaScript required. */
+body.tzsem-screen .tzsem-quick-setup {max-width:900px;}
+body.tzsem-screen .tzsem-quick-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style-position:inside;margin:16px 0;padding:0;}
+body.tzsem-screen .tzsem-quick-steps li {padding:12px;border:1px solid #4d718b;border-radius:8px;color:#e5f3ff;background:#10294b;}
+body.tzsem-screen .tzsem-quick-steps li.is-current {border-color:#00cfe8;font-weight:700;}
+body.tzsem-screen .tzsem-quick-setup :is(input,select,textarea) {max-width:100%;}
+@media(max-width:600px){body.tzsem-screen .tzsem-quick-steps{grid-template-columns:1fr;}}

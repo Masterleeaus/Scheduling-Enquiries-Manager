@@ -213,7 +213,73 @@ $r = ask( 'v-default-off' );
 check( 'fallback off by default: refused, no hosted call', 'refused' === $r['status'] && 0 === calls(), json_encode( $r ) );
 $GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array( function () { return true; } );
 
-// 9. Text already supplied by another provider passes through without touching the connector.
+// 9. Native admin opt-in works without a custom filter; consent revocation and scope changes stop calls.
+reset_state();
+connect_all();
+$GLOBALS['tz_filters']['tzsem_ai_fallback_enabled'] = array();
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+check( 'existing consent does not automatically enable public fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+check( 'explicit FAQ consent opt-in enables public fallback', TZSEM_AI_Answer_Box::fallback_enabled() );
+$r = ask( 'native-opt-in' );
+check( 'native opt-in reaches signed hosted FAQ transport', 'model' === $r['source'] && 1 === calls() );
+TZSEM_AI_Connector::revoke_consent();
+check( 'revoking consent clears opt-in', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'reports.read' ), true );
+check( 'non-FAQ scope cannot enable public fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
+check( 'regranting without opt-in stays off', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+TZSEM_AI_Connector::set_enabled( false );
+check( 'disabled AI does not enable native fallback', ! TZSEM_AI_Answer_Box::fallback_enabled() );
+check( 'no additional transport after revoke or disable', 1 === calls() );
+
+// 10. Never send contact-like details, ambiguous approved matches or negated queries.
+reset_state();
+connect_all();
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+foreach ( array( 'my email is visitor@example.test', 'call me on 0412 345 678', 'see https://example.test/page', 'do you not repair gutters' ) as $private_question ) {
+    $r = ask( 'private-visitor', $private_question );
+    check( 'private or negated question stays local', 'refused' === $r['status'] && 0 === calls() && 0 === model_used() );
+}
+$GLOBALS['tz_filters']['tzsem_ai_approved_answers'] = array( function () { return array(
+    array( 'id' => 'a', 'keywords' => array( 'gutter' ), 'answer' => 'First approved answer' ),
+    array( 'id' => 'b', 'keywords' => array( 'gutter' ), 'answer' => 'Second approved answer' ),
+); } );
+$r = ask( 'ambiguous-visitor', 'gutter' );
+check( 'ambiguous approved matches stay local', 'refused' === $r['status'] && 0 === calls() );
+$GLOBALS['tz_filters']['tzsem_ai_approved_answers'] = array( function () { return array(); } );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), false );
+$r = ask( 'before-opt-in' );
+check( 'disabled fallback is a local refusal', 'refused' === $r['status'] && 0 === calls() );
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+$r = ask( 'after-opt-in' );
+check( 'old refusal does not mask newly granted consent', 'model' === $r['source'] && 1 === calls() );
+
+// 11. Real published Knowledge Builder data supplies the public answer box without a model.
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-knowledge-builder.php';
+reset_state();
+connect_all();
+TZSEM_AI_Connector::grant_consent( array( 'faq.read' ), true );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+update_option( TZSEM_Ai_Knowledge_Builder::OPTION, array(
+    1 => array( 'version' => 1, 'entries' => array(
+        'kb-111111111111' => array( 'id' => 'kb-111111111111', 'status' => 'published', 'question' => 'Do you clean solar panels', 'answer' => 'Our published answer is yes.', 'sources' => array( 'service' ) ),
+        'kb-222222222222' => array( 'id' => 'kb-222222222222', 'status' => 'draft', 'question' => 'Draft question', 'answer' => 'Private draft answer.', 'sources' => array() ),
+    ) ),
+    2 => array( 'version' => 1, 'entries' => array(
+        'kb-333333333333' => array( 'id' => 'kb-333333333333', 'status' => 'published', 'question' => 'Another business question', 'answer' => 'Another business answer.', 'sources' => array( 'service' ) ),
+    ) ),
+), false );
+$r = ask( 'published-faq', 'Do you clean solar panels?' );
+check( 'published local FAQ exact question answered with zero hosted calls', 'approved_rule' === $r['source'] && 'Our published answer is yes.' === $r['answer'] && 0 === calls() );
+$ids = array_column( TZSEM_AI_Answer_Box::approved_entries(), 'id' );
+check( 'draft and foreign-company entries never exposed', in_array( 'kb-111111111111', $ids, true ) && ! in_array( 'kb-222222222222', $ids, true ) && ! in_array( 'kb-333333333333', $ids, true ) );
+check( 'exact published question does not match a different longer question', null === TZSEM_AI_Answer_Box::match( 'do you clean solar panels on the moon', TZSEM_AI_Answer_Box::approved_entries() )['entry'] );
+
+// 12. Text already supplied by another provider passes through without touching the connector.
 check( 'a text from an earlier provider is passed through', 'other' === TZSEM_AI_Answer_Box::hosted_fallback( 'other', 'q', 'en' ) );
 
 echo "\nPassed: {$GLOBALS['tz_pass']}  Failed: {$GLOBALS['tz_fail']}\n";

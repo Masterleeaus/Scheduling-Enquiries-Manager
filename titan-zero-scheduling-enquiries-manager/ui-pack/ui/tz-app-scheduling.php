@@ -20,21 +20,7 @@ final class TZSEM_UI_Scheduling extends TZSEM_UI_Core {
 	}
 
 	public static function nav_items() {
-		$d = 'titan-zero-scheduling-enquiries-manager';
-		return array(
-			array( 'page' => 'tzsem', 'label' => __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_calendar', 'label' => __( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_bookings', 'label' => __( 'Bookings', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_enquiries', 'label' => __( 'Enquiries', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-				array( 'page' => 'tz-customers', 'label' => __( 'Customers', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_pipeline', 'label' => __( 'Pipeline', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_services', 'label' => __( 'Services', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tzsem-resources', 'label' => __( 'Workers', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tzsem-locations', 'label' => __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tzsem-equipment', 'label' => __( 'Equipment & rooms', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_addons', 'label' => __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-			array( 'page' => 'tz_sem_settings', 'label' => __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
-		);
+		return class_exists( 'TZSEM_Admin_Menu', false ) ? TZSEM_Admin_Menu::primary_navigation() : array();
 	}
 
 	public static function dashboard_data() { return TZSEM_UI_Scheduling_Reads::dashboard(); }

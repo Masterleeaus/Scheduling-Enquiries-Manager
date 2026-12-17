@@ -17,6 +17,7 @@ require_once __DIR__ . '/class-tzsem-ai-connector.php';
 require_once __DIR__ . '/class-tzsem-central-tenant.php';
 require_once __DIR__ . '/class-tzsem-ai-pairing.php';
 require_once __DIR__ . '/class-tzsem-central-entitlements.php';
+require_once __DIR__ . '/class-tzsem-paid-ai-workspace.php';
 
 final class TZSEM_AI_Services_Page {
     const SLUG   = 'tzsem-ai-services';
@@ -33,6 +34,7 @@ final class TZSEM_AI_Services_Page {
     const CONNECTOR_NONCE   = 'tzsem_ai_connector_admin';
 
     public static function register() {
+        TZSEM_Paid_AI_Workspace::register();
         add_action( 'admin_menu', array( __CLASS__, 'add_page' ), 12 );
         add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle_local_downgrade' ) );
         add_action( 'admin_post_' . self::ACTION_CONSENT, array( __CLASS__, 'handle_consent' ) );
@@ -80,7 +82,7 @@ final class TZSEM_AI_Services_Page {
         if ( array() === $scopes ) {
             self::redirect_notice( 'consent_none' );
         }
-        TZSEM_AI_Connector::grant_consent( $scopes );
+        TZSEM_AI_Connector::grant_consent( $scopes, '1' === self::post_string( 'answer_box_fallback' ) );
         self::redirect_notice( 'consent_saved' );
     }
 
@@ -469,6 +471,11 @@ final class TZSEM_AI_Services_Page {
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
+                <p><label>
+                    <input type="checkbox" name="answer_box_fallback" value="1" <?php checked( TZSEM_AI_Connector::answer_box_fallback_enabled() ); ?> />
+                    <?php esc_html_e( 'Allow the public Answer Box to ask Supercharged when local answers do not match (requires faq.read consent).', 'titan-zero-scheduling-enquiries-manager' ); ?>
+                </label></p>
+                <p class="description"><?php esc_html_e( 'Unmatched visitor questions may be sent to the hosted service. Approved local answers are used first; sensitive questions and unavailable or exhausted hosted services still use the local handoff.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p class="description"><?php echo esc_html( $setup['confirmation'] ); ?></p>
                 <p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save consent', 'titan-zero-scheduling-enquiries-manager' ); ?></button></p>
             </form>
@@ -544,6 +551,10 @@ final class TZSEM_AI_Services_Page {
                     <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
                     <button type="submit" class="button button-secondary"><?php esc_html_e( 'Clear event log', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
                 </form>
+            <?php endif; ?>
+
+            <?php if ( TZSEM_Paid_AI_Workspace::can_manage() ) : ?>
+                <p><a class="button button-secondary" href="<?php echo esc_url( add_query_arg( array( 'page' => TZSEM_Paid_AI_Workspace::PAGE ), admin_url( 'admin.php' ) ) ); ?>"><?php esc_html_e( 'Open Assistant and Agent Teams', 'titan-zero-scheduling-enquiries-manager' ); ?></a></p>
             <?php endif; ?>
 
             <?php self::render_agent_team_panel(); ?>

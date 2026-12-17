@@ -4,6 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-booking-view.php';
 require_once __DIR__ . '/class-tzsem-company-read-context.php';
+require_once __DIR__ . '/class-tzsem-booking-page.php';
+require_once __DIR__ . '/class-tzsem-intake-mode.php';
 
 /**
  * The headline figures across the top of the Dashboard: money booked today, bookings today, and
@@ -98,13 +100,20 @@ final class TZSEM_Dashboard_Figures {
         $enquiries_available = false;
         $enquiries = 0;
         if ( $company_id > 0 ) {
-            $enquiries = (int) $wpdb->get_var( $wpdb->prepare(
-                'SELECT COUNT(*) FROM %i WHERE company_id = %d AND `time` >= %s',
-                $wpdb->prefix . TZSEM_Bookings::TABLE,
+            // Enquiries are stored in UTC; use a half-open interval for the site's local day, including DST transitions.
+            $zone = wp_timezone();
+            $start = new DateTimeImmutable( $today . ' 00:00:00', $zone );
+            $end = $start->modify( '+1 day' );
+            $utc = new DateTimeZone( 'UTC' );
+            $count = $wpdb->get_var( $wpdb->prepare(
+                'SELECT COUNT(*) FROM %i WHERE company_id = %d AND received_utc >= %s AND received_utc < %s',
+                $wpdb->prefix . TZSEM_Tables::ENQUIRIES,
                 $company_id,
-                $today . ' 00:00:00'
+                $start->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
+                $end->setTimezone( $utc )->format( 'Y-m-d H:i:s' )
             ) );
-            $enquiries_available = empty( $wpdb->last_error );
+            $enquiries_available = is_numeric( $count ) && empty( $wpdb->last_error );
+            $enquiries = $enquiries_available ? (int) $count : 0;
         }
         return array(
             'enquiries' => $enquiries,
@@ -127,11 +136,17 @@ final class TZSEM_Dashboard_Figures {
         $calendars = $company_id > 0 ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id = %d', $wpdb->prefix . TZSEM_Tables::FORMS, $company_id ) ) : 0;
         $services  = 0;
         foreach ( self::service_prices() as $calendar_services ) { $services += count( $calendar_services ); }
+        $quick = $company_id > 0 ? TZSEM_Scoped_Store::get( 'tzsem_quick_setup_v1', array(), $company_id ) : array();
+        $quick_saved = is_array( $quick ) && ! empty( $quick['saved'] );
+        $confirmation = null !== TZSEM_Scoped_Store::get( 'tzsem_intake_default', null, $company_id );
+        if ( $quick_saved && ! empty( $quick['calendar'] ) && isset( $quick['mode'] ) && TZSEM_Booking_Page::is_valid_calendar( (int) $quick['calendar'] ) ) {
+            $confirmation = $confirmation || TZSEM_Intake_Mode::get_for_form( (int) $quick['calendar'] ) === $quick['mode'];
+        }
         return array(
             array( 'label' => __( 'Create your first calendar', 'titan-zero-scheduling-enquiries-manager' ), 'done' => $calendars > 0 ),
             array( 'label' => __( 'Add services and prices', 'titan-zero-scheduling-enquiries-manager' ), 'done' => $services > 0 ),
-            array( 'label' => __( 'Choose how bookings are confirmed', 'titan-zero-scheduling-enquiries-manager' ), 'done' => null !== TZSEM_Scoped_Store::get( 'tzsem_intake_default', null, $company_id ) ),
-            array( 'label' => __( 'Finish the setup wizard', 'titan-zero-scheduling-enquiries-manager' ), 'done' => '' !== (string) TZSEM_Scoped_Store::get( 'tz_sem_setup_done', '', $company_id ) ),
+            array( 'label' => __( 'Choose how bookings are confirmed', 'titan-zero-scheduling-enquiries-manager' ), 'done' => $confirmation ),
+            array( 'label' => __( 'Save business configuration', 'titan-zero-scheduling-enquiries-manager' ), 'done' => $quick_saved || '' !== (string) TZSEM_Scoped_Store::get( 'tz_sem_setup_done', '', $company_id ) ),
         );
     }
 

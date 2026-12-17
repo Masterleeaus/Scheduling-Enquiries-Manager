@@ -105,6 +105,7 @@ final class TZSEM_Setup_Page {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Get started', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
 		if ( '' !== $notice ) { echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( $notice ) . '</p></div>'; }
 
+		echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '">' . esc_html__( 'Start or resume smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
 		echo '<h2>' . esc_html__( 'Setup checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
 		echo '<p>' . esc_html( sprintf(
 			/* translators: 1: steps done, 2: total steps. */

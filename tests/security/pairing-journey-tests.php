@@ -64,7 +64,7 @@ lg_check( 'status 2: the screen never shows the secret or the company UUID', fal
 lg_check( 'status 3: a paired site shows Disconnect and Check plan now, not the first-time connect form', false !== strpos( $html, 'value="tzsem_ai_connector_disconnect"' ) && false !== strpos( $html, 'Check plan now' ) && false === strpos( $html, 'id="tzsem-ai-pairing-code"' ) );
 preg_match_all( '/name="([^"]+)"/', $html, $m );
 $names = array_values( array_unique( $m[1] ) );
-$allowed = array( 'action', 'pairing_code', 'switch_company', 'scopes[]', 'retention_days' );
+$allowed = array( 'action', 'pairing_code', 'switch_company', 'scopes[]', 'retention_days', 'answer_box_fallback' );
 lg_check( 'status 4: no form asks for a secret, a tenant ID, a company or a site ID', array() === array_diff( $names, $allowed ), implode( ',', array_diff( $names, $allowed ) ) );
 foreach ( array( 'active' => array( 'expires_at' => time() + 86400 ), 'revoked' => array( 'ended_at' => time() ), 'expired' => array( 'expires_at' => time() - 60 ), 'site_changed' => array(), 'no_hosted' => array(), 'broken' => array(), 'not_paired' => array() ) as $state => $extra ) {
     $text = $P::pairing_health_text( array( 'state' => $state ) + $extra + array( 'expires_at' => 0, 'ended_at' => 0 ) );

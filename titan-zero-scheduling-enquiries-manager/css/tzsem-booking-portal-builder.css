@@ -56,3 +56,11 @@
 .tzsem-booking-builder.tzsem-portal-theme-navy :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-portal.tzsem-portal-theme-navy :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-booking-builder.tzsem-portal-theme-slate :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea),.tzsem-portal.tzsem-portal-theme-slate :is(input:not([type=radio]):not([type=checkbox]):not([type=submit]),select,textarea){background:var(--tzsem-builder-field);color:var(--tzsem-builder-text);border-color:var(--tzsem-builder-border)}
 .tzsem-booking-builder.tzsem-portal-theme-navy :is(button,input[type=submit]),.tzsem-portal.tzsem-portal-theme-navy :is(button,input[type=submit]),.tzsem-booking-builder.tzsem-portal-theme-slate :is(button,input[type=submit]),.tzsem-portal.tzsem-portal-theme-slate :is(button,input[type=submit]){background:var(--tzsem-builder-button);color:var(--tzsem-builder-button-text);border-color:var(--tzsem-builder-button)}
 .tzsem-booking-builder.tzsem-portal-theme-navy :is(input[type=radio],input[type=checkbox]),.tzsem-portal.tzsem-portal-theme-navy :is(input[type=radio],input[type=checkbox]),.tzsem-booking-builder.tzsem-portal-theme-slate :is(input[type=radio],input[type=checkbox]),.tzsem-portal.tzsem-portal-theme-slate :is(input[type=radio],input[type=checkbox]){accent-color:var(--tzsem-builder-accent)}
+
+/* Compact unified form-management screen. Keep native page editor and public theme layout intact. */
+.tzsem-portal-builder-admin .tzsem-builder-jump{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.tzsem-portal-builder-admin>section{margin:0 0 16px;scroll-margin-top:48px;padding:clamp(12px,2vw,24px)}
+.tzsem-portal-builder-admin .tzsem-builder-links li{margin:.7em 0;overflow-wrap:anywhere}
+.tzsem-portal-builder-admin .tzsem-builder-links li a{display:inline-block;margin-inline-start:.65em;min-height:24px}
+.tzsem-portal-builder-admin .tzsem-builder-style-option:focus-within{outline:2px solid #2271b1;outline-offset:3px}
+@media(max-width:600px){.tzsem-portal-builder-admin .tzsem-builder-jump .button{width:100%;text-align:center;white-space:normal}}

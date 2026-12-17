@@ -466,15 +466,24 @@ final class TZSEM_AI_Connector {
     }
 
     /** Explicit opt-in for the listed scopes. Unknown scopes are dropped. */
-    public static function grant_consent( array $scopes ) {
+    public static function grant_consent( array $scopes, $answer_box_fallback = false ) {
         $opt = self::raw_option();
         $opt['consent']         = true;
         $opt['consent_version'] = self::CONSENT_VERSION;
         $opt['consent_at']      = time();
         $opt['scopes']      = self::clean_scopes( $scopes );
+        $opt['answer_box_fallback'] = true === $answer_box_fallback && in_array( 'faq.read', $opt['scopes'], true );
         update_option( self::OPTION, $opt, false );
         self::audit( 'consent_granted', array( 'scopes' => $opt['scopes'] ) );
         return true;
+    }
+
+    /** Explicit, versioned consent and an admin opt-in are both required for public model fallback. */
+    public static function answer_box_fallback_enabled() {
+        $cfg = self::config();
+        $opt = self::raw_option();
+        return $cfg['enabled'] && $cfg['consent'] && in_array( 'faq.read', $cfg['scopes'], true )
+            && true === ( $opt['answer_box_fallback'] ?? false );
     }
 
     /** Immediate revocation. Requests stop at once, before any transport call. */
@@ -482,6 +491,7 @@ final class TZSEM_AI_Connector {
         $opt = self::raw_option();
         $opt['consent'] = false;
         $opt['scopes']  = array();
+        $opt['answer_box_fallback'] = false;
         update_option( self::OPTION, $opt, false );
         self::audit( 'consent_revoked' );
         return true;

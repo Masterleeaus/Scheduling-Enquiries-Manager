@@ -223,8 +223,8 @@ body.tzsem-screen #wpbody-content :is(.notice,.notice-success,.notice-warning,.n
 body.tzsem-screen #wpbody-content :is(.tzsem-official-brand,.tzsem-brand-lockup)[hidden] {display:none!important;}
 
 /* Pass 209: canonical brand banner and controlled dark-surface contrast. */
-body.tzsem-screen #wpbody-content>.tzsem-global-brand{display:flex;align-items:center;box-sizing:border-box;position:relative;clear:both;width:100%;min-height:58px;margin:0 0 12px;padding:8px 14px;background:#101f38;border:1px solid #304766;border-radius:10px;}
-body.tzsem-screen #wpbody-content>.tzsem-global-brand img{display:block;width:auto;height:auto;max-width:min(100%,280px);max-height:52px;object-fit:contain;}
+body.tzsem-screen #wpbody-content>.tzsem-global-brand{display:flex;align-items:center;box-sizing:border-box;position:relative;clear:both;width:100%;min-height:48px;margin:0 0 12px;padding:6px 14px;background:#101f38;border:1px solid #304766;border-radius:10px;}
+body.tzsem-screen #wpbody-content>.tzsem-global-brand img{display:block;width:auto;height:auto;max-width:min(100%,280px);max-height:40px;object-fit:contain;}
 body.tzsem-screen #wpbody-content :is(.tzsem-official-brand,.tzsem-brand-lockup)[hidden]{display:none!important;}
 body.tzsem-screen #wpbody-content :is(.tzsem-review,.tzsem-wizard-review,.tzsem-review-panel,.tzsem-step-review) :is(dt,dd,th,td,label,span,strong,p,small){color:#edf7ff!important;opacity:1!important;}
 body.tzsem-screen #wpbody-content :is(.tzsem-review,.tzsem-wizard-review,.tzsem-review-panel,.tzsem-step-review) :is(input,select,textarea){background:#142c49!important;color:#edf7ff!important;}
@@ -319,3 +319,8 @@ body.tzsem-screen #wpbody-content :is(.widefat,.wp-list-table,.tzsem-table) th{w
 body.tzsem-screen .tzsem-service-identity strong{overflow-wrap:normal!important;word-break:normal!important;}
 }
 
+
+/* Dashboard action links reuse the existing button system and wrap at narrow widths. */
+body.tzsem-screen .tzsem-page-dashboard .tzsem-quick {display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;}
+body.tzsem-screen .tzsem-page-dashboard .tzsem-quick a {min-height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:normal;text-align:center;}
+@media(max-width:782px){body.tzsem-screen .tzsem-page-dashboard .tzsem-quick a{flex:1 1 100%;}}

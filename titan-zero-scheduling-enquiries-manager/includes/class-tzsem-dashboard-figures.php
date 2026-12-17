@@ -98,13 +98,20 @@ final class TZSEM_Dashboard_Figures {
         $enquiries_available = false;
         $enquiries = 0;
         if ( $company_id > 0 ) {
-            $enquiries = (int) $wpdb->get_var( $wpdb->prepare(
-                'SELECT COUNT(*) FROM %i WHERE company_id = %d AND `time` >= %s',
-                $wpdb->prefix . TZSEM_Bookings::TABLE,
+            // Enquiries are stored in UTC; use a half-open interval for the site's local day, including DST transitions.
+            $zone = wp_timezone();
+            $start = new DateTimeImmutable( $today . ' 00:00:00', $zone );
+            $end = $start->modify( '+1 day' );
+            $utc = new DateTimeZone( 'UTC' );
+            $count = $wpdb->get_var( $wpdb->prepare(
+                'SELECT COUNT(*) FROM %i WHERE company_id = %d AND received_utc >= %s AND received_utc < %s',
+                $wpdb->prefix . TZSEM_Tables::ENQUIRIES,
                 $company_id,
-                $today . ' 00:00:00'
+                $start->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
+                $end->setTimezone( $utc )->format( 'Y-m-d H:i:s' )
             ) );
-            $enquiries_available = empty( $wpdb->last_error );
+            $enquiries_available = is_numeric( $count ) && empty( $wpdb->last_error );
+            $enquiries = $enquiries_available ? (int) $count : 0;
         }
         return array(
             'enquiries' => $enquiries,

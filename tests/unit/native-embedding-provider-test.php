@@ -103,7 +103,7 @@ function get_option( $key, $default = false ) {
 }
 require_once $root . 'class-tzsem-ai-knowledge-builder.php';
 $GLOBALS['native_kb_option'] = array( 1 => array( 'version' => 1, 'entries' => array(
-    'kb-111111111111' => array( 'id' => 'kb-111111111111', 'status' => 'published', 'question' => 'Do you inspect roofs?', 'answer' => 'Old roof answer.' ),
+    'kb-111111111111' => array( 'id' => 'kb-111111111111', 'status' => 'published', 'question' => 'Do you inspect roofs?', 'answer' => 'Old roof answer.', 'sources' => array() ),
 ) ) );
 $search->index_entries();
 TZSEM_AI_Connector::$during_request = static function () {
@@ -118,4 +118,11 @@ TZSEM_AI_Connector::$during_request = null;
 $search->index_entries();
 $r = $search->answer( 'rainwater drainage' );
 check_embedding( 'answered' === $r['status'] && 'Yes, we clean gutters.' === $r['answer'], 'next query uses current published index' );
+TZSEM_AI_Connector::$during_request = static function () {
+    $GLOBALS['native_kb_option'][1]['version'] = 3;
+    $GLOBALS['native_kb_option'][1]['entries']['kb-222222222222'] = array( 'id' => 'kb-222222222222', 'status' => 'published', 'question' => 'Do you install tanks?', 'answer' => 'New tank answer.', 'sources' => array() );
+};
+$r = $search->answer( 'rainwater drainage' );
+check_embedding( 'knowledge_changed' === $r['reason'] && null === $r['answer'] && 1 === $r['model_calls'], 'competing publication during query also refuses old ranking' );
+TZSEM_AI_Connector::$during_request = null;
 exit( $fail > 0 ? 1 : 0 );

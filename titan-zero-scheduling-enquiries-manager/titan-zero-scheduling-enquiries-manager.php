@@ -108,6 +108,8 @@ TZSEM_Setup_Page::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-lead-intake.php';
 // Public AI answer box and service finder (issues #20, #23, #24). Rules-first; no hosted calls by default.
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-widget.php';
+require_once dirname( __FILE__ ) . '/includes/class-tzsem-native-faq.php';
+TZSEM_Native_FAQ::register();
 TZSEM_AI_Widget::boot();
 // Service finder panel and selected-service field on the booking form (issue #23; owner decision 2026-11-18).
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-service-finder-wiring.php';

@@ -42,6 +42,7 @@ final class TZSEM_Admin_Menu {
             array( 'page' => 'tzsem-resources', 'label' => __( 'Workers', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-equipment', 'label' => __( 'Equipment & rooms', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-locations', 'label' => __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-location-access', 'label' => __( 'Location access & policies', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'manage_options' ),
             array( 'page' => 'tzsem-customer-portal-manager', 'label' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-ai-services', 'label' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-booking-report', 'label' => __( 'Booking report', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'manage_options' ),

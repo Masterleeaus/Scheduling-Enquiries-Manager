@@ -437,7 +437,14 @@ final class TZSEM_Resource_Admin {
             $blackouts=implode("\n",$row['blackouts']);
         }
         $locations=array(); foreach($catalog['locations'] as $loc) { $locations[$loc['id']]=$loc['name']; }
-        echo '<div class="tzsem-card"><h2 class="tzsem-section-title">'.esc_html($row ? __('Edit worker','titan-zero-scheduling-enquiries-manager') : __('Add a worker, equipment or room','titan-zero-scheduling-enquiries-manager')).'</h2>';
+        $kind = $row ? $row['kind'] : ( self::requested('kind') === 'equipment' ? 'equipment' : ( self::requested('kind') === 'room' ? 'room' : 'provider' ) );
+        $titles = array(
+            'provider' => array( __('Add worker','titan-zero-scheduling-enquiries-manager'), __('Edit worker','titan-zero-scheduling-enquiries-manager'), __('Save worker','titan-zero-scheduling-enquiries-manager') ),
+            'equipment' => array( __('Add equipment','titan-zero-scheduling-enquiries-manager'), __('Edit equipment','titan-zero-scheduling-enquiries-manager'), __('Save equipment','titan-zero-scheduling-enquiries-manager') ),
+            'room' => array( __('Add room','titan-zero-scheduling-enquiries-manager'), __('Edit room','titan-zero-scheduling-enquiries-manager'), __('Save room','titan-zero-scheduling-enquiries-manager') ),
+        );
+        $labels = $titles[$kind];
+        echo '<div class="tzsem-card"><h2 class="tzsem-section-title">'.esc_html($labels[$row ? 1 : 0]).'</h2>';
         if ($row && self::is_split($row['weekly'])) {
             echo '<div class="notice notice-warning inline"><p>'.esc_html__('This worker has split hours. Saving here replaces them with one opening window. Split hours are edited in the advanced import.','titan-zero-scheduling-enquiries-manager').'</p></div>';
         }
@@ -450,7 +457,7 @@ final class TZSEM_Resource_Admin {
         }
         self::input(__('Name','titan-zero-scheduling-enquiries-manager'),'name',$row?$row['name']:'','text',false,'',array('required'=>true));
         self::input(__('Role (optional)','titan-zero-scheduling-enquiries-manager'),'role',$row?$row['role']:'','text',false,__('For example: Stylist, Technician, Room A.','titan-zero-scheduling-enquiries-manager'));
-        self::select(__('Type','titan-zero-scheduling-enquiries-manager'),'kind',self::kind_labels(),$row?$row['kind']:(self::requested('kind')==='equipment'?'equipment':(self::requested('kind')==='room'?'room':'provider')));
+        self::select(__('Type','titan-zero-scheduling-enquiries-manager'),'kind',self::kind_labels(),$kind);
         self::select(__('Works at (optional)','titan-zero-scheduling-enquiries-manager'),'location_id',array(''=>__('No location assigned','titan-zero-scheduling-enquiries-manager'))+$locations,$row?$row['location_id']:'',false,__('Assign a location later if needed.','titan-zero-scheduling-enquiries-manager'));
         self::input(__('Phone (optional)','titan-zero-scheduling-enquiries-manager'),'phone',$row?$row['phone']:'','tel');
         self::input(__('Email (optional)','titan-zero-scheduling-enquiries-manager'),'email',$row?$row['email']:'','email');
@@ -471,7 +478,7 @@ final class TZSEM_Resource_Admin {
         self::area(__('Services this worker offers (one per line; empty means all)','titan-zero-scheduling-enquiries-manager'),'service_ids',$services,true,'',3);
         self::check(__('Available for bookings','titan-zero-scheduling-enquiries-manager'),'enabled',$row?$row['enabled']:true);
         echo '</div>';
-        self::submit(__('Save resource','titan-zero-scheduling-enquiries-manager'),self::page_url());
+        self::submit($labels[2],self::page_url());
         echo '</div>';
     }
 
@@ -639,11 +646,24 @@ final class TZSEM_Resource_Admin {
         }
         $view = $is_locations ? 'locations' : (self::EQUIPMENT_SLUG===self::requested('page') || 'equipment'===self::requested('view') ? 'equipment' : 'team');
         $lead = __('Manage the people, equipment, rooms and places that bookings use. Saving here does not change existing bookings.','titan-zero-scheduling-enquiries-manager');
-        $action = $is_locations
-            ? '<a class="tzsem-btn tzsem-btn-primary" href="'.esc_url(self::page_url(array('add'=>'location'))).'">+ '.esc_html__('Add location','titan-zero-scheduling-enquiries-manager').'</a>'
-            : '<a class="tzsem-btn tzsem-btn-primary" href="'.esc_url(self::page_url(array('add'=>'worker','view'=>'team','kind'=>'provider'))).'">+ '.esc_html__('Add worker','titan-zero-scheduling-enquiries-manager').'</a> ' . '<a class="tzsem-btn tzsem-btn-secondary" href="'.esc_url(self::url_for(self::EQUIPMENT_SLUG,array('add'=>'worker','kind'=>'equipment'))).'">+ '.esc_html__('Add equipment','titan-zero-scheduling-enquiries-manager').'</a> ' . '<a class="tzsem-btn tzsem-btn-secondary" href="'.esc_url(self::url_for(self::EQUIPMENT_SLUG,array('add'=>'worker','kind'=>'room'))).'">+ '.esc_html__('Add room','titan-zero-scheduling-enquiries-manager').'</a>';
+        if ( $is_locations ) {
+            $title = __('Locations','titan-zero-scheduling-enquiries-manager');
+            $action = '<a class="tzsem-btn tzsem-btn-primary" href="'.esc_url(self::page_url(array('add'=>'location'))).'">+ '.esc_html__('Add location','titan-zero-scheduling-enquiries-manager').'</a>';
+            if ( current_user_can( 'manage_options' ) ) {
+                $action .= ' <a class="tzsem-btn tzsem-btn-secondary" href="'.esc_url(admin_url('admin.php?page=tzsem-location-access')).'">'.esc_html__('Location access & policies','titan-zero-scheduling-enquiries-manager').'</a>';
+            }
+        } elseif ( 'equipment' === $view ) {
+            $title = __('Equipment & rooms','titan-zero-scheduling-enquiries-manager');
+            $action = '<a class="tzsem-btn tzsem-btn-primary" href="'.esc_url(self::url_for(self::EQUIPMENT_SLUG,array('add'=>'worker','kind'=>'equipment'))).'">+ '.esc_html__('Add equipment','titan-zero-scheduling-enquiries-manager').'</a> <a class="tzsem-btn tzsem-btn-secondary" href="'.esc_url(self::url_for(self::EQUIPMENT_SLUG,array('add'=>'worker','kind'=>'room'))).'">+ '.esc_html__('Add room','titan-zero-scheduling-enquiries-manager').'</a>';
+        } else {
+            $title = __('Workers','titan-zero-scheduling-enquiries-manager');
+            $action = '<a class="tzsem-btn tzsem-btn-primary" href="'.esc_url(self::url_for(self::WORKERS_SLUG,array('add'=>'worker','kind'=>'provider'))).'">+ '.esc_html__('Add worker','titan-zero-scheduling-enquiries-manager').'</a>';
+            if ( current_user_can( 'manage_options' ) ) {
+                $action .= ' <a class="tzsem-btn tzsem-btn-secondary" href="'.esc_url(admin_url('admin.php?page=tzsem-staff-access')).'">'.esc_html__('Staff access','titan-zero-scheduling-enquiries-manager').'</a>';
+            }
+        }
         echo '<div class="wrap tzsem-admin-page tzsem-page tzsem-page-'.($is_locations?'locations':'workers').'">';
-        TZSEM_Admin_Layout::header(__('Business Resources','titan-zero-scheduling-enquiries-manager'), $lead, $action, $is_locations ? 'locations' : 'workers');
+        TZSEM_Admin_Layout::header($title, $lead, $action, $is_locations ? 'locations' : 'workers');
         if($out)echo '<div class="notice '.(is_wp_error($out)?'notice-error':'notice-success').' inline"><p>'.esc_html(is_wp_error($out)?$out->get_error_message():$out['notice']).'</p></div>';
         $catalog=self::catalog();
         if(is_wp_error($catalog)){echo '<div class="notice notice-error"><p>'.esc_html($catalog->get_error_message()).'</p></div></div>';return;}
@@ -653,11 +673,21 @@ final class TZSEM_Resource_Admin {
 
         if ($is_locations) {
             $edit_location=self::requested('location');
-            if ('location'===self::requested('add') || ''!==$edit_location) self::location_form($catalog,''!==$edit_location?self::find($catalog['locations'],$edit_location):null);
+            $location = '' !== $edit_location ? self::find($catalog['locations'],$edit_location) : null;
+            if ( '' !== $edit_location && ! $location ) {
+                echo '<div class="notice notice-warning inline"><p>'.esc_html__('That booking location was not found. Choose a location from the list.','titan-zero-scheduling-enquiries-manager').'</p></div>';
+            } elseif ( 'location' === self::requested('add') || $location ) {
+                self::location_form($catalog,$location);
+            }
             self::locations_list($catalog);
         } else {
             $edit_worker=self::requested('worker');
-            if ('worker'===self::requested('add') || ''!==$edit_worker) self::worker_form($catalog,''!==$edit_worker?self::find($catalog['resources'],$edit_worker):null);
+            $worker = '' !== $edit_worker ? self::find($catalog['resources'],$edit_worker) : null;
+            if ( '' !== $edit_worker && ! $worker ) {
+                echo '<div class="notice notice-warning inline"><p>'.esc_html__('That resource was not found. Choose a resource from the list.','titan-zero-scheduling-enquiries-manager').'</p></div>';
+            } elseif ( 'worker' === self::requested('add') || $worker ) {
+                self::worker_form($catalog,$worker);
+            }
             self::workers_list($catalog, $view);
             self::preview_card($catalog);
             self::advanced_card($catalog);

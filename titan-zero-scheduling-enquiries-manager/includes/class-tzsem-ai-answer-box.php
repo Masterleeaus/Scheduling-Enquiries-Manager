@@ -247,7 +247,7 @@ final class TZSEM_AI_Answer_Box {
 
 		$cache_key = self::cache_key( $norm, $lang );
 		$cached    = get_transient( $cache_key );
-		if ( is_array( $cached ) && isset( $cached['status'] ) ) {
+		if ( is_array( $cached ) && self::STATUS_ANSWERED === ( $cached['status'] ?? '' ) && 'approved_rule' === ( $cached['source'] ?? '' ) ) {
 			$cached['cached'] = true;
 			return $cached;
 		}

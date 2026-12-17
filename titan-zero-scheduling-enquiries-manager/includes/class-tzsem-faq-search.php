@@ -268,6 +268,11 @@ final class TZSEM_FAQ_Search {
             }
         }
         if ( ! $live ) { return $this->result( 'no_answer', $fallback_reason ); }
+        // Known local denial is not a hosted attempt. Recheck in the provider;
+        // after reserving an attempt, remain conservative if readiness changes.
+        if ( $this->provider instanceof TZSEM_Embedding_Provider_Native && ! $this->provider->ready() ) {
+            return $this->result( 'no_answer', 'proxy_unavailable' );
+        }
         if ( ! $this->budget_available() ) { return $this->result( 'no_answer', 'budget_exhausted' ); }
 
         $this->spend_budget();

@@ -147,6 +147,10 @@ if ( '' !== $tzsem_list_action['operation'] ) {
     $tzsem_list_destination = 'admin.php?page=' . rawurlencode( $this->menu_parameter );
     if ( 'a' === $tzsem_list_action['operation'] && (int) $wpdb->insert_id > 0 ) {
         $tzsem_list_destination .= '&cal=' . (int) $wpdb->insert_id;
+        // The quick wizard posts the same validated creation form, with the same nonce.
+        if ( current_user_can( 'manage_options' ) && '1' === tzsem_request_text( 'post', 'tzsem_return_setup' ) ) {
+            $tzsem_list_destination = 'admin.php?page=tzsem-setup&step=quick-launch';
+        }
     }
     wp_safe_redirect( admin_url( $tzsem_list_destination ) );
     exit;

@@ -1049,6 +1049,66 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             self::go( 'quick-launch' );
         }
 
+        /** Provision through the existing native calendar and service handlers, never a second write path. */
+        private static function render_quick_provisioning( array $draft ) {
+            global $wpdb;
+            $company = TZSEM_Scoped_Store::company_id();
+            if ( $company < 1 ) { return; }
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_name, form_structure FROM %i WHERE company_id = %d ORDER BY id', $wpdb->prefix . TZSEM_Tables::FORMS, $company ) );
+            if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
+                echo '<div class="notice notice-error inline"><p>' . esc_html__( 'Calendar records could not be loaded. Please retry.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+                return;
+            }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only outcome; actual state is read below.
+            $error = sanitize_key( tzsem_request_text( 'get', 'error' ) );
+            $errors = array( 'fields' => __( 'Enter a valid price, duration and capacity.', 'titan-zero-scheduling-enquiries-manager' ), 'duplicate' => __( 'That service already exists in the selected appointment field.', 'titan-zero-scheduling-enquiries-manager' ), 'busy' => __( 'The calendar is busy. Please retry.', 'titan-zero-scheduling-enquiries-manager' ), 'changed' => __( 'The calendar changed. Please review it and retry.', 'titan-zero-scheduling-enquiries-manager' ), 'target' => __( 'Choose a valid appointment field.', 'titan-zero-scheduling-enquiries-manager' ) );
+            if ( isset( $errors[$error] ) ) {
+                echo '<div class="notice notice-error inline"><p>' . esc_html( $errors[$error] ) . '</p></div>';
+            }
+            echo '<h3>' . esc_html__( 'Create bookable services', 'titan-zero-scheduling-enquiries-manager' ) . '</h3>';
+            if ( ! $rows ) {
+                echo '<p>' . esc_html__( 'Create your first calendar. Review its opening hours before publishing any booking form.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<form method="post" action="' . esc_url( admin_url( 'admin.php?page=tzsem' ) ) . '"><input type="hidden" name="a" value="1"><input type="hidden" name="tzsem_return_setup" value="1">';
+                wp_nonce_field( 'tz_sem_actions_list', 'anonce' );
+                echo '<p><label>' . esc_html__( 'Calendar name', 'titan-zero-scheduling-enquiries-manager' ) . '<br><input name="name" type="text" required maxlength="200" value="' . esc_attr( $draft['name'] ) . '"></label></p><p><button class="button button-primary" type="submit">' . esc_html__( 'Create calendar', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+                return;
+            }
+            $targets = array(); $names = array(); $selected = '';
+            foreach ( $rows as $row ) {
+                $id = (int) $row->id;
+                if ( ! TZSEM_Admin_Menu::can_manage_calendar( $id ) ) { continue; }
+                foreach ( TZSEM_Admin_Menu::services_in( (string) $row->form_structure ) as $service ) { $names[] = strtolower( trim( $service['name'] ) ); }
+                foreach ( TZSEM_Admin_Menu::service_fields_in( (string) $row->form_structure ) as $field ) {
+                    $target = $id . ':' . bin2hex( $field['name'] );
+                    $targets[$target] = $row->form_name . ' — ' . ( $field['title'] ?: $field['name'] );
+                    if ( $id === (int) ( $draft['calendar'] ?? 0 ) && '' === $selected ) { $selected = $target; }
+                }
+            }
+            $missing = array_values( array_filter( $draft['services'], static function ( $name ) use ( $names ) { return ! in_array( strtolower( trim( $name ) ), $names, true ); } ) );
+            if ( $missing ) {
+                echo '<p>' . esc_html__( 'Suggested services not yet found in your accessible calendars:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . esc_html( implode( ', ', $missing ) ) . '</p>';
+            } else {
+                echo '<p>' . esc_html__( 'No missing suggested service names were found in your accessible calendars. Check the prices, duration and availability before publishing.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            }
+            if ( $targets ) {
+                if ( 1 === count( $targets ) ) { $selected = (string) key( $targets ); }
+                TZSEM_Admin_Menu::render_service_create_form( $targets, true, $missing[0] ?? '', $selected );
+            } else {
+                echo '<p>' . esc_html__( 'Add an appointment field to an accessible calendar before creating services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            }
+        }
+
+        /** Same checklist used by Get started; reported facts are not end-to-end verification. */
+        private static function render_quick_readiness() {
+            $manual = get_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array() );
+            $state = TZSEM_Setup_Checklist::evaluate( TZSEM_Setup_Checklist::facts(), $manual );
+            echo '<h3>' . esc_html__( 'Setup checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</h3><ul>';
+            foreach ( $state['steps'] as $step ) {
+                echo '<li>' . esc_html( $step['label'] ) . ' — ' . esc_html( $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' ) ) . ( 'self' === $step['source'] ? ' (' . esc_html__( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')' : '' ) . '</li>';
+            }
+            echo '</ul><p class="description">' . esc_html__( 'Checklist completion does not certify that the public booking journey works.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        }
+
         private function render_quick( $step, array $packs ) {
             if ( ! current_user_can( 'manage_options' ) ) { return; }
             $draft = self::quick_draft();
@@ -1068,6 +1128,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             if ( 'quick-launch' === $step && ! empty( $draft['saved'] ) ) {
                 echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Business details and booking confirmation settings saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
                 echo '<p>' . esc_html__( 'Before going live, configure real services, prices and calendar availability, publish your form and make a test booking. Saving setup does not publish a page or prove booking works.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                self::render_quick_provisioning( $draft );
+                self::render_quick_readiness();
                 foreach ( array(
                     'tz_sem_services' => __( 'Review services and prices', 'titan-zero-scheduling-enquiries-manager' ),
                     'tz_sem_calendar&manage=1' => __( 'Review calendar availability', 'titan-zero-scheduling-enquiries-manager' ),
@@ -1096,7 +1158,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 } elseif ( 'quick-review' === $step ) {
                     echo '<input type="hidden" name="tz_sem_setup_action" value="quick_review">';
                     echo '<p><label>' . esc_html__( 'Suggested service names — edit or remove any that do not apply', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea class="large-text" rows="6" name="services">' . esc_textarea( implode( "\n", $draft['services'] ?? array() ) ) . '</textarea></label></p>';
-                    echo '<p class="description">' . esc_html__( 'These are business profile descriptions, not bookable services. Prices and durations are configured in Services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                    echo '<p class="description">' . esc_html__( 'Review the suggested names here. Add real bookable services with confirmed prices and durations on the next screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
                     echo '<p><label>' . esc_html__( 'Opening hours (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea class="large-text" rows="3" name="opening_hours">' . esc_textarea( $draft['hours'] ?? '' ) . '</textarea></label></p>';
                     echo '<p><label>' . esc_html__( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ) . '<br><select name="calendar"><option value="0">' . esc_html__( 'Default for new calendars', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
                     foreach ( TZSEM_Booking_Page::calendar_choices() as $id => $name ) { echo '<option value="' . (int) $id . '"' . selected( (int) ( $draft['calendar'] ?? 0 ), (int) $id, false ) . '>' . esc_html( $name ) . '</option>'; }

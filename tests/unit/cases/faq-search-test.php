@@ -230,6 +230,29 @@ t_eq( 'answered', $pr['status'], 'redacted query still matches' );
 $audit_blob = json_encode( $pv['mem']->data );
 t_ok( false === strpos( $audit_blob, 'jane@example' ) && false === strpos( $audit_blob, '0412 345' ), 'no raw personal data is stored' );
 
+// Bounded index batches resume without repeating the unchanged vectors.
+$batch_provider = new TZSEM_Test_Provider();
+$batch = fs_build( 7, $batch_provider );
+fs_entry( $batch['store'], 'Do you repair solar panels?', 'Yes, solar panels.', array( 'solar' ) );
+fs_entry( $batch['store'], 'Do you install rainwater tanks?', 'Yes, rainwater tanks.', array( 'tank' ) );
+fs_entry( $batch['store'], 'Do you inspect roofs?', 'Yes, roofs.', array( 'roof' ) );
+t_eq( array( 'approved' => 3, 'indexed' => 0 ), $batch['search']->index_progress(), 'index progress starts empty' );
+t_eq( 'partial', $batch['search']->index_entries( 2 )['code'], 'bounded batch stops after two new vectors' );
+t_eq( array( 'approved' => 3, 'indexed' => 2 ), $batch['search']->index_progress(), 'partial progress persists' );
+t_eq( 2, $batch_provider->calls, 'only two provider calls in first batch' );
+t_eq( 'indexed', $batch['search']->index_entries( 2 )['code'], 'second batch completes the remaining vector' );
+t_eq( 3, $batch_provider->calls, 'unchanged vectors are not embedded again' );
+t_eq( 'clarify', $batch['search']->answer( 'unrelated wording' )['status'], 'equal high-similarity answers with different text clarify instead of guessing' );
+
+// Semantic answers cannot be replayed from an old cache when hosted consent/provider state changes.
+$sem_provider = new TZSEM_Test_Provider();
+$sem_cache = fs_build( 7, $sem_provider );
+fs_entry( $sem_cache['store'], 'Do you clean solar panels?', 'Yes, solar panels.', array( 'solar' ) );
+$sem_cache['search']->index_entries();
+t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'semantic answer sourced from approved index' );
+$sem_provider->throw = true;
+t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'previous semantic answer not served after provider refusal' );
+
 // Resolver ignores anything that is not a provider.
 t_ok( TZSEM_Embedding_Provider_Resolver::resolve() instanceof TZSEM_Embedding_Provider_Stub, 'resolver returns the stub by default' );
 t_eq( null, ( new TZSEM_Embedding_Provider_Stub() )->embed( 'x' ), 'stub is always unavailable' );

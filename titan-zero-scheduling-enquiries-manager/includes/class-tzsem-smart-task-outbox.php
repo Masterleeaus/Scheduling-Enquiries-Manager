@@ -94,6 +94,35 @@ final class TZSEM_Smart_Task_Outbox {
         return true;
     }
 
+    /** Read-only, company-scoped delivery summary. Never expose task keys, payloads or ledger-wide totals. */
+    public static function delivery_summary( $company ) {
+        global $wpdb;
+        $unavailable = array( 'available' => false, 'accepted' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
+        if ( ! is_int( $company ) || $company < 1 || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ||
+             ! class_exists( 'TZSEM_Scoped_Store' ) || $company !== (int) TZSEM_Scoped_Store::company_id() || ! self::schema_ready() ) {
+            return $unavailable;
+        }
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT task_type,state,COUNT(*) AS total,SUM(CASE WHEN state='pending' AND attempts>0 THEN 1 ELSE 0 END) AS retrying FROM %i WHERE company_id=%d GROUP BY task_type,state", self::table(), $company ), ARRAY_A );
+        if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) { return $unavailable; }
+        return self::summarize_delivery_rows( $rows );
+    }
+
+    /** Pure aggregation of local outcome-delivery records, not an automation execution counter. */
+    public static function summarize_delivery_rows( array $rows ) {
+        $result = array( 'available' => true, 'accepted' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
+        foreach ( $rows as $row ) {
+            $state = $row['state'] ?? '';
+            $type = $row['task_type'] ?? '';
+            if ( ! in_array( $state, array( 'accepted', 'pending', 'leased' ), true ) || ! in_array( $type, array( 'booking.confirmed', 'booking.rescheduled', 'booking.cancelled', 'booking.reminder_delivered', 'call.callback_completed', 'call.recovery_delivered', 'call.routing_completed', 'booking.waitlist_filled' ), true ) ) { continue; }
+            $total = max( 0, (int) ( $row['total'] ?? 0 ) );
+            $result[$state] += $total;
+            $result['retrying'] += 'pending' === $state ? min( $total, max( 0, (int) ( $row['retrying'] ?? 0 ) ) ) : 0;
+            if ( ! isset( $result['types'][$type] ) ) { $result['types'][$type] = array( 'accepted' => 0, 'pending' => 0, 'leased' => 0 ); }
+            $result['types'][$type][$state] += $total;
+        }
+        return $result;
+    }
+
     public static function schedule_dispatch() {
         if ( ! wp_next_scheduled( self::HOOK ) ) { return wp_schedule_single_event( time() + 10, self::HOOK ); }
         return true;

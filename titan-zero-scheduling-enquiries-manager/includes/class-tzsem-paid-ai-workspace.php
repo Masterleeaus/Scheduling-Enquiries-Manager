@@ -92,7 +92,8 @@ final class TZSEM_Paid_AI_Workspace {
     public static function render() {
         if ( ! self::can_manage() ) { wp_die( esc_html__( 'You cannot access paid AI services.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
         $result = null;
-        $request_id = wp_generate_uuid4();
+        $operation = '';
+        $request_id = '';
         if ( isset( $_POST['tzsem_paid_operation'] ) ) {
             check_admin_referer( self::NONCE );
             $post = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
@@ -117,23 +118,27 @@ final class TZSEM_Paid_AI_Workspace {
         if ( ! $assistant && ! $team ) {
             echo '<p>' . esc_html__( 'Connect Supercharged, check the signed plan and grant the required scopes in AI Services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
-        // Retain the original request id for an uncertain POST. A fresh page is a new explicit request.
+        // Browser refresh reuses the original POST id; new intentional submissions get new ids.
         if ( $assistant || $team ) {
             echo '<p>' . esc_html__( 'Use general business instructions only. Do not include customer names, contact details, addresses, payment information or private records.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
         if ( $assistant ) {
             echo '<h2>' . esc_html__( 'Reactive Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
-            echo '<input type="hidden" name="request_id" value="' . esc_attr( self::id( $request_id ) ? $request_id : wp_generate_uuid4() ) . '"><label>' . esc_html__( 'Draft request', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea name="text" maxlength="1000" rows="4" class="large-text" required></textarea></label><p><button class="button button-primary" name="tzsem_paid_operation" value="draft">' . esc_html__( 'Request draft', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+            echo '<input type="hidden" name="request_id" value="' . esc_attr( wp_generate_uuid4() ) . '"><label>' . esc_html__( 'Draft request', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea name="text" maxlength="1000" rows="4" class="large-text" required></textarea></label><p><button class="button button-primary" name="tzsem_paid_operation" value="draft">' . esc_html__( 'Request draft', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
         }
         if ( $team ) {
             echo '<h2>' . esc_html__( 'Agent Teams', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
             echo '<p>' . esc_html__( 'Start requests require the hosted team grant. Manage schedules, approvals and pause or stop in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            if ( 'start' === $operation && is_array( $result ) && empty( $result['ok'] ) ) {
+                echo '<p>' . esc_html__( 'Unconfirmed request ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $request_id ) . '</code></p>';
+            } else {
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
             echo '<input type="hidden" name="request_id" value="' . esc_attr( wp_generate_uuid4() ) . '"><label>' . esc_html__( 'Role', 'titan-zero-scheduling-enquiries-manager' ) . ' <select name="role">';
             foreach ( self::ROLES as $id => $label ) { echo '<option value="' . esc_attr( $id ) . '">' . esc_html( $label ) . '</option>'; }
             echo '</select></label><p><label>' . esc_html__( 'General internal task', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea name="text" maxlength="1000" rows="4" class="large-text" required></textarea></label></p><button class="button button-primary" name="tzsem_paid_operation" value="start">' . esc_html__( 'Request team run', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+            }
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
             echo '<p><label>' . esc_html__( 'Run ID', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="run_id" maxlength="36" value="' . esc_attr( is_array( $result ) && 'run' === ( $result['kind'] ?? '' ) ? $result['run_id'] : '' ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="status">' . esc_html__( 'Check run status', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';

@@ -14,6 +14,8 @@
  *   X-TZFD-Timestamp: <Unix seconds>
  *   X-TZFD-Nonce:     <32 hex, fresh per request>
  * Response 200:       {"contract":"tzfd-entitlements/1","site":"<site id>","plan_level":"free|assistant|agent_team"}
+ * Supercharged signs the exact response body with the echoed request nonce. Once a signed reply is verified,
+ * subsequent unsigned replies are rejected. Set TZSEM_REQUIRE_SIGNED_ENTITLEMENTS=true for strict cutover.
  *
  * Rules:
  * - Nothing is sent unless the site holds a Central pairing and a valid secret. The address is the pairing
@@ -40,6 +42,7 @@ require_once __DIR__ . '/class-tzsem-ai-services.php';
 final class TZSEM_Central_Entitlements {
     const CONTRACT           = 'tzfd-entitlements/1';
     const PATH               = '/api/tzfd/entitlements';
+    const SIGNATURE_OPTION   = 'tzsem_entitlements_signed_site'; // verified site pin, no secret
     const STATE_OPTION       = 'tzsem_central_entitlements_state'; // last check: status, time, level; never a secret
     const CRON               = 'tzsem_central_entitlements_refresh';
     const TRANSPORT_FILTER   = 'tzsem_central_entitlements_transport';
@@ -137,7 +140,7 @@ final class TZSEM_Central_Entitlements {
             'timeout'     => self::TIMEOUT,
             'redirection' => 0,
         );
-        $secret = '';
+        $nonce = $request['headers']['X-TZFD-Nonce'];
         try {
             $raw = self::transport( $request );
         } catch ( Throwable $e ) {
@@ -148,8 +151,11 @@ final class TZSEM_Central_Entitlements {
 
         $http = (int) ( $raw['status_code'] ?? 0 );
         if ( 200 === $http ) {
-            $level = self::read_level( isset( $raw['body'] ) ? $raw['body'] : null, $site );
-            if ( '' === $level ) { return self::finish( 'invalid_response', $now, array( 'http_status' => 200 ) ); }
+            $body = $raw['body'] ?? null;
+            $level = self::read_level( $body, $site );
+            $signed = self::verify_reply( $raw, $body, $site, $nonce, $secret, $now );
+            if ( '' === $level || false === $signed ) { return self::finish( 'invalid_response', $now, array( 'http_status' => 200 ) ); }
+            if ( true === $signed ) { update_option( self::SIGNATURE_OPTION, $site, false ); }
             self::apply( $level, $now );
             return self::finish( 'ok', $now, array( 'plan_level' => $level ) );
         }
@@ -186,10 +192,30 @@ final class TZSEM_Central_Entitlements {
         return $data['plan_level'];
     }
 
+    /** True: authenticated reply; null: legacy unsigned migration reply; false: refusal. */
+    private static function verify_reply( array $raw, $body, $site, $nonce, $secret, $now ) {
+        $headers = isset( $raw['headers'] ) && is_array( $raw['headers'] ) ? array_change_key_case( $raw['headers'], CASE_LOWER ) : array();
+        $keys = array( 'x-tzfd-contract', 'x-tzfd-timestamp', 'x-tzfd-nonce', 'x-tzfd-signature' );
+        $present = false;
+        foreach ( $keys as $key ) { if ( array_key_exists( $key, $headers ) ) { $present = true; break; } }
+        if ( ! $present ) {
+            // Temporary v1 migration compatibility, never a fallback once this site has verified a signed reply.
+            $strict = defined( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS' ) && true === constant( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS' );
+            return $strict || $site === get_option( self::SIGNATURE_OPTION, '' ) ? false : null;
+        }
+        foreach ( $keys as $key ) { if ( ! isset( $headers[ $key ] ) || ! is_string( $headers[ $key ] ) ) { return false; } }
+        $ts = $headers['x-tzfd-timestamp'];
+        if ( ! is_string( $body ) || self::CONTRACT !== $headers['x-tzfd-contract'] ||
+             1 !== preg_match( '/^[0-9]{1,11}$/D', $ts ) || abs( (int) $ts - $now ) > 300 ||
+             ! hash_equals( $nonce, $headers['x-tzfd-nonce'] ) ) { return false; }
+        return hash_equals( TZSEM_Central_Tenant::sign( $secret, $ts, $nonce, $body ), $headers['x-tzfd-signature'] );
+    }
+
     /** Removes the cached plan and the last check. Called on 401 and when the site is disconnected. */
     public static function forget() {
         delete_option( TZSEM_AI_Services::OPTION );
         delete_option( self::STATE_OPTION );
+        delete_option( self::SIGNATURE_OPTION );
         if ( class_exists( 'TZSEM_AI_Connector' ) ) { TZSEM_AI_Connector::set_entitlements( array() ); }
     }
 
@@ -260,9 +286,15 @@ final class TZSEM_Central_Entitlements {
             'redirection' => 0,
         ) );
         if ( is_wp_error( $response ) ) { return array( 'error' => 'offline' ); }
+        $headers = array();
+        foreach ( array( 'x-tzfd-contract', 'x-tzfd-timestamp', 'x-tzfd-nonce', 'x-tzfd-signature' ) as $key ) {
+            $value = wp_remote_retrieve_header( $response, $key );
+            if ( '' !== $value && null !== $value ) { $headers[ $key ] = $value; }
+        }
         return array(
             'status_code' => (int) wp_remote_retrieve_response_code( $response ),
             'body'        => (string) wp_remote_retrieve_body( $response ),
+            'headers'     => $headers,
         );
     }
 }

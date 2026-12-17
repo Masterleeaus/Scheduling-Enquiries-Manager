@@ -324,3 +324,13 @@ body.tzsem-screen .tzsem-service-identity strong{overflow-wrap:normal!important;
 body.tzsem-screen .tzsem-page-dashboard .tzsem-quick {display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;}
 body.tzsem-screen .tzsem-page-dashboard .tzsem-quick a {min-height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:normal;text-align:center;}
 @media(max-width:782px){body.tzsem-screen .tzsem-page-dashboard .tzsem-quick a{flex:1 1 100%;}}
+
+/* Intelligence overview: local and hosted paths remain separate and responsive. */
+.tzsem-ai-services .tzsem-intelligence-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.tzsem-ai-services .tzsem-intelligence-grid>section,.tzsem-ai-services #tzsem-smart-task-activity{padding:16px;min-width:0}
+.tzsem-ai-services .tzsem-intelligence-grid .button{white-space:normal;margin:3px 0;max-width:100%;height:auto}
+.tzsem-ai-services .tzsem-intelligence-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tzsem-ai-services .tzsem-intelligence-counts>div{border:1px solid #55718c;border-radius:8px;padding:12px}
+.tzsem-ai-services .tzsem-intelligence-counts dd{margin:8px 0 0;font-size:1.65em;font-weight:600}
+.tzsem-ai-services :is(#tzsem-smart-task-activity,#tzsem-intelligence-connection,#tzsem-intelligence-consent){scroll-margin-top:48px}
+@media(max-width:1000px){.tzsem-ai-services .tzsem-intelligence-grid{grid-template-columns:1fr}.tzsem-ai-services .tzsem-intelligence-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}

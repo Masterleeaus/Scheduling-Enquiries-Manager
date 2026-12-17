@@ -50,7 +50,7 @@ final class TZSEM_AI_Services_Page {
         add_submenu_page(
             'tzsem',
             __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
-            __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+            __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
             'tz_sem_access',
             self::SLUG,
             array( __CLASS__, 'render' )
@@ -286,6 +286,61 @@ final class TZSEM_AI_Services_Page {
         self::redirect_notice( 'events_cleared' );
     }
 
+    /** Links resolve through WordPress's registered menu routes and its capability checks. */
+    private static function intelligence_link( $slug, $label, $cap = 'tz_sem_access' ) {
+        if ( ! current_user_can( $cap ) ) { return; }
+        $url = menu_page_url( $slug, false );
+        if ( $url ) { echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a> '; }
+    }
+
+    private static function render_intelligence_hub( array $resolved, array $health ) {
+        $owner = TZSEM_Paid_AI_Workspace::can_manage();
+        $assistant = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'assistant.turn' );
+        $team = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' );
+        echo '<p><strong>' . esc_html__( 'Supercharged connection:', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> ' . esc_html( self::pairing_health_text( $health ) ) . ' <a href="#tzsem-intelligence-connection">' . esc_html__( 'Connection settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+        echo '<div class="tzsem-intelligence-grid">';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Smart Tasks', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Free — local automation', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Rules, enquiry triage, booking workflows and reminders work locally. Hosted AI is optional.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p><a class="button button-primary" href="#tzsem-smart-task-activity">' . esc_html__( 'Task activity', 'titan-zero-scheduling-enquiries-manager' ) . '</a> ';
+        self::intelligence_link( 'tz_sem_addons', __( 'Automation settings', 'titan-zero-scheduling-enquiries-manager' ) );
+        self::intelligence_link( 'tz_sem_enquiries', __( 'Enquiries and triage', 'titan-zero-scheduling-enquiries-manager' ) );
+        self::intelligence_link( 'tzsem-ai-gaps', __( 'FAQ gaps', 'titan-zero-scheduling-enquiries-manager' ) );
+        self::intelligence_link( 'tzsem-ai-faq-review', __( 'FAQ review', 'titan-zero-scheduling-enquiries-manager' ) );
+        self::intelligence_link( 'tzsem-monthly-insights', __( 'Monthly insights', 'titan-zero-scheduling-enquiries-manager' ) );
+        echo '</p></section>';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $assistant ? __( 'Ready to request drafts', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['assistant'] ) ? __( 'Assistant plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
+        if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Assistant workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
+        echo '<a href="#tzsem-intelligence-consent">' . esc_html__( 'Hosted permissions', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></section>';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Team', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — proactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request specialist team work. Manage schedules in Supercharged and review permitted actions and approvals here.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $team ? __( 'Hosted request prerequisites met; team grants still apply', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['agent_team'] ) ? __( 'Team plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
+        if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Team workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); self::intelligence_link( 'tzsem-agent-receipts', __( 'Permissions and approvals', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
+        echo '</p></section></div>';
+    }
+
+    private static function render_smart_task_activity() {
+        echo '<section id="tzsem-smart-task-activity" class="tzsem-card"><h2>' . esc_html__( 'Smart Tasks activity', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
+        if ( ! current_user_can( 'manage_options' ) ) {
+            echo '<p>' . esc_html__( 'An administrator can review the local task reporting queue.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></section>';
+            return;
+        }
+        $summary = class_exists( 'TZSEM_Smart_Task_Outbox' ) && class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Smart_Task_Outbox::delivery_summary( (int) TZSEM_Scoped_Store::company_id() ) : array( 'available' => false );
+        if ( empty( $summary['available'] ) ) {
+            echo '<p>' . esc_html__( 'Local reporting records are unavailable. This does not mean that local automations stopped.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></section>';
+            return;
+        }
+        echo '<p>' . esc_html__( 'These are local delivery records for completed business outcomes, not all Smart Tasks or the Supercharged ledger total. Waiting and retrying describe reporting, not failed customer actions.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<dl class="tzsem-intelligence-counts">';
+        foreach ( array( 'accepted' => __( 'Accepted reports', 'titan-zero-scheduling-enquiries-manager' ), 'pending' => __( 'Waiting to report', 'titan-zero-scheduling-enquiries-manager' ), 'leased' => __( 'Reporting in progress', 'titan-zero-scheduling-enquiries-manager' ), 'retrying' => __( 'Of waiting: retry scheduled', 'titan-zero-scheduling-enquiries-manager' ) ) as $key => $label ) {
+            echo '<div><dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( number_format_i18n( $summary[$key] ) ) . '</dd></div>';
+        }
+        echo '</dl>';
+        $labels = array( 'booking.confirmed' => __( 'Bookings confirmed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.rescheduled' => __( 'Bookings rescheduled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.cancelled' => __( 'Bookings cancelled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.reminder_delivered' => __( 'Reminders delivered', 'titan-zero-scheduling-enquiries-manager' ), 'call.callback_completed' => __( 'Callbacks completed', 'titan-zero-scheduling-enquiries-manager' ), 'call.recovery_delivered' => __( 'Missed-call recovery delivered', 'titan-zero-scheduling-enquiries-manager' ), 'call.routing_completed' => __( 'Calls routed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.waitlist_filled' => __( 'Waitlist bookings filled', 'titan-zero-scheduling-enquiries-manager' ) );
+        echo '<div class="tzsem-table-wrap"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Outcome', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Accepted', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Waiting / in progress', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
+        foreach ( $labels as $type => $label ) {
+            $counts = $summary['types'][$type] ?? array( 'accepted' => 0, 'pending' => 0, 'leased' => 0 );
+            echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>' . esc_html( (string) $counts['accepted'] ) . '</td><td>' . esc_html( (string) ( $counts['pending'] + $counts['leased'] ) ) . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        echo '<p class="description">' . esc_html__( 'Reporting retries use the existing background delivery queue. Check connection settings and WordPress scheduled-task health if reports remain waiting. Do not repeat a completed booking or call to recover a report.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></section>';
+    }
+
     public static function render() {
         if ( ! current_user_can( 'tz_sem_access' ) ) {
             wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
@@ -304,14 +359,16 @@ final class TZSEM_AI_Services_Page {
         $health   = TZSEM_Central_Tenant::health( $site_id );
         $active   = 'active' === $health['state'];
         ?>
-        <div class="wrap tzsem-ai-services">
-            <h1><?php esc_html_e( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ); ?></h1>
+        <div class="wrap tzsem-admin-page tzsem-ai-services">
+            <h1><?php esc_html_e( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ); ?></h1>
             <p><?php esc_html_e( 'Scheduling & Enquiries Manager is one plugin. Booking, customers, calendars, rules, FAQ and reports always work on this site. Hosted AI is optional.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
 
             <?php if ( isset( $notices[ $notice ] ) ) : ?>
                 <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
+            <?php self::render_intelligence_hub( $resolved, $health ); ?>
+            <?php self::render_smart_task_activity(); ?>
             <h2><?php esc_html_e( 'Current status', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <table class="widefat striped" style="max-width:52em">
                 <tbody>
@@ -334,7 +391,7 @@ final class TZSEM_AI_Services_Page {
                             }
                         ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Hosted account connection', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
-                        <td><?php echo ( $status['endpoint_set'] || $status['secret_set'] ) ? esc_html__( 'Paired with the hosted service', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Not paired', 'titan-zero-scheduling-enquiries-manager' ); ?></td></tr>
+                        <td><?php echo ( $status['endpoint_set'] && $status['secret_set'] && $active ) ? esc_html__( 'Paired with the hosted service', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Not verified as paired', 'titan-zero-scheduling-enquiries-manager' ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Hosted AI endpoint', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                         <td><?php echo $status['endpoint_set'] ? esc_html__( 'Set', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Not set. Connect below if you use the hosted service.', 'titan-zero-scheduling-enquiries-manager' ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Supercharged address', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
@@ -349,7 +406,7 @@ final class TZSEM_AI_Services_Page {
             </table>
             <p class="description"><?php echo esc_html( self::next_step_text( $status, $resolved ) ); ?></p>
 
-            <h2><?php esc_html_e( 'Connection', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
+            <h2 id="tzsem-intelligence-connection"><?php esc_html_e( 'Connection', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <?php if ( $status['endpoint_set'] || $status['secret_set'] ) : ?>
                 <p><?php esc_html_e( 'This site is paired with the hosted service. The secret is stored and is never shown on this screen.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <?php if ( $tenant['connected'] && ! in_array( TZSEM_Central_Tenant::OPERATION_HOSTED, $tenant['operations'], true ) ) : ?>
@@ -372,7 +429,7 @@ final class TZSEM_AI_Services_Page {
                 <?php if ( $active ) : ?>
                     <?php $switch_dis = 'ready' === self::pairing_ready() ? '' : ' disabled'; ?>
                     <h3><?php esc_html_e( 'Move this site to another company', 'titan-zero-scheduling-enquiries-manager' ); ?></h3>
-                    <p class="description"><?php esc_html_e( 'Create a pairing code in the other company on SuperchargedAt.Work, enter it here and tick the box. The company comes from Supercharged, never from this form. The plan and consent of the current company are cleared. If the code is refused, the current pairing stays.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                    <p class="description"><?php esc_html_e( 'Create a pairing code in the other company on Supercharged, enter it here and tick the box. The company comes from Supercharged, never from this form. The plan and consent of the current company are cleared. If the code is refused, the current pairing stays.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                     <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                         <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_CONNECT ); ?>" />
                         <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
@@ -455,7 +512,7 @@ final class TZSEM_AI_Services_Page {
                 </tbody>
             </table>
 
-            <h2><?php esc_html_e( 'Hosted AI consent', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
+            <h2 id="tzsem-intelligence-consent"><?php esc_html_e( 'Hosted AI consent', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <p class="description"><?php echo esc_html( $setup['text'] ); ?>
                 <a href="<?php echo esc_url( $setup['terms_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Terms', 'titan-zero-scheduling-enquiries-manager' ); ?></a>
             </p>

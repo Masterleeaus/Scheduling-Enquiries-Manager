@@ -322,6 +322,25 @@ if ( $rt_fa_ok ) {
     TZSEM_Scoped_Store::delete( TZSEM_FAQ_Search::AUDIT_KEY, $company );
 }
 
+// Real WordPress options DB: two independent sessions observe absence before claiming.
+require_once $tzsem_local_inc . 'class-tzsem-paid-ai-workspace.php';
+$rt_recovery_db2 = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+$rt_recovery_db2->options = $wpdb->options;
+$rt_recovery_a = new TZSEM_Team_Recovery_Store( $wpdb );
+$rt_recovery_b = new TZSEM_Team_Recovery_Store( $rt_recovery_db2 );
+$rt_recovery_key = 'tzsem_team_recovery_' . hash( 'sha256', wp_generate_uuid4() );
+$rt_recovery_first = array( 'request_id' => wp_generate_uuid4(), 'run_id' => '', 'token' => bin2hex( random_bytes( 16 ) ) );
+$rt_recovery_second = array( 'request_id' => wp_generate_uuid4(), 'run_id' => '', 'token' => bin2hex( random_bytes( 16 ) ) );
+rt_check( 'Team recovery both DB sessions observe empty reference', null === $rt_recovery_a->read( $rt_recovery_key ) && null === $rt_recovery_b->read( $rt_recovery_key ) );
+$rt_recovery_dispatches = (int) $rt_recovery_a->claim( $rt_recovery_key, $rt_recovery_first ) + (int) $rt_recovery_b->claim( $rt_recovery_key, $rt_recovery_second );
+rt_check( 'Team recovery unique insert permits one dispatch after overlapping reads', 1 === $rt_recovery_dispatches && $rt_recovery_first === $rt_recovery_b->read( $rt_recovery_key ) );
+rt_check( 'Team recovery explicit clear and replacement', $rt_recovery_a->clear( $rt_recovery_key, $rt_recovery_first ) && $rt_recovery_b->claim( $rt_recovery_key, $rt_recovery_second ) );
+rt_check( 'Team recovery stale completion and acknowledgement cannot change replacement', ! $rt_recovery_a->complete( $rt_recovery_key, $rt_recovery_first, wp_generate_uuid4() ) && ! $rt_recovery_a->clear( $rt_recovery_key, $rt_recovery_first ) && $rt_recovery_second === $rt_recovery_b->read( $rt_recovery_key ) );
+rt_check( 'Team recovery current completion succeeds', $rt_recovery_b->complete( $rt_recovery_key, $rt_recovery_second, $rt_recovery_first['request_id'] ) );
+$rt_recovery_current = $rt_recovery_b->read( $rt_recovery_key );
+rt_check( 'Team recovery current reference can be cleared', is_array( $rt_recovery_current ) && $rt_recovery_b->clear( $rt_recovery_key, $rt_recovery_current ) );
+$rt_recovery_db2->close();
+
 // Issue #21: FAQ retrieval checks run last. Their option and filter changes would otherwise break the signed call-events checks above.
 require __DIR__ . '/faq-retrieval-wp-tests.php';
 echo "\nSummary: " . $GLOBALS["rt_pass"] . " passed, " . $GLOBALS["rt_fail"] . " failed\n";

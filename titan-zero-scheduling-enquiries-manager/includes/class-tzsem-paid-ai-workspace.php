@@ -2,6 +2,7 @@
 /**
  * Owner-only paid AI workspace. Uses the existing signed site transport, not a local model or agent runner.
  * No customer records are loaded, no output is persisted, and no task is automatically performed here.
+ * One opaque Team recovery reference per site/company/owner is stored before dispatch.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -91,6 +92,62 @@ final class TZSEM_Paid_AI_Workspace {
         return array( 'ok' => false, 'status' => 'invalid_response' );
     }
 
+    /** WordPress options are site-local. Hash the verified pairing and current owner, not posted IDs. */
+    private static function recovery_key( array $context ) {
+        return 'tzsem_team_recovery_' . hash( 'sha256', $context['site'] . '|' . $context['company'] . '|' . (int) $context['user'] );
+    }
+
+    public static function recent_team_request() {
+        $context = self::context( 'agent.run' );
+        if ( null === $context ) { return null; }
+        $value = get_option( self::recovery_key( $context ), null );
+        if ( ! is_array( $value ) || ! self::id( $value['request_id'] ?? null ) ) { return null; }
+        $run = $value['run_id'] ?? '';
+        return array( 'request_id' => $value['request_id'], 'run_id' => self::id( $run ) ? $run : '' );
+    }
+
+    /** Persist the original reference before transport. add_option is an atomic first-claim, not a retry. */
+    public static function start_tracked( $request_id, $text, $role ) {
+        $context = self::context( 'agent.run' );
+        if ( null === $context ) { return array( 'ok' => false, 'status' => 'not_available' ); }
+        if ( ! self::id( $request_id ) || ! self::safe_text( $text ) || ! is_string( $role ) || ! isset( self::ROLES[ $role ] ) ) {
+            return array( 'ok' => false, 'status' => 'invalid_request' );
+        }
+        $key = self::recovery_key( $context );
+        if ( ! add_option( $key, array( 'request_id' => $request_id, 'run_id' => '' ), '', false ) ) {
+            return array( 'ok' => false, 'status' => 'recovery_required' );
+        }
+        if ( $context !== self::context( 'agent.run' ) ) { return array( 'ok' => false, 'status' => 'not_available' ); }
+        $result = self::submit( 'start', $request_id, $text, $role );
+        self::remember_run( $context, $request_id, $result );
+        return $result;
+    }
+
+    private static function remember_run( array $context, $request_id, array $result ) {
+        if ( empty( $result['ok'] ) || 'run' !== ( $result['kind'] ?? '' ) || ! self::id( $result['run_id'] ?? null ) ||
+             $context !== self::context( 'agent.run' ) ) { return; }
+        $recent = self::recent_team_request();
+        if ( null !== $recent && $request_id === $recent['request_id'] ) {
+            update_option( self::recovery_key( $context ), array( 'request_id' => $request_id, 'run_id' => $result['run_id'] ), false );
+        }
+    }
+
+    public static function lookup_tracked( $request_id ) {
+        $context = self::context( 'agent.run' );
+        if ( null === $context ) { return array( 'ok' => false, 'status' => 'not_available' ); }
+        $result = self::submit( 'lookup', $request_id );
+        self::remember_run( $context, $request_id, $result );
+        return $result;
+    }
+
+    /** Explicit acknowledgement only. This cannot cancel or delete a Supercharged run. */
+    public static function clear_recovery( $request_id ) {
+        $context = self::context( 'agent.run' );
+        $recent = self::recent_team_request();
+        if ( null === $context || null === $recent || $request_id !== $recent['request_id'] ) { return false; }
+        return delete_option( self::recovery_key( $context ) );
+    }
+
     public static function render() {
         if ( ! self::can_manage() ) { wp_die( esc_html__( 'You cannot access paid AI services.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
         $result = null;
@@ -101,7 +158,15 @@ final class TZSEM_Paid_AI_Workspace {
             $post = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
             $operation = is_string( $post['tzsem_paid_operation'] ?? null ) ? sanitize_key( $post['tzsem_paid_operation'] ) : '';
             $request_id = is_string( $post['request_id'] ?? null ) ? $post['request_id'] : '';
-            $result = self::submit( $operation, $request_id, $post['text'] ?? '', $post['role'] ?? '', $post['run_id'] ?? '' );
+            if ( 'start' === $operation ) {
+                $result = self::start_tracked( $request_id, $post['text'] ?? '', $post['role'] ?? '' );
+            } elseif ( 'lookup' === $operation ) {
+                $result = self::lookup_tracked( $request_id );
+            } elseif ( 'clear_recovery' === $operation ) {
+                $result = '1' === ( $post['confirm_clear'] ?? null ) && self::clear_recovery( $request_id ) ? null : array( 'ok' => false, 'status' => 'not_available' );
+            } else {
+                $result = self::submit( $operation, $request_id, $post['text'] ?? '', $post['role'] ?? '', $post['run_id'] ?? '' );
+            }
         }
         $assistant = null !== self::context( 'assistant.turn' );
         $team = null !== self::context( 'agent.run' );
@@ -120,7 +185,7 @@ final class TZSEM_Paid_AI_Workspace {
         if ( ! $assistant && ! $team ) {
             echo '<p>' . esc_html__( 'Connect Supercharged, check the signed plan and grant the required scopes in AI Services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
-        // Browser refresh reuses the original POST id; new intentional submissions get new ids.
+        // A tracked Team POST cannot start again on refresh; new starts require explicit acknowledgement of the prior reference.
         if ( $assistant || $team ) {
             echo '<p>' . esc_html__( 'Use general business instructions only. Do not include customer names, contact details, addresses, payment information or private records.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
@@ -132,8 +197,16 @@ final class TZSEM_Paid_AI_Workspace {
         if ( $team ) {
             echo '<h2>' . esc_html__( 'Agent Teams', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
             echo '<p>' . esc_html__( 'Start requests require the hosted team grant. Manage schedules, approvals and pause or stop in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-            if ( 'start' === $operation && is_array( $result ) && empty( $result['ok'] ) ) {
-                echo '<p>' . esc_html__( 'Unconfirmed request ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $request_id ) . '</code></p>';
+            $recent = self::recent_team_request();
+            if ( null !== $recent ) {
+                echo '<p>' . esc_html__( 'Saved recovery request ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $recent['request_id'] ) . '</code></p>';
+                if ( '' !== $recent['run_id'] ) {
+                    echo '<p>' . esc_html__( 'Last confirmed run ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $recent['run_id'] ) . '</code></p>';
+                }
+                echo '<p>' . esc_html__( 'Check the existing request or run before starting another. Clearing this reference does not cancel work in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<form method="post" action="' . esc_url( $url ) . '">';
+                wp_nonce_field( self::NONCE );
+                echo '<input type="hidden" name="request_id" value="' . esc_attr( $recent['request_id'] ) . '"><p><label><input type="checkbox" name="confirm_clear" value="1" required> ' . esc_html__( 'I have checked the existing request and understand clearing this reference does not cancel it.', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p><button class="button" name="tzsem_paid_operation" value="clear_recovery">' . esc_html__( 'Clear recovery reference', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
             } else {
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
@@ -143,10 +216,10 @@ final class TZSEM_Paid_AI_Workspace {
             }
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
-            echo '<p><label>' . esc_html__( 'Run ID', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="run_id" maxlength="36" value="' . esc_attr( is_array( $result ) && 'run' === ( $result['kind'] ?? '' ) ? $result['run_id'] : '' ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="status">' . esc_html__( 'Check run status', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+            echo '<p><label>' . esc_html__( 'Run ID', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="run_id" maxlength="36" value="' . esc_attr( is_array( $result ) && 'run' === ( $result['kind'] ?? '' ) ? $result['run_id'] : ( $recent['run_id'] ?? '' ) ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="status">' . esc_html__( 'Check run status', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
-            echo '<p><label>' . esc_html__( 'Original request ID (if no run ID was received)', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="request_id" maxlength="36" value="' . esc_attr( in_array( $operation, array( 'start', 'lookup' ), true ) && self::id( $request_id ) ? $request_id : '' ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="lookup">' . esc_html__( 'Find existing run', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+            echo '<p><label>' . esc_html__( 'Original request ID (if no run ID was received)', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="request_id" maxlength="36" value="' . esc_attr( $recent['request_id'] ?? ( in_array( $operation, array( 'start', 'lookup' ), true ) && self::id( $request_id ) ? $request_id : '' ) ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="lookup">' . esc_html__( 'Find existing run', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
         }
         echo '<p><a href="' . esc_url( 'https://titanzero.pro' ) . '">' . esc_html__( 'Open Supercharged', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
     }

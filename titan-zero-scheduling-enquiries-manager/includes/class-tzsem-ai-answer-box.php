@@ -66,8 +66,16 @@ final class TZSEM_AI_Answer_Box {
 	 */
 	public static function approved_entries() {
 		$raw = apply_filters( 'tzsem_ai_approved_answers', array() );
-		if ( ! is_array( $raw ) ) {
-			return array();
+		$raw = is_array( $raw ) ? $raw : array();
+		// Published Knowledge Builder content belongs to this immutable site-local business.
+		// Use exact approved questions only: never invent keywords or infer approval from drafts.
+		if ( class_exists( 'TZSEM_Ai_Knowledge_Builder' ) && class_exists( 'TZSEM_Local_Business' ) ) {
+			$company = (int) TZSEM_Local_Business::id();
+			if ( $company > 0 ) {
+				foreach ( TZSEM_Ai_Knowledge_Builder::published( $company ) as $entry ) {
+					$raw[] = array( 'id' => $entry['id'], 'answer' => $entry['answer'], 'keywords' => array(), 'questions' => array( $entry['question'] ) );
+				}
+			}
 		}
 		$entries = array();
 		foreach ( $raw as $entry ) {
@@ -89,9 +97,6 @@ final class TZSEM_AI_Answer_Box {
 					$keywords[] = $norm;
 				}
 			}
-			if ( empty( $keywords ) ) {
-				continue;
-			}
 			$questions = array();
 			if ( isset( $entry['questions'] ) && is_array( $entry['questions'] ) ) {
 				foreach ( array_slice( $entry['questions'], 0, 20 ) as $question ) {
@@ -101,6 +106,7 @@ final class TZSEM_AI_Answer_Box {
 					}
 				}
 			}
+			if ( empty( $keywords ) && empty( $questions ) ) { continue; }
 			$entries[] = array(
 				'id'        => $id,
 				'keywords'  => array_values( array_unique( $keywords ) ),

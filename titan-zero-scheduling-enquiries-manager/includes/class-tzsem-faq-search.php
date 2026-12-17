@@ -62,7 +62,7 @@ final class TZSEM_FAQ_Search {
         $this->facts    = $facts;
         $this->cache    = $cache;
         $this->storage  = $storage;
-        $this->provider = $provider ? $provider : new TZSEM_Embedding_Provider_Stub();
+        $this->provider = $provider ? $provider : TZSEM_Embedding_Provider_Resolver::resolve( $faq->company() );
         $this->now      = isset( $options['now'] ) ? $options['now'] : static function () { return time(); };
         $this->can_manage = isset( $options['can_manage'] ) ? $options['can_manage'] : static function () {
             return function_exists( 'current_user_can' ) && current_user_can( 'manage_options' );

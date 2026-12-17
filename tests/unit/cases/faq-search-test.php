@@ -6,8 +6,10 @@ final class TZSEM_Test_Provider implements TZSEM_Embedding_Provider {
     public $calls = 0;
     public $map = array();
     public $throw = false;
+    public $during_embed = null;
     public function embed( $text ) {
         $this->calls++;
+        if ( is_callable( $this->during_embed ) ) { call_user_func( $this->during_embed ); }
         if ( $this->throw ) { throw new \RuntimeException( 'proxy down' ); }
         return $this->map[ $text ] ?? array( 0.0, 0.0, 1.0 );
     }
@@ -255,6 +257,30 @@ $sem_provider->throw = true;
 t_eq( 'no_answer', $sem_cache['search']->answer( 'photovoltaic washing' )['status'], 'previous semantic answer not served after provider refusal' );
 $sem_provider->throw = false;
 t_eq( 'embedding', $sem_cache['search']->answer( 'photovoltaic washing' )['method'], 'identical phrase recovers without any knowledge change' );
+
+// Editing or withdrawing a candidate while the query is in flight must discard the old snapshot.
+$drift_provider = new TZSEM_Test_Provider();
+$drift = fs_build( 7, $drift_provider );
+$drift_id = fs_entry( $drift['store'], 'Do you clean solar panels?', 'Old answer.', array( 'solar' ) );
+$drift['search']->index_entries();
+$drift_provider->during_embed = static function () use ( $drift, $drift_id ) {
+    $drift['store']->save_entry( array( 'id' => $drift_id, 'question' => 'Do you clean solar panels?', 'answer' => 'New answer.', 'keywords' => array( 'solar' ), 'status' => 'approved' ) );
+};
+$before = $drift_provider->calls;
+$changed = $drift['search']->answer( 'photovoltaic washing' );
+t_eq( 'knowledge_changed', $changed['reason'], 'concurrent FAQ edit invalidates semantic snapshot' );
+t_eq( null, $changed['answer'], 'old text does not escape' );
+t_eq( 1, $changed['model_calls'], 'drift preserves attempted call accounting' );
+t_eq( $before + 1, $drift_provider->calls, 'no extra provider call on drift' );
+$drift_provider->during_embed = null;
+$drift['search']->index_entries();
+t_eq( 'New answer.', $drift['search']->answer( 'photovoltaic washing' )['answer'], 'next query uses current approved text' );
+$drift_provider->during_embed = static function () use ( $drift, $drift_id ) { $drift['store']->delete_entry( $drift_id ); };
+$withdrawn = $drift['search']->answer( 'photovoltaic washing' );
+t_eq( 'knowledge_changed', $withdrawn['reason'], 'withdrawal during transport fails closed' );
+t_eq( 1, $withdrawn['model_calls'], 'withdrawal preserves attempt count' );
+$drift_provider->during_embed = null;
+t_eq( 'no_answer', $drift['search']->answer( 'photovoltaic washing' )['status'], 'withdrawn entry is not served on next query' );
 
 // Resolver ignores anything that is not a provider.
 t_ok( TZSEM_Embedding_Provider_Resolver::resolve() instanceof TZSEM_Embedding_Provider_Stub, 'resolver returns the stub by default' );

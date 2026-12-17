@@ -43,7 +43,7 @@ final class TZSEM_Admin_Menu {
             array( 'page' => 'tzsem-equipment', 'label' => __( 'Equipment & rooms', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-locations', 'label' => __( 'Locations', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-location-access', 'label' => __( 'Location access & policies', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'manage_options' ),
-            array( 'page' => 'tzsem-customer-portal-manager', 'label' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
+            array( 'page' => 'tzsem-customer-portal-manager', 'label' => __( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-ai-services', 'label' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
             array( 'page' => 'tzsem-booking-report', 'label' => __( 'Booking report', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'manage_options' ),
             array( 'page' => 'tz_sem_addons', 'label' => __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'cap' => 'tz_sem_access' ),
@@ -169,7 +169,7 @@ final class TZSEM_Admin_Menu {
         add_submenu_page( self::PARENT, __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::SETTINGS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::SETTINGS ) );
 
         add_submenu_page( '', __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::HELP, array( 'TZSEM_Admin_Menu', 'route_scheduling' ) );
-        add_submenu_page( self::PARENT, __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', 'tzsem-customer-portal-manager', self::ui_wrap( array( __CLASS__, 'customer_portal_builder' ), 'tzsem-customer-portal-manager' ) );
+        add_submenu_page( self::PARENT, __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), __( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', 'tzsem-customer-portal-manager', self::ui_wrap( array( __CLASS__, 'customer_portal_builder' ), 'tzsem-customer-portal-manager' ) );
     }
     /** Old admin.php?page= slugs (from plugin links and older bookmarks) mapped to the current slug. */
     public static function legacy_routes() {

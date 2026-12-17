@@ -36,6 +36,8 @@ final class TZSEM_Client_Portal {
     const COLOUR_TEMPLATES = array( 'light', 'navy', 'slate' );
     const ACTION_SAVE_BUILDER = 'tz_sem_booking_portal_save_builder';
     const NONCE_BUILDER = 'tz_sem_booking_portal_builder';
+    const ACTION_ENQUIRY_PAGE = 'tzsem_create_enquiry_page';
+    const OPT_ENQUIRY_PAGE = 'tzsem_enquiry_page_id';
 
     const SHORT_BOOKING = 'tz_sem_booking_page';
     const SHORT_PORTAL  = 'tz_sem_client_portal';
@@ -74,6 +76,7 @@ final class TZSEM_Client_Portal {
         add_action( 'admin_post_nopriv_' . self::ACTION_REQUEST, array( $this, 'handle_request' ) );
         add_action( 'admin_post_' . self::ACTION_CREATE, array( $this, 'handle_create_pages' ) );
         add_action( 'admin_post_' . self::ACTION_SAVE_BUILDER, array( $this, 'handle_save_builder' ) );
+        add_action( 'admin_post_' . self::ACTION_ENQUIRY_PAGE, array( $this, 'handle_create_enquiry_page' ) );
         add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_builder_styles' ) );
         add_action( 'admin_menu', array( $this, 'register_builder_page' ), 12 );
         add_action( 'admin_init', array( $this, 'hidden_builder_title' ) );
@@ -686,6 +689,111 @@ final class TZSEM_Client_Portal {
     }
 
     /** The dedicated builder opened by the Bookings page action. */
+    /** Only a site administrator with page editing privileges can create the managed enquiry draft. */
+    private static function can_create_enquiry_page() {
+        return current_user_can( 'manage_options' ) && current_user_can( 'edit_pages' ) && current_user_can( 'tz_sem_access' );
+    }
+
+    /** Read the tracked draft or published page for the active company; never claim unrelated pages. */
+    private static function enquiry_page_id() {
+        $id = (int) TZSEM_Scoped_Store::get( self::OPT_ENQUIRY_PAGE, 0 );
+        $post = $id > 0 ? get_post( $id ) : null;
+        return $post && 'page' === $post->post_type && ! in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) ? $id : 0;
+    }
+
+    /** Page status comes from WordPress, not a success flag in the URL. */
+    private static function render_page_status( $id, $label ) {
+        $post = $id > 0 ? get_post( $id ) : null;
+        echo '<li><strong>' . esc_html( $label ) . '</strong> — ';
+        if ( ! $post || 'page' !== $post->post_type || in_array( $post->post_status, array( 'trash', 'auto-draft' ), true ) ) {
+            echo esc_html__( 'Not created', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
+            return;
+        }
+        $status = get_post_status_object( $post->post_status );
+        echo esc_html( $status ? $status->label : $post->post_status );
+        if ( 'publish' === $post->post_status ) {
+            echo ' <a href="' . esc_url( get_permalink( $id ) ) . '">' . esc_html__( 'View page', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+        } elseif ( current_user_can( 'edit_post', $id ) ) {
+            echo ' <a href="' . esc_url( get_preview_post_link( $post ) ) . '">' . esc_html__( 'Preview', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+        }
+        if ( current_user_can( 'edit_post', $id ) ) {
+            echo ' <a href="' . esc_url( get_edit_post_link( $id, 'raw' ) ) . '">' . esc_html__( 'Edit page', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+        }
+        echo '</li>';
+    }
+
+    /** A one-click draft, never auto-published. Repeated requests reuse the tracked page. */
+    public function handle_create_enquiry_page() {
+        if ( 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
+            wp_die( esc_html__( 'POST request required.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
+        }
+        if ( ! self::can_create_enquiry_page() ) {
+            wp_die( esc_html__( 'You do not have permission to create an enquiry page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
+        check_admin_referer( self::ACTION_ENQUIRY_PAGE );
+        global $wpdb;
+        $company = (int) TZSEM_Scoped_Store::company_id();
+        if ( $company < 1 || ! shortcode_exists( 'tzsem_enquiry_form' ) ) {
+            wp_die( esc_html__( 'Enquiry form unavailable.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 503 ) );
+        }
+        $lock = 'tzsem_enquiry_page_' . md5( $wpdb->prefix . ':' . $company );
+        $status = 'busy';
+        if ( '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) ) ) {
+            try {
+                $id = self::enquiry_page_id();
+                if ( $id > 0 ) {
+                    $status = 'existing';
+                } else {
+                    $id = wp_insert_post( array(
+                        'post_type' => 'page',
+                        'post_status' => 'draft',
+                        'post_title' => __( 'Contact us', 'titan-zero-scheduling-enquiries-manager' ),
+                        'post_content' => '[tzsem_enquiry_form]',
+                    ), true );
+                    $status = 'failed';
+                    if ( ! is_wp_error( $id ) && (int) $id > 0 ) {
+                        TZSEM_Scoped_Store::update( self::OPT_ENQUIRY_PAGE, (int) $id, $company );
+                        if ( (int) $id === self::enquiry_page_id() ) {
+                            $status = 'created';
+                        } else {
+                            // Only remove the draft we just created when the tracking write failed.
+                            wp_delete_post( (int) $id, true );
+                        }
+                    }
+                }
+            } finally {
+                $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+            }
+        }
+        wp_safe_redirect( add_query_arg( array( 'page' => 'tzsem-customer-portal-manager', 'tzsem_enquiry_page' => $status ), admin_url( 'admin.php' ) ) );
+        exit;
+    }
+
+    /** Reuses the shortcode's existing intake, consent and anti-spam checks. */
+    private static function render_enquiry_builder() {
+        echo '<section id="tzsem-enquiry-builder" class="tzsem-card"><h2>' . esc_html__( 'Enquiry form', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
+        echo '<p>' . esc_html__( 'Customers can send a question without booking an appointment. Requests appear in Enquiries. Create a draft page or add the shortcode to your existing contact page.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<p><code>[tzsem_enquiry_form]</code></p>';
+        if ( self::can_create_enquiry_page() ) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only outcome.
+            $status = sanitize_key( tzsem_request_text( 'get', 'tzsem_enquiry_page' ) );
+            if ( in_array( $status, array( 'busy', 'failed' ), true ) ) {
+                echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The enquiry draft could not be created. Please retry.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+            }
+            $id = self::enquiry_page_id();
+            echo '<ul class="tzsem-builder-links">';
+            self::render_page_status( $id, __( 'Enquiry page', 'titan-zero-scheduling-enquiries-manager' ) );
+            echo '</ul>';
+            if ( ! $id && shortcode_exists( 'tzsem_enquiry_form' ) ) {
+                echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="' . esc_attr( self::ACTION_ENQUIRY_PAGE ) . '">';
+                wp_nonce_field( self::ACTION_ENQUIRY_PAGE );
+                echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Create enquiry page draft', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+            }
+            echo '<p class="description">' . esc_html__( 'Review the privacy consent wording and preview the form before publishing it in the WordPress page editor.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        }
+        echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=' . TZSEM_Admin_Menu::ENQUIRIES ) ) . '">' . esc_html__( 'Open enquiry inbox', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></section>';
+    }
+
     public function render_builder_page() {
         if ( ! current_user_can( 'tz_sem_access' ) ) { wp_die( esc_html__( 'You do not have permission to open this page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
         $names = TZSEM_Booking_View::calendar_names();
@@ -699,7 +807,7 @@ final class TZSEM_Client_Portal {
         $booking_page = (int) get_option( self::OPT_BOOKING_PAGE, 0 );
         $portal_page = (int) get_option( self::OPT_PORTAL_PAGE, 0 );
         $links_page = (int) get_option( self::OPT_LINKS_PAGE, 0 );
-        echo '<div class="wrap tzsem-portal-builder-admin"><h1>' . wp_kses( TZSEM_UI_Graphics::brand_html( 'forms' ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Create & manage booking portal', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+        echo '<div class="wrap tzsem-admin-page tzsem-portal-builder-admin"><h1>' . wp_kses( TZSEM_UI_Graphics::brand_html( 'forms' ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
         echo '<p>' . esc_html__( 'Choose a look for each customer-facing page, use the switches to tune the layout, then create or update the WordPress pages. A final links page lets you open both pages to check them.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         // phpcs:disable WordPress.Security.NonceVerification.Recommended -- These GET values only select display notices; save_builder verifies its POST nonce and capability.
         if ( isset( $_GET['tz_sem_builder_saved'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['tz_sem_builder_saved'] ) ) ) { echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Styles saved and pages created or updated.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; }
@@ -713,7 +821,9 @@ final class TZSEM_Client_Portal {
             echo '<div class="notice notice-error"><p>' . esc_html__( 'Calendars could not be loaded. The database query failed; reload this page after the database is available.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
         }
         // phpcs:enable WordPress.Security.NonceVerification.Recommended
-        echo '<img class="tzsem-builder-hero" src="' . esc_url( plugins_url( '../images/ui-graphics/04-Booking-Portal/booking-hero.svg', __FILE__ ) ) . '" alt="" width="1600" height="900" loading="lazy" decoding="async" />';
+        echo '<div class="tzsem-builder-jump"><a class="button" href="#tzsem-booking-builder">' . esc_html__( 'Booking and portal settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <a class="button" href="#tzsem-enquiry-builder">' . esc_html__( 'Enquiry form', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <a class="button" href="#tzsem-builder-pages">' . esc_html__( 'Page status and preview', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
+        self::render_enquiry_builder();
+        echo '<section id="tzsem-booking-builder" class="tzsem-card">';
         if ( ! $calendar_query_error ) {
         echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="' . esc_attr( self::ACTION_SAVE_BUILDER ) . '" />';
         wp_nonce_field( self::NONCE_BUILDER );
@@ -737,18 +847,19 @@ final class TZSEM_Client_Portal {
             foreach ( $names as $form_id => $name ) { echo '<option value="' . esc_attr( (string) $form_id ) . '"' . selected( (int) $current, (int) $form_id, false ) . '>' . esc_html( $name ) . '</option>'; }
             echo '</select></p>';
         }
-        echo '<p><button type="submit" class="button button-primary button-hero">' . esc_html__( 'Save styles and create pages', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+        echo '<p class="description">' . esc_html__( 'This saves the styles for your live booking and portal pages and publishes newly created pages. Existing page content is kept.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save styles and create pages', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
         }
-        echo '<hr /><h2>' . esc_html__( 'Check your pages', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p>' . esc_html__( 'After creating the pages, open them here to verify how they look on your site.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><ul class="tzsem-builder-links">';
+        echo '</section><section id="tzsem-builder-pages" class="tzsem-card"><h2>' . esc_html__( 'Check your pages', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p>' . esc_html__( 'After creating the pages, open them here to verify how they look on your site.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><ul class="tzsem-builder-links">';
         foreach ( array(
             array( $booking_page, __( 'Booking form page', 'titan-zero-scheduling-enquiries-manager' ) ),
             array( $portal_page, __( 'Customer portal page', 'titan-zero-scheduling-enquiries-manager' ) ),
             array( $links_page, __( 'Page containing both links', 'titan-zero-scheduling-enquiries-manager' ) ),
         ) as $page_link ) {
             list( $id, $label ) = $page_link;
-            if ( $id > 0 && get_permalink( $id ) ) { echo '<li><strong>' . esc_html( $label ) . ':</strong> <a href="' . esc_url( get_permalink( $id ) ) . '" target="_blank" rel="noopener">' . esc_html( get_the_title( $id ) ) . '</a></li>'; }
+            self::render_page_status( $id, $label );
         }
-        echo '</ul></div>';
+        echo '</ul></section></div>';
     }
 
     private static function render_style_choice( $name, $selected_value, array $choices ) {

@@ -127,6 +127,18 @@ final class TZSEM_FAQ_Search {
         return $this->finish( $result, $norm, $kv, 'miss' );
     }
 
+    /** Current approved English entry count and matching persisted vectors; no network call. */
+    public function index_progress() {
+        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        $index = $this->read_index();
+        $ready = 0;
+        foreach ( $approved as $id => $e ) {
+            if ( isset( $index[ $id ]['hash'], $index[ $id ]['vector'] ) && is_array( $index[ $id ]['vector'] ) && ! empty( $index[ $id ]['vector'] ) &&
+                hash_equals( $index[ $id ]['hash'], self::entry_hash( $e ) ) ) { $ready++; }
+        }
+        return array( 'approved' => count( $approved ), 'indexed' => $ready );
+    }
+
     /**
      * Builds the approved-entry vector index with the hosted provider. Manager only. Entries whose text has not
      * changed since the last run are skipped, and vectors for entries no longer approved are pruned. This is the

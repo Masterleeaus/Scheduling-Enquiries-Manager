@@ -67,6 +67,8 @@ final class TZSEM_Paid_AI_Workspace {
             $payload = array( 'operation' => 'start', 'request_id' => $request_id, 'role' => $role, 'text' => trim( $text ) );
         } elseif ( 'status' === $operation && self::id( $run_id ) ) {
             $payload = array( 'operation' => 'status', 'run_id' => $run_id );
+        } elseif ( 'lookup' === $operation && self::id( $request_id ) ) {
+            $payload = array( 'operation' => 'status', 'request_id' => $request_id );
         } else {
             return array( 'ok' => false, 'status' => 'invalid_request' );
         }
@@ -142,6 +144,9 @@ final class TZSEM_Paid_AI_Workspace {
             echo '<form method="post" action="' . esc_url( $url ) . '">';
             wp_nonce_field( self::NONCE );
             echo '<p><label>' . esc_html__( 'Run ID', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="run_id" maxlength="36" value="' . esc_attr( is_array( $result ) && 'run' === ( $result['kind'] ?? '' ) ? $result['run_id'] : '' ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="status">' . esc_html__( 'Check run status', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+            echo '<form method="post" action="' . esc_url( $url ) . '">';
+            wp_nonce_field( self::NONCE );
+            echo '<p><label>' . esc_html__( 'Original request ID (if no run ID was received)', 'titan-zero-scheduling-enquiries-manager' ) . ' <input name="request_id" maxlength="36" value="' . esc_attr( in_array( $operation, array( 'start', 'lookup' ), true ) && self::id( $request_id ) ? $request_id : '' ) . '" required></label> <button class="button" name="tzsem_paid_operation" value="lookup">' . esc_html__( 'Find existing run', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
         }
         echo '<p><a href="' . esc_url( 'https://titanzero.pro' ) . '">' . esc_html__( 'Open Supercharged', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
     }

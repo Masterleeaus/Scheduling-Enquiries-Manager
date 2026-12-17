@@ -12,8 +12,9 @@ final class TZSEM_Team_Recovery_Store {
     public function __construct( $db ) { $this->db = $db; }
 
     public function read( $key ) {
+        $wpdb = $this->db;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- concurrent reference must not use cached options.
-        $raw = $this->db->get_var( $this->db->prepare( "SELECT option_value FROM {$this->db->options} WHERE option_name = %s", $key ) );
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $key ) );
         if ( ! is_string( $raw ) ) { return null; }
         $v = json_decode( $raw, true );
         if ( ! is_array( $v ) || ! is_string( $v['request_id'] ?? null ) || ! is_string( $v['run_id'] ?? null ) || ! is_string( $v['token'] ?? null ) ) { return null; }
@@ -21,22 +22,25 @@ final class TZSEM_Team_Recovery_Store {
     }
 
     public function claim( $key, array $record ) {
+        $wpdb = $this->db;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- conditional insert on unique option_name, never upsert.
-        $n = $this->db->query( $this->db->prepare( "INSERT IGNORE INTO {$this->db->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, wp_json_encode( $record ) ) );
+        $n = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, wp_json_encode( $record ) ) );
         return 1 === $n;
     }
 
     public function complete( $key, array $observed, $run ) {
+        $wpdb = $this->db;
         $next = $observed;
         $next['run_id'] = $run;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- exact-record compare-and-swap, no stale overwrite.
-        $n = $this->db->query( $this->db->prepare( "UPDATE {$this->db->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", wp_json_encode( $next ), $key, wp_json_encode( $observed ) ) );
+        $n = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = %s", wp_json_encode( $next ), $key, wp_json_encode( $observed ) ) );
         return 1 === $n;
     }
 
     public function clear( $key, array $observed ) {
+        $wpdb = $this->db;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- exact-record conditional deletion.
-        $n = $this->db->query( $this->db->prepare( "DELETE FROM {$this->db->options} WHERE option_name = %s AND BINARY option_value = %s", $key, wp_json_encode( $observed ) ) );
+        $n = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND BINARY option_value = %s", $key, wp_json_encode( $observed ) ) );
         return 1 === $n;
     }
 }

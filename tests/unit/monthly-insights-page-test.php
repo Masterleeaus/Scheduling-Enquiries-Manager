@@ -110,6 +110,22 @@ mp_ok( 'insights report has the 12-enquiry denominator', 12 === (int) $ins_repor
 mp_ok( 'insights report has no ROI or revenue wording', false === strpos( $ins_json, 'roi' ) && false === strpos( $ins_json, 'revenue' ) );
 mp_ok( 'insights report has no customer profiling or staff surveillance wording', false === strpos( $ins_json, 'profil' ) && false === strpos( $ins_json, 'surveil' ) && false === strpos( $ins_json, 'staff' ) );
 
+// Native service payload: only fixed, small-cell-suppressed categories, no free text.
+$native = $M::native_payload( '2026-10', $ins_report );
+mp_ok( 'native payload excludes arbitrary enquiry status labels and small source cells', array( 'month' => '2026-10', 'base' => 12, 'rows' => array( array( 'section' => 'Enquiries by source', 'label' => 'web', 'count' => 9, 'base' => 12 ) ) ) === $native );
+$bad = $ins_report;
+$bad['suppressed'] = true;
+mp_ok( 'suppressed report never reaches the native service', null === $M::native_payload( '2026-10', $bad ) );
+mp_ok( 'invalid month refused', null === $M::native_payload( '2026-13', $ins_report ) );
+$bad = $ins_report;
+$bad['sections'] = array( array( 'section' => 'Call outcomes', 'rows' => array(
+	array( 'label' => 'name@example.test', 'count' => 10, 'base' => 12 ),
+	array( 'label' => 'missed', 'count' => 4, 'base' => 12 ),
+	array( 'label' => 'answered', 'count' => 15, 'base' => 12 ),
+) ) );
+mp_ok( 'unapproved labels, small cells and impossible counts refused', null === $M::native_payload( '2026-10', $bad ) );
+mp_ok( 'native summary refuses without authenticated owner and native connection', null === $M::native_summary( 7, '2026-10', $ins_report ) );
+
 echo 'Passed: ' . $GLOBALS['tzsem_pass'] . "\n";
 echo 'Failed: ' . $GLOBALS['tzsem_fail'] . "\n";
 exit( 0 === $GLOBALS['tzsem_fail'] ? 0 : 1 );

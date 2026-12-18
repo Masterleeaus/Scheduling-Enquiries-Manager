@@ -132,7 +132,7 @@ final class TZSEM_Paid_AI_Workspace {
             case 'not_connected':
                 return __( 'Not connected. This site is not paired with Supercharged, or the pairing was turned off, ended or replaced. Pair again in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'consent_required':
-                return __( 'Off. Hosted processing consent is not recorded for this site. Give consent in AI Services to use it.', 'titan-zero-scheduling-enquiries-manager' );
+                return __( 'Off. Hosted processing consent is not recorded for this site. Give consent in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'plan_unverified':
                 return __( 'Off. There is no current signed plan from Supercharged for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'scope_missing':

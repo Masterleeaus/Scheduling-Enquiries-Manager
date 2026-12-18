@@ -107,7 +107,7 @@ class TZSEM_Privacy_Exporter {
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
-				__( 'Supercharged connected booking (titanzero.pro), only for a booking form an administrator maps to a Supercharged calendar in wp-config.php on a paired site. When a visitor books on that form, the customer\'s name, the email address and phone number given on the form, the service and the booking time are sent to Supercharged, which keeps the booking. This site keeps no booking record for that form.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero connected booking (titanzero.pro), only for a booking form an administrator maps to a Titan Zero calendar in wp-config.php on a paired site. When a visitor books on that form, the customer\'s name, the email address and phone number given on the form, the service and the booking time are sent to Titan Zero, which keeps the booking. This site keeps no booking record for that form.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(

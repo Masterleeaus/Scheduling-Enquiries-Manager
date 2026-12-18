@@ -1,151 +1,25 @@
-# Scheduling & Enquiries Manager — Single-Plugin AI Services Architecture
+# Scheduling & Enquiries Manager — final product and hosted service architecture
 
-> **18 December 2026 naming note.** Titan Central and Logto are retired. Where this document says Titan Central or Central, read Supercharged at titanzero.pro, which now serves the pairing, plan and hosted endpoints. Class, option and constant names that still say `central` are kept for upgrade compatibility. Behaviour described here is the plugin side; check the code and [#551](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/551) before relying on any server detail.
+**18 December 2026 | [Product #579](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579) · [Titan Zero roadmap #615](https://github.com/Masterleeaus/Titan-Zero/issues/615)**
 
-> **Authoritative product plan: 2026-11-15.** Status: **specification only**. This document supersedes any planned separately installed Pro extension or AI-only plugin. Do not claim the hosted plans are implemented before end-to-end tests.
+One independently useful WordPress plugin and one optional hosted platform. Titan Zero at https://titanzero.pro is the only business application; https://titanzero.io is its public website. WordPress is an acquisition and website integration channel, not a required dependency for direct Titan Zero customers. No separate Pro ZIP or paid lock on bundled local PHP. Preserve existing plugin slugs, options, shortcodes, upstream credits and upgrade compatibility.
 
-## Official WordPress plugin name
+## Free and paid boundaries
+- **Free:** local booking/calendars, enquiries, customers, service catalogue, portal, approved FAQ, local notifications and deterministic Smart Tasks. No Titan account, hosted inference/embedding/insight/telemetry/Smart Task reporting, remote licence or artificial local caps. Existing explicitly configured third-party local integrations remain optional and disclosed; no Titan-funded usage. Standalone booking works network-denied. No new local advanced quote/invoice/payment engine.
+- **Assistant:** genuine paid native Titan Zero business workflows (estimates/quotes/jobs/invoices/payments), hosted chatbot/PWA, cited cleaning/business RAG, reactive guidance and drafts. Separate explicitly confirmed user actions through authorised canonical tools; no autonomous Assistant writes or sends.
+- **Team:** includes Assistant plus governed proactive dedicated cleaning workforce, using existing Sales/Operations/Finance runtime and specialist roles. Outcome-based controls (assist, automate within policy, proactive), approval, pause/stop and receipts. Zero constructs; Infinity challenges and proposes an alternative; Unity synthesises both proposals; Variation offers validated options; routine tasks deterministic.
+- **Provider billing:** customer-owned AI and supported communications provider accounts/keys, direct billing, no bundled credits or markup. Optional phone/voice, missed-call recovery, email, SMS, WhatsApp and supported channels only if configured and verified. No Free-hosted egress. Pricing and quotas authoritative in #584 and Titan Zero #707; no new prices or claims of activation.
 
-**Titan Zero Scheduling & Enquiries Manager** is the official user-facing WordPress plugin display name. **Titan Zero** is the vendor/service brand, and **Titan Zero AI Assistant** / **Titan Zero AI Agent Team** are its optional hosted service upgrades. Do not rebrand the AI services as plugins.
+## One adaptive customer journey
+Hosted Customer Manager shares one Business/Field/Customer role-aware shell, website popup, embedded/full page and optional PWA. Business owner sees exception-first activity/inbox/approvals; Field sees jobs/checklists/photos/time and offline pending sync; Customer sees services/quotes/bookings/invoices/payment/history/support. Secure quote/payment links without compulsory installation or conventional account. Three-screen onboarding from approved company services, costs, hours, policy and branding; no mandatory prompt engineering. Typed UI actions use verified identity, current revision, deterministic policy and receipts. Phone and other verified channels converge in one customer history.
 
-Earlier product names in descriptions, repository names, previously distributed slugs, PHP namespaces, DB options, shortcodes and API identifiers may remain for backward compatibility; audit and migrate only with verified WordPress upgrade safety. Follow the WordPress.org-approved plugin display name/slug, do not assume its slug from this document. Never rename a repository or published WordPress plugin slug merely to match display-name wording.
+Native Titan Zero handles enquiry → task-based estimate → genuine Budget/Standard/Professional quote → selected booking/job → completion → invoice/payment → overdue follow-up/retention. Service DNA and Asset Passports, margin/capacity controls, extras, reset/recurring, flexible/standard/priority bookings and economically justified payment incentives. No fabricated price/availability or surprise charges. Native financial authority, no duplicate PHP port.
 
-## The single-install promise
+## Secure connection and authority
+Standalone local WordPress booking authority; explicit connected cutover to canonical Titan Zero writer, with mapping, reversible export, versioned signed pairing/entitlements, exact host allowlist, HMAC/fresh nonce, consent and scoped site/customer/staff identities. No Central/Logto, second model runtime or duplicate record writer. Never silently fallback to local write when remote outcome uncertain; reconcile durable idempotency key. Customer-owned credentials stored server-side; no raw provider key in browser. Revocation/expiry/downgrade blocks paid effects before dispatch; local records/export remain usable. Retain provider failure, opt-out, consent, replay, concurrency, tenant, security and receipt tests.
 
-A service business installs **Scheduling & Enquiries Manager** once from WordPress.org (after approval). It continues to own and use its booking, calendars, service catalogue, customers, standard notification, rule-based enquiry handling and AI knowledge tools without payment or an external AI connection.
+## Delivery gates
+#543/#571 independently certify Free (network-denied installed WP, clean/upgrade, privacy, Plugin Check, runtime matrix). Paid activation requires #551 pairing, #563/#586 workforce, #585 RAG, #582 PWA, #583 communications, #589 native financial lifecycle and #584 real checkout/quotas, plus Titan Zero #1014/#1030. Full real staging and cost/provider acceptance before public advertising. Technical platform MVP #473 remains independent; flagship follows roadmap #615. Preserve existing source/tests and licences; source presence does not prove production availability.
 
-In the plugin's **AI Services** admin view, the business can optionally connect a Titan hosted account and activate:
-1. **Free / basic AI:** tenant-scoped rules/FAQ, cache, semantic lookup where available and limited opted-in hosted model fallback.
-2. **Titan Zero AI Assistant:** paid **hosted conversational AI service** for full interactive text enquiries, guided booking, context-rich answers, draft replies/quotes, multilingual text, owner summaries, intelligent suggestions and escalation.
-3. **Titan Zero AI Agent Team:** paid **hosted autonomous multi-agent service** for enquiries, booking/calendar work, quote intake, consented follow-up/callback and supervisory approvals; can include the Assistant experience within the same entitlement. Live voice and SMS require real provider integrations and separate disclosed carrier costs.
-
-**No separate Pro WordPress plugin, Pro licence, Pro ZIP, second chatbot plugin or WordPress reinstall.** Switching levels only changes genuine remotely delivered service entitlements and related UI state. There are still four independent connected At.Work apps — Supercharged, Scheduled, Sorted, Skilled — neither required nor silently bundled.
-
-## Hard boundary: locally distributed PHP is not paid-locked
-
-The [WordPress.org plugin guidelines](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/) prohibit trialware/locked local functionality (guideline 5), permit genuine disclosed SaaS (6), require consent for third-party transfers (7) and prohibit remote executable code delivery (8). All local code shipped in the WordPress.org plugin must work for Free users. Never add `if (paid) { enable_local_report(); }` or a timer/quota blocking a locally executable feature.
-
-When migrating old Pro specifications, either:
-- incorporate local deterministic features into the fully usable Free plugin; or
-- implement a *real* remote service with substantive independent processing if it genuinely needs off-site compute (not an arbitrary licensing proxy); or
-- defer out-of-scope functionality with documented reasons.
-
-The previous Pro repository is a **historical planning input** and should not be deleted until feature/code audit completes.
-
-## UX: one plugin, two upgrade steps
-
-**WordPress Admin → Scheduling & Enquiries Manager → AI Services**
-- Show current level, status, consent and last successful link; buttons/links for *Connect account*, *Activate Assistant*, *Upgrade to Agent Team*, *Manage subscription*, *View usage* and *Disconnect*, only when real account/checkout APIs exist.
-- Basic AI and all deterministic booking tools continue operating without creating a Titan account. No signup requirement for standard Free usage.
-- Pair via safe server-created, short-lived one-time token; avoid embedding provider secrets in JS or URL; confirm business/site ownership with Central.
-- Purchase/renewal executes in the verified hosted checkout/account system. Return with signed service provisioning notice and server-to-server reconciliation; never trust query parameters or browser plan selection as proof of payment.
-- Capabilities are discovered from a versioned, signed entitlement API (`free_ai`, `assistant`, `agent_team`). They refer to **remote service requests**, not local PHP gates. Pro service IDs are retired.
-- Visitor-facing Answer Box maintains same widget and known customer context on an upgraded plan. No second embed, duplicate booking table or migration of local records to a parallel system.
-- Agent Team introduces in-dashboard specialist agent configuration: business knowledge, channels, delegated tool scopes, booking/cancellation approval policy, escalation owner, pause/resume and audit receipts.
-
-## Shared service topology
-
-```text
-Client website + WordPress Admin
-        |
-Single Scheduling & Enquiries Manager WordPress plugin
-  - Local booking/service/customer DB (authority)
-  - Rules-first FAQ/triage/cache
-  - Secure signed REST/tool connector
-  - AI Services settings/approvals/audit viewer
-        |
-Optional signed, tenant-scoped requests + consent
-        |
-Titan Central identity / billing / service entitlements
-        |
-Titan AI Proxy (caches, embeddings, model budgets)
-        |
-   +---- Assistant conversation service
-   |
-   +---- Agent Team orchestration + signed tool calls
-             |
-       Approved local Free booking APIs
-       Optional third-party telephony/connected apps
-```
-
-The LLM cannot execute arbitrary PHP/SQL, assign itself permissions, invent slot availability or edit bookings directly. WordPress validates company, service, capacity, customer authority and idempotency, and generates a signed outcome receipt. Separate hosted budgets, abuse controls, data retention and consent settings apply.
-
-## Agent Team division of responsibility
-
-- **Enquiry agent:** source-grounded responses, classification, routing and human handoff.
-- **Booking agent:** availability and booking changes only with customer verification and owner policy, through deterministic booking engine.
-- **Follow-up/callback agent:** consent-aware, frequency-limited messaging or callback tasks; external transport is not included for free.
-- **Quote intake agent:** capture service scope and produce drafts, never autonomously bind customer to quotes.
-- **Supervisor agent:** permissions, escalation, monitoring, incident stop/pause, receipts and approval queues.
-
-Specific names and number of agents may evolve, but these five responsibilities must be present before advertising a "full team of agents." Voice live call handling must be tested separately before advertising.
-
-## Where old Pro feature specs go
-
-Source: https://github.com/Masterleeaus/Titan-zero-front-desk-pro
-
-| Old Pro areas | Target |
-|---|---|
-| Local location/staff controls, permissions, reporting, CRM, conditional forms, deterministic automations, recurrence, exports, notifications, approvals and resource policies | Local Free plugin after audit for duplicates and GPL migration; all supplied features usable for Free |
-| Natural-language forms/workflows, multi-turn customer assistance, smart reply drafts, quote intake, summaries, guidance, semantic knowledge, reporting explanations | Hosted Assistant, controlled through same plugin |
-| Autonomous service booking, outbound communications/voice, background multi-agent runs, cross-app execution | Hosted Agent Team, authorised tool connector |
-| Separate Pro plugin bootstrap, Pro licence, ZIP updates, paid local feature gates | **Retire** product requirement (retain relevant test/security/provenance work) |
-
-## Technical acceptance and release gates
-
-- Clean install Free and safe upgrade from the original v3.0.128 release and reconciled latest cumulative candidate. Preserve customer bookings, calendars, reminders, call logs and privacy records.
-- Offline or proxy-down: local booking, schedule, rules, customer access and any locally shipped advanced UI continue to work.
-- Hosted consent: no secret leakage, signed tenant-bound data scopes, revocation, export/delete, retention and no opportunistic telemetry.
-- Every level switch: Free→Assistant→Agent Team→Assistant→Free, cancellation, chargeback, grace period, pause, revoked site pairing, agent stop and multiple-site ownership transfers.
-- Real WordPress/PHP/MySQL integration tests, multisite, plugin security/Plugin Check, negative tests for IDOR/replay/nonce/overbooking, phone/SMS consent and sandbox provider failures.
-- Measure actual model/embedding/hosting costs, token budgets and cache hits; do not promise <$0.01/site overall or unlimited free service until measured.
-- No staging of enabled features, pricing/checkout links or production status in customer-facing marketing before true backend readiness.
-- Reconcile website source/generated pages and Central catalogue; preserve /frontdeskpro legacy SEO links as redirects/explanations, not a product for sale.
-
-## Free edition AI audit: code map and legacy migration (issue #2)
-
-Audit of the add-on registry, admin pages, AJAX, REST, scripts, settings and shortcodes in the plugin tree at `titan-zero-scheduling-enquiries-manager/`.
-
-**Result:** the free build contains no AI execution path. It makes no AI provider call, sends no AI credential and prompts for none in a clean install. The only outbound HTTP call in the plugin is the Twilio SMS transport (`includes/class-tzsem-twilio-sms.php`), which runs only when administrator-provisioned constants are set.
-
-| Location | Status | Action |
-|---|---|---|
-| `includes/class-tzsem-addon-loader.php` manifest | No AI file listed; unlisted files cannot load | none |
-| `includes/class-tzsem-addon-loader.php` `domain_ids()` | `tzsem-AISetup` and `tzsem-AIAssistant` had no shipped module | removed; a saved legacy selection is dropped on the next catalogue save |
-| `includes/class-tzsem-upgrades.php` | Pro, AI Assistant and AI Agent sales URLs | URL constants emptied; the `tzsem_upgrade_url` filter still accepts a verified https URL |
-| `includes/class-tzsem-admin-notices.php` | `ai_key` dismiss key with no notice rendered | removed; only `speed` remains |
-| `tz_sem_ai_assistant` stub | Not registered (#185) | `includes/class-tzsem-retired-shortcodes.php` strips the tag from content so old pages do not show raw shortcode text |
-| `includes/class-tzsem-pipeline.php` filter `tz_sem_ai_create_booking` | Compatibility hook, no caller in the free build | kept; bookings still pass the same pipeline checks |
-| `includes/tzsem-cron-hooks.php` `tz_sem_ai_cascade_tick`, `tz_sem_ai_prune_cron` | Nothing schedules them now | kept so deactivation and uninstall clear events from older installs |
-| `includes/class-tzsem-scoped-store.php` `tz_sem_ai_*` keys | Stored text for the receptionist prompt, service list, area, greeting, fee and price ranges; never executed | kept as data |
-| `addons/core/vertical-packs.addon.php` | Writes pack text into `tz_sem_ai_system_prompt` and related keys | kept as data; the copy still says "AI receptionist" and is a follow-up |
-
-**Migration of pre-existing AI settings and data**
-- No data is deleted. Legacy `tz_sem_ai_*` options move with the company-scoped store exactly as before, so an older install keeps its booking, customer and pack data and can roll back.
-- Saved `tzsem-AISetup` or `tzsem-AIAssistant` selections in the add-on list have no module to run. They are removed on the next add-on save.
-- Pre-existing scheduled AI cron events are still stopped by the shared hook list on deactivation and uninstall.
-- No remote delete or opt-out is needed, because the free build sends nothing to an AI service.
-
-**Regression evidence:** `tests/runtime/ai-free-edition-unit-tests.php` (17 checks, PHP CLI, no WordPress needed). It covers the manifest, the catalogue, negative cases for legacy AI selections and unlisted files, upgrade-link refusal of non-https URLs, the dismiss-key list, the retired shortcode, and a static scan for outbound AI calls.
-
-## Authoritative issue tracker
-
-- [Single-plugin master epic #45](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/45)
-- [In-dashboard upgrade and entitlements #46](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/46)
-- [Conversational Assistant #47](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/47)
-- [AI Agent Team #48](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/48)
-- [Former Pro feature migration #49](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/49)
-- [Free AI base #19](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/19)
-- [Central catalog #156](https://github.com/Masterleeaus/Central/issues/156)
-- [Website master #9](https://github.com/Masterleeaus/Titan-zero-website/issues/9)
-
-## Service contract v1 (issue #16)
-
-Implemented in `titan-zero-scheduling-enquiries-manager/includes/class-tzsem-service-contract.php` (pure PHP, no WordPress calls, not yet registered as REST routes). Tests: `php tests/contract/service-contract-tests.php`. Frozen registry and signature vector: `tests/contract/fixtures/contract-v1.json`.
-
-- **Operations:** read `service.catalogue.list`, `staff.list`, `locations.list`, `form_fields.list`, `booking.list`, `booking.get`, `transaction.list`, `report.summary`, `settings.get`, `capability.check`, `privacy.export`; write `booking.create`, `booking.status.set`. Unlisted operations are refused. Changing the registry requires a new contract major.
-- **Authorisation:** owner actors need the plugin capability (`tz_sem_access`), or `manage_options` for settings and privacy export. Agent actors need a delegated scope and, for writes and privacy export, owner approval. Visitors are refused everywhere. Every check requires the actor tenant to equal the request tenant.
-- **Handshake:** the contract major must match on both sides, and the plugin version must be at least the hosted `min_plugin_version`. Older plugins are refused with `plugin_upgrade_required`.
-- **Signed envelope:** HMAC-SHA256 over canonical JSON of `v, op, tenant_id, ts, nonce, payload`. The window is ±300 s. Nonces are single-use. Bodies are capped at 64 KiB, payloads at depth 6 and 10,000-byte strings. The key must be at least 32 bytes and is never sent to the browser.
-
-Not yet covered: REST route registration, legacy Pro option migration, the hosted Central and AI Proxy endpoints, and WordPress runtime, outage and downgrade tests.
+## Technical reference
+Existing PHP connector, pairing, entitlements, service contract, widget and Smart Tasks remain the reuse baseline. Read [connector contract](AI-SERVICE-CONNECTOR-CONTRACT.md), [entitlements](AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md), [runtime readiness](RUNTIME-READINESS.md) and current issues for exact evidence. Legacy free_ai identifiers are compatibility wire values, not permission to call a hosted provider. Preserve old implementation evidence in Git history.

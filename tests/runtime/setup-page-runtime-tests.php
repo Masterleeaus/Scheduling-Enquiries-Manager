@@ -47,6 +47,20 @@ $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: administrator sees the checklist', false !== strpos( $sp_html, 'Setup checklist' ) && false !== strpos( $sp_html, 'of 7 steps done.' ) );
 tzsem_sp_ok( 'setup-page: operating hours is marked as self-reported', false !== strpos( $sp_html, 'Operating hours</strong>: To do (you mark this)' ) );
 
+// Issue #558: a save shows a readable message, never the raw result code; an unknown code shows nothing.
+$_GET['tzsem_setup_notice'] = 'progress_on';
+$sp_html = $sp_render();
+tzsem_sp_ok( 'setup-page: a save shows a readable message', false !== strpos( $sp_html, 'Progress records are on. Steps are recorded on this site only.' ) && false === strpos( $sp_html, '<p>progress_on</p>' ) );
+$_GET['tzsem_setup_notice'] = 'bad_request';
+$sp_html = $sp_render();
+tzsem_sp_ok( 'setup-page: a refused request shows an error message', false !== strpos( $sp_html, 'notice-error' ) && false !== strpos( $sp_html, 'Nothing was changed.' ) );
+$_GET['tzsem_setup_notice'] = 'made_up_code';
+$sp_html = $sp_render();
+tzsem_sp_ok( 'setup-page: an unknown result code shows no notice', false === strpos( $sp_html, 'made_up_code' ) && false === strpos( $sp_html, 'is-dismissible' ) );
+unset( $_GET['tzsem_setup_notice'] );
+tzsem_sp_ok( 'setup-page: every result code has a message', array() === array_diff( array( 'saved', 'progress_on', 'progress_off', 'progress_cleared', 'discovery_on', 'discovery_off', 'bad_request' ), array_keys( TZSEM_Setup_Page::notice_messages() ) ) );
+tzsem_sp_ok( 'setup-page: hosted services copy names the Intelligence screen', false !== strpos( $sp_html, 'record consent on the Intelligence screen' ) && false === strpos( $sp_html, 'Integrations tab' ) );
+
 // 2. Self-reported steps are marked only by the administrator's save, and show as done.
 update_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array( 'hours' => true, 'reminders' => false, 'form' => false ), false );
 $sp_html = $sp_render();

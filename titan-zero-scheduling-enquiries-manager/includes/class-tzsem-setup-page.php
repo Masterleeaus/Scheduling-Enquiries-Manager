@@ -45,6 +45,23 @@ final class TZSEM_Setup_Page {
 		exit;
 	}
 
+	/**
+	 * Result code => message shown after a save on this screen (issue #558). The codes are the ones back() sends.
+	 *
+	 * @return array
+	 */
+	public static function notice_messages() {
+		return array(
+			'saved'            => __( 'Your marked steps are saved.', 'titan-zero-scheduling-enquiries-manager' ),
+			'progress_on'      => __( 'Progress records are on. Steps are recorded on this site only.', 'titan-zero-scheduling-enquiries-manager' ),
+			'progress_off'     => __( 'Progress records are off. Nothing new is recorded.', 'titan-zero-scheduling-enquiries-manager' ),
+			'progress_cleared' => __( 'Progress records are cleared.', 'titan-zero-scheduling-enquiries-manager' ),
+			'discovery_on'     => __( 'Links to optional services are on.', 'titan-zero-scheduling-enquiries-manager' ),
+			'discovery_off'    => __( 'Links to optional services are off.', 'titan-zero-scheduling-enquiries-manager' ),
+			'bad_request'      => __( 'Nothing was changed. The request was not recognised, so reload this page and try again.', 'titan-zero-scheduling-enquiries-manager' ),
+		);
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- self::guard() checks the capability and the nonce first.
 	public static function handle_manual() {
 		self::guard( 'tzsem_setup_manual' );
@@ -103,7 +120,12 @@ final class TZSEM_Setup_Page {
 		if ( $consent ) { update_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, $record, false ); }
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Get started', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
-		if ( '' !== $notice ) { echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( $notice ) . '</p></div>'; }
+		// Issue #558: show a readable message for each result code, never the raw code. Unknown codes show nothing.
+		$messages = self::notice_messages();
+		if ( isset( $messages[ $notice ] ) ) {
+			$class = 'bad_request' === $notice ? 'notice-error' : 'notice-success';
+			echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible" role="status"><p>' . esc_html( $messages[ $notice ] ) . '</p></div>';
+		}
 
 		echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '">' . esc_html__( 'Start or resume smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
 		echo '<h2>' . esc_html__( 'Setup checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
@@ -186,8 +208,10 @@ final class TZSEM_Setup_Page {
 		echo '<h2>' . esc_html__( 'Optional hosted services', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Booking, the calendar, customer records, reports, exports and staff access all work with this plugin alone. Nothing here is needed to take bookings.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
 		echo '<ul>';
+		// Issue #558: name the screen that exists; the old copy pointed to an Integrations tab that is not in the plugin.
+		// No link here: links to optional services stay off until the administrator opts in (issue #366).
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Assistant (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
-			. esc_html__( 'Answers customer questions from the business details you publish. It stays off until you connect it and record consent on the Integrations tab. Without it, the plugin answers from its own rules.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
+			. esc_html__( 'Answers customer questions from the business details you publish. It stays off until you connect it and record consent on the Intelligence screen. Without it, the plugin answers from its own rules.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Agent Team (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
 			. esc_html__( 'Acts only through the tools you grant on the Agent permissions screen. Each action it tries is recorded in a receipt you can read there.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '</ul>';

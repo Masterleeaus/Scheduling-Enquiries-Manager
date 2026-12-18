@@ -6,7 +6,7 @@
 
 # Scheduling & Enquiries Manager — one WordPress plugin for bookings and enquiries
 
-**Repository:** `Masterleeaus/Titan-Zero-Trades-Front-Desk` · **Document review:** 18 November 2026
+**Repository:** `Masterleeaus/Scheduling-Enquiries-Manager` (formerly `Masterleeaus/Titan-Zero-Trades-Front-Desk`; old issue and PR links redirect) · **Document review:** 18 December 2026
 
 **Scheduling & Enquiries Manager** is the user-facing name of Titan Zero's **single installable WordPress plugin** for enquiries, service calendars, staff/resources, customers and local business booking. It is built for cleaning, trades, home services and other appointment-led service businesses.
 
@@ -32,17 +32,17 @@ The core plugin cannot depend on remote AI to book a customer or recover its loc
 
 An authorised site administrator controls connection, consent, service scopes, subscription and downgrade **inside the same WordPress admin**. Do not infer a customer's paid plan from UI state or a URL; verify signed entitlement server-side. Provider SMS/voice costs are separately disclosed when applicable.
 
-**Pricing:** this repository's commercial and public-site documentation may contain prices or price bands; treat these as **marketing/catalogue data subject to approved status** rather than proof of a working billing product. Reconcile with the [website upgrade catalogue](https://github.com/Masterleeaus/Titan-zero-website/blob/main/assets/upgrade-catalogue.json) and [Central billing issue #153](https://github.com/Masterleeaus/Central/issues/153) before updating public rates. Do not invent new price tiers.
+**Pricing:** this repository's commercial and public-site documentation may contain prices or price bands; treat these as **marketing/catalogue data subject to approved status** rather than proof of a working billing product. Supercharged's verified product catalogue is authoritative; reconcile with it and the [website upgrade catalogue](https://github.com/Masterleeaus/Titan-zero-website/blob/main/assets/upgrade-catalogue.json) before updating public rates. Do not invent new price tiers.
 
 ## Connected-app contract
 
-- **Standalone / offline SaaS:** local Free WordPress booking is authoritative, with no dependency on Central or Scheduled availability.
-- **Integrated Titan deployment:** Scheduled becomes authoritative for booking/calendar changes; WordPress remains the customer-facing interface and local data must be reconciled by a versioned, reversible authority-switch contract. Never enable two simultaneously writable booking systems.
-- **Central:** verified company/site pairing, Logto-backed identity for hosted services, consent, entitlement, capabilities and event audit.
-- **Supercharged:** hosted AI Assistant/Agent Team conversation and agent execution; all booking changes use the approved deterministic booking API, not direct SQL or invented availability.
-- **Sorted:** authorized customer, service quote, job and invoice handoff; **Skilled:** published service knowledge and staff competency only with scoped access.
+- **Standalone (no connection):** local Free WordPress booking is authoritative and needs no Titan Zero account, Supercharged or internet connection.
+- **Connected to Supercharged (titanzero.pro):** Supercharged is the only Titan Zero app. It owns sign-in for hosted services, companies and memberships, site pairing, subscriptions, entitlements, hosted AI and connected business records. WordPress admin sign-in stays WordPress sign-in. The site pairs with a one-time code from Supercharged; nobody types secrets or tenant IDs into settings.
+- **Booking authority:** a booking form stays local unless it is explicitly mapped to a Supercharged calendar (see [connected booking](docs/AI-SERVICE-CONNECTOR-CONTRACT.md#connected-booking-create-supercharged-477--front-desk-551)). A mapped form writes only to Supercharged, with no local fallback. Never run two writable booking systems for the same calendar.
+- **Hosted AI:** Assistant and Agent Team requests go only through the signed connector to Supercharged, which owns model credentials and execution. Booking changes go through the deterministic booking API, never direct SQL or invented availability. Paid features stay unavailable until Supercharged confirms the plan and the hosted runtime is enabled.
+- **Retired:** Titan Central and Logto are retired, and Scheduled, Sorted and Skilled are donor sources being folded into Supercharged as modules. Plugin class, option and constant names that still say `central` (for example `TZSEM_Central_Tenant`, `TZSEM_CENTRAL_SITE_ID`) are kept for upgrade compatibility and now talk to Supercharged.
 
-See [service connector contract](docs/AI-SERVICE-CONNECTOR-CONTRACT.md), [entitlement/downgrade rules](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md), [Scheduled integration #67](https://github.com/Masterleeaus/Scheduled/issues/67) and [canonical epic #45](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/45).
+See [service connector contract](docs/AI-SERVICE-CONNECTOR-CONTRACT.md), [entitlement/downgrade rules](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md), the plugin cutover in [#551](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/551), the launch gate [#543](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/543) and the [Supercharged roadmap](https://github.com/Masterleeaus/Supercharged/issues/615).
 
 ## Repository anatomy
 
@@ -83,4 +83,4 @@ Source uses GPL-2.0-only plus retained original notices. WordPress.org submissio
 
 - **[Complete README directory](docs/README_DIRECTORY.md)** — direct links to every README-style file in this repository, including component, test, vendor and historical documentation.
 - **[Documentation index](docs/README.md)** — curated entry point to the main technical guides and developer workflows.
-- **[Seven-repository platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — cross-product architecture, ownership and integration boundaries.
+- **[Supercharged roadmap #615](https://github.com/Masterleeaus/Supercharged/issues/615)** — cross-product direction and ownership now that Supercharged is the one app (the old Central platform map is historical).

@@ -1,5 +1,7 @@
 # Scheduling & Enquiries Manager — Single-Plugin AI Services Architecture
 
+> **18 December 2026 naming note.** Titan Central and Logto are retired. Where this document says Titan Central or Central, read Supercharged at titanzero.pro, which now serves the pairing, plan and hosted endpoints. Class, option and constant names that still say `central` are kept for upgrade compatibility. Behaviour described here is the plugin side; check the code and [#551](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/551) before relying on any server detail.
+
 > **Authoritative product plan: 2026-11-15.** Status: **specification only**. This document supersedes any planned separately installed Pro extension or AI-only plugin. Do not claim the hosted plans are implemented before end-to-end tests.
 
 ## Official WordPress plugin name

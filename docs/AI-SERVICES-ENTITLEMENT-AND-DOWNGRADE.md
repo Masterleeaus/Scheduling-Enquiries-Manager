@@ -1,5 +1,7 @@
 # AI Services: in-plugin entitlement view and downgrade contract
 
+> **18 December 2026 naming note.** Titan Central and Logto are retired. Where this document says Titan Central or Central, read Supercharged at titanzero.pro, which now serves the pairing, plan and hosted endpoints. Class, option and constant names that still say `central` are kept for upgrade compatibility. Behaviour described here is the plugin side; check the code and [#551](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/551) before relying on any server detail.
+
 Scope: issues #46 (dashboard upgrade, entitlements, downgrade), #47 (Assistant), #48 (Agent Team), #49 (migration). Parent epic #45.
 
 Canonical architecture: `docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md`.
@@ -115,7 +117,7 @@ Decisions made here, for review:
 
 ## Open items (not done in this lane)
 
-- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43. The plan source is now Titan Central (`tzfd-entitlements/1`); the entitlements reply is not signed by Central and is trusted on the strength of https and the per-site bearer secret.
+- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43. The plan source is now Titan Central (`tzfd-entitlements/1`); Supercharged now signs the entitlements reply with the echoed request nonce; once a signed reply is verified, later unsigned replies are rejected, and `TZSEM_REQUIRE_SIGNED_ENTITLEMENTS` forces signed replies (#557).
 - Consent store per data category, with an audit trail and revocation: #46 (consent items).
 - Owner approve/deny and Agent Team pause/resume controls: #48.
 - Audit log entry for downgrade: needs the local audit API (see `class-tzsem-local-audit.php`, not wired here).

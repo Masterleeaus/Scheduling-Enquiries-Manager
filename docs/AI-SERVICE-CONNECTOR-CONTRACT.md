@@ -1,5 +1,7 @@
 # AI service connector contract: tzsem-ai/1
 
+> **18 December 2026 naming note.** Titan Central and Logto are retired. Where this document says Titan Central or Central, read Supercharged at titanzero.pro, which now serves the pairing, plan and hosted endpoints. Class, option and constant names that still say `central` are kept for upgrade compatibility. Behaviour described here is the plugin side; check the code and [#551](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/551) before relying on any server detail.
+
 Status: implemented for the plugin side (`includes/class-tzsem-ai-connector.php`). The hosted service is not built or deployed; every test uses a fake transport (`tests/ai-connector/run-ai-connector-tests.php`).
 
 One connector serves all hosted AI levels in the single Scheduling & Enquiries Manager plugin: `free_ai`, `assistant`, `agent_team`. Local booking never depends on it. Every failure returns a structured result with `use_local => true`.

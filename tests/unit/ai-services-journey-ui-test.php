@@ -26,6 +26,12 @@ function wp_unslash( $v ) { return $v; }
 function wp_safe_redirect( $u ) { $GLOBALS['tz_redirect'] = $u; return true; }
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
+function menu_page_url( $slug, $display = true ) {
+    $url = in_array( $slug, array( 'tz_sem_addons', 'tzsem-paid-ai-workspace' ), true )
+        ? admin_url( 'admin.php?page=' . rawurlencode( $slug ) ) : '';
+    if ( $display ) { echo esc_url( $url ); }
+    return $url;
+}
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }

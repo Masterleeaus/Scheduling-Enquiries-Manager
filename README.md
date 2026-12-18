@@ -8,10 +8,10 @@ One independently useful WordPress plugin and one optional hosted platform. Tita
 - **Free:** local booking/calendars, enquiries, customers, service catalogue, portal, approved FAQ, local notifications and deterministic Smart Tasks. No Titan account, hosted inference/embedding/insight/telemetry/Smart Task reporting, remote licence or artificial local caps. Existing explicitly configured third-party local integrations remain optional and disclosed; no Titan-funded usage. Standalone booking works network-denied. No new local advanced quote/invoice/payment engine.
 - **Assistant:** genuine paid native Titan Zero business workflows (estimates/quotes/jobs/invoices/payments), hosted chatbot/PWA, cited cleaning/business RAG, reactive guidance and drafts. Separate explicitly confirmed user actions through authorised canonical tools; no autonomous Assistant writes or sends.
 - **Team:** includes Assistant plus governed proactive dedicated cleaning workforce, using existing Sales/Operations/Finance runtime and specialist roles. Outcome-based controls (assist, automate within policy, proactive), approval, pause/stop and receipts. Zero constructs; Infinity challenges and proposes an alternative; Unity synthesises both proposals; Variation offers validated options; routine tasks deterministic.
-- **Provider billing:** customer-owned AI and supported communications provider accounts/keys, direct billing, no bundled credits or markup. Optional phone/voice, missed-call recovery, email, SMS, WhatsApp and supported channels only if configured and verified. No Free-hosted egress. Pricing and quotas authoritative in #584 and Titan Zero #707; no new prices or claims of activation.
+- **Provider billing:** managed paid AI by default or optional discounted BYOK AI. Customer-funded email, SMS, WhatsApp and verified non-voice channels; plugin-origin phone, voice and missed-call automation excluded. No Free-hosted egress.
 
 ## One adaptive customer journey
-Hosted Customer Manager shares one Business/Field/Customer role-aware shell, website popup, embedded/full page and optional PWA. Business owner sees exception-first activity/inbox/approvals; Field sees jobs/checklists/photos/time and offline pending sync; Customer sees services/quotes/bookings/invoices/payment/history/support. Secure quote/payment links without compulsory installation or conventional account. Three-screen onboarding from approved company services, costs, hours, policy and branding; no mandatory prompt engineering. Typed UI actions use verified identity, current revision, deterministic policy and receipts. Phone and other verified channels converge in one customer history.
+Hosted Customer Manager shares one Business/Field/Customer role-aware shell, website popup, embedded/full page and optional PWA. Business owner sees exception-first activity/inbox/approvals; Field sees jobs/checklists/photos/time and offline pending sync; Customer sees services/quotes/bookings/invoices/payment/history/support. Secure quote/payment links without compulsory installation or conventional account. Three-screen onboarding from approved company services, costs, hours, policy and branding; no mandatory prompt engineering. Typed UI actions use verified identity, current revision, deterministic policy and receipts. Verified non-voice channels converge in one customer history.
 
 Native Titan Zero handles enquiry → task-based estimate → genuine Budget/Standard/Professional quote → selected booking/job → completion → invoice/payment → overdue follow-up/retention. Service DNA and Asset Passports, margin/capacity controls, extras, reset/recurring, flexible/standard/priority bookings and economically justified payment incentives. No fabricated price/availability or surprise charges. Native financial authority, no duplicate PHP port.
 
@@ -62,4 +62,15 @@ Source uses GPL-2.0-only plus retained original notices. WordPress.org submissio
 
 - **[Complete README directory](docs/README_DIRECTORY.md)** — direct links to every README-style file in this repository, including component, test, vendor and historical documentation.
 - **[Documentation index](docs/README.md)** — curated entry point to the main technical guides and developer workflows.
-- **[Seven-repository platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — cross-product architecture, ownership and integration boundaries.
+- **[Historical platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — historical reference only; current authority is the Titan Zero final architecture.
+
+
+## AI funding and subscription catalogue — 19 December 2026
+| AUD | Assistant BYOK | Assistant managed | Team BYOK | Team managed |
+|---|---:|---:|---:|---:|
+| Monthly | 79 | 99 | 199 | 249 |
+| Annual | 790 | 990 | 1990 | 2490 |
+| Founding monthly (12 months) | 59 | 79 | 149 | 199 |
+| Monthly included AI provider-cost allowance | 0 | 20 | 0 | 50 |
+
+Two tiers, two AI funding modes. Managed AI is default; optional discounted BYOK. Communications always customer-funded and directly billed. Plugin-origin voice and missed-call automation excluded. Free has zero Titan-hosted processing. Existing logical quotas unchanged. Deterministic-first routing, lightweight AI, advanced AI, selective Zero/Infinity/Unity reasoning. Atomically reserve and settle actual AI provider costs, including embeddings and fan-out; hard caps, receipts, alerts, encrypted keys, tenant isolation. Optional prepaid top-ups or explicitly authorised BYOK fallback; otherwise pause affected inference only. Preserve deterministic/manual workflows and export. Benchmark costs and GST before public billing. [Canonical catalogue #707](https://github.com/Masterleeaus/Titan-Zero/issues/707), [admission #1089](https://github.com/Masterleeaus/Titan-Zero/issues/1089), [plugin #584](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/584).

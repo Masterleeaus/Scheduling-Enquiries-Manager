@@ -1,6 +1,9 @@
-# Central company pairing (issue #376)
+# Native Titan Zero company pairing (compatibility contract)
 
 Status: local side implemented and tested (`includes/class-tzsem-central-tenant.php`, `class-tzsem-ai-pairing.php`, `class-tzsem-central-entitlements.php`). The wire format `central-pairing/1` (owner decision on #451) and the plan read `tzfd-entitlements/1` match Central's code (`apps/control-api/src/front-desk-pairing.mjs` and `front-desk-signature.mjs`, Central PR #191, migration 0044), checked in a local loopback run against Central's real handler in December 2026. The default Central address is `https://titanzero.pro` (owner decision 2026-12-13). Not live yet: Central's routes stay off until `TITAN_FRONT_DESK_PAIRING_ENABLED=1` on the server.
+
+## Governing boundary
+See [current product architecture](SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) and #551/#584. Legacy Central-named wire fields identify compatibility only; no Central/Logto service authority. Standalone Free never initiates Titan-hosted requests or telemetry. Paid BYOK calls require active entitlement, verified binding and consent; no Free hosted allowance. The technical details below must be validated against current source and signed contracts before enabling any service.
 
 ## 1. Where the local integer `company_id` is used
 
@@ -88,7 +91,7 @@ define( 'TZSEM_CENTRAL_SITE_SECRET', 'REPLACE_WITH_THE_64_HEX_SITE_SECRET' );
 
 Then:
 
-1. Sign in to SuperchargedAt.Work with the Titan Zero (Central) login, pick the company in Central's company list and create a pairing code. (Owner decision, 2026-11-18: the site owner enters a pairing code shown by Supercharged.) Codes last 15 minutes by default and work once.
+1. Sign in to SuperchargedAt.Work with the Titan Zero (Central) login, pick the company in Central's company list and create a pairing code. (Owner decision, 2026-11-18: the site owner enters a pairing code shown by Titan Zero.) Codes last 15 minutes by default and work once.
 2. On the AI Services page, enter the code and press **Connect hosted account**.
 3. Check the status: paired, and the plan from Titan Central. The credential is never shown. Grant consent for the data types the hosted service may receive.
 

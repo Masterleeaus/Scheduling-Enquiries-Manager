@@ -145,6 +145,8 @@ $r = $draft( null );
 paid_check( ! empty( $r['ok'] ) && array() === $r['sources'], 'draft without sources key still works, with no sources' );
 $r = $draft( array( array( 'id' => 'stone-care.v2', 'title' => 'Stone and marble care' ), array( 'id' => 'chem-safety', 'title' => 'Chemical safety basics' ) ) );
 paid_check( ! empty( $r['ok'] ) && array( 'stone-care.v2' => 'Stone and marble care', 'chem-safety' => 'Chemical safety basics' ) === $r['sources'], 'valid sources are kept as id and title' );
+$r = $draft( array( array( 'title' => 'Stone and marble care', 'id' => 'stone-care.v2' ) ) );
+paid_check( ! empty( $r['ok'] ) && array( 'stone-care.v2' => 'Stone and marble care' ) === $r['sources'], 'valid sources do not depend on JSON property order' );
 $bad = array(
     'empty list' => array(),
     'not a list' => 'stone-care',
@@ -154,7 +156,7 @@ $bad = array(
     'empty title' => array( array( 'id' => 'a', 'title' => '  ' ) ),
     'long title' => array( array( 'id' => 'a', 'title' => str_repeat( 'a', 121 ) ) ),
     'bad id' => array( array( 'id' => '../etc', 'title' => 'Stone' ) ),
-    'extra field' => array( array( 'id' => 'a', 'title' => 'Stone', 'text' => 'Full document text' ) ),
+    'extra field' => array( array( 'title' => 'Stone', 'id' => 'a', 'text' => 'Full document text' ) ),
     'duplicate id' => array( array( 'id' => 'a', 'title' => 'One' ), array( 'id' => 'a', 'title' => 'Two' ) ),
     'too many' => array_map( function ( $i ) { return array( 'id' => 'd' . $i, 'title' => 'Doc ' . $i ); }, range( 1, 6 ) ),
 );

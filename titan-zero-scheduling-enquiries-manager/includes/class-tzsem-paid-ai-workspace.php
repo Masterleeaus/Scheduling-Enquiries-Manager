@@ -147,7 +147,7 @@ final class TZSEM_Paid_AI_Workspace {
         if ( ! is_array( $list ) || array() === $list || count( $list ) > self::MAX_SOURCES || array_values( $list ) !== $list ) { return null; }
         $out = array();
         foreach ( $list as $item ) {
-            if ( ! is_array( $item ) || array( 'id', 'title' ) !== array_keys( $item ) ) { return null; }
+            if ( ! is_array( $item ) || 2 !== count( $item ) || ! array_key_exists( 'id', $item ) || ! array_key_exists( 'title', $item ) ) { return null; }
             $id = $item['id'];
             $title = $item['title'];
             if ( ! is_string( $id ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9._-]{0,63}$/D', $id ) ||

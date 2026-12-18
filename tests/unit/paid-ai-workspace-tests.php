@@ -16,6 +16,9 @@ function get_option( $key, $default = false ) {
     return $GLOBALS['options'][$key] ?? $default;
 }
 function wp_json_encode( $value ) { return json_encode( $value ); }
+function __( $text, $domain = '' ) { return $text; }
+function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
+function esc_html__( $text, $domain = '' ) { return esc_html( $text ); }
 final class Recovery_Test_DB {
     public $options = 'wp_options';
     public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
@@ -44,18 +47,19 @@ final class TZSEM_Central_Entitlements { const SIGNATURE_OPTION = 'signed_pin'; 
 final class TZSEM_Central_Tenant {
     const OPERATION_HOSTED = 'hosted.request';
     public static function resolve( $site, $op ) {
+        if ( ! empty( $GLOBALS['no_company'] ) ) { return array( 'ok' => false ); }
         return array( 'ok' => true, 'company_uuid' => '00000000-0000-4000-8000-000000000001' );
     }
 }
 final class TZSEM_AI_Services {
     const OPTION = 'plan';
     public static function resolve( $data, $company ) {
-        return array( 'assistant' => in_array( $GLOBALS['level'], array( 'assistant', 'agent_team' ), true ), 'agent_team' => 'agent_team' === $GLOBALS['level'] );
+        return array( 'assistant' => in_array( $GLOBALS['level'], array( 'assistant', 'agent_team' ), true ), 'agent_team' => 'agent_team' === $GLOBALS['level'], 'reason' => $GLOBALS['plan_reason'] ?? 'active' );
     }
 }
 final class TZSEM_AI_Connector {
     public static function status() {
-        return array( 'site_id' => 'site-test', 'enabled' => true, 'consent' => true, 'scopes' => array( 'faq.read', 'customer.read', 'booking.read', 'booking.write' ) );
+        return array_merge( array( 'site_id' => 'site-test', 'enabled' => true, 'consent' => true, 'scopes' => array( 'faq.read', 'customer.read', 'booking.read', 'booking.write' ) ), $GLOBALS['status_override'] ?? array() );
     }
     public static function request( $feature, $payload ) {
         $GLOBALS['calls'][] = array( $feature, $payload );
@@ -164,4 +168,60 @@ foreach ( $bad as $label => $sources ) {
     $r = $draft( $sources );
     paid_check( empty( $r['ok'] ) && 'invalid_response' === $r['status'] && ! isset( $r['text'] ), 'malformed sources refuse the whole draft: ' . $label );
 }
+
+// #563: honest availability after downgrade, revocation, consent withdrawal or a lost grant.
+function paid_status( $feature ) { return TZSEM_Paid_AI_Workspace::availability( $feature )['status']; }
+function paid_notice( $assistant, $team ) {
+    $m = new ReflectionMethod( 'TZSEM_Paid_AI_Workspace', 'render_availability' );
+    $m->setAccessible( true );
+    ob_start(); $m->invoke( null, $assistant, $team ); return ob_get_clean();
+}
+paid_check( 'available' === paid_status( 'agent.run' ) && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'fully entitled Team is available with a context' );
+$cases = array(
+    array( 'owner', false, 'no_permission' ),
+    array( 'status_override', array( 'enabled' => false ), 'not_connected' ),
+    array( 'status_override', array( 'site_id' => 'other-site' ), 'not_connected' ),
+    array( 'status_override', array( 'consent' => false ), 'consent_required' ),
+    array( 'pin', '', 'plan_unverified' ),
+    array( 'status_override', array( 'scopes' => array( 'faq.read', 'customer.read' ) ), 'scope_missing' ),
+    array( 'level', 'assistant', 'plan_excludes' ),
+    array( 'no_company', true, 'company_unresolved' ),
+);
+$saved_globals = array( 'owner' => true, 'status_override' => array(), 'pin' => 'site-test', 'level' => 'agent_team', 'no_company' => false );
+$texts = array();
+foreach ( $cases as $case ) {
+    $GLOBALS[ $case[0] ] = $case[1];
+    $status = paid_status( 'agent.run' );
+    paid_check( $case[2] === $status && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'Team reports ' . $case[2] . ' and has no context' );
+    $text = TZSEM_Paid_AI_Workspace::status_text( 'agent.run', $status );
+    $texts[ $status ] = $text;
+    paid_check( '' !== $text && 0 === preg_match( '~\$|https?://|secret~i', $text ), $case[2] . ' text names no price, address or secret' );
+    $GLOBALS[ $case[0] ] = $saved_globals[ $case[0] ];
+}
+paid_check( count( array_unique( $texts ) ) === count( $texts ), 'each unmet requirement has its own wording' );
+foreach ( array( 'not_connected', 'consent_required', 'plan_unverified', 'scope_missing', 'company_unresolved' ) as $recovery ) {
+    paid_check( false !== strpos( $texts[ $recovery ], 'in Intelligence.' ), 'recovery points to the current Intelligence menu: ' . $recovery );
+}
+// A valid site pin may outlive the cached plan; the recovery message must not call it a current plan.
+$GLOBALS['level'] = 'free_ai';
+foreach ( array( 'cache_expired' => 'plan_unverified', 'revoked' => 'plan_inactive', 'company_mismatch' => 'company_unresolved' ) as $reason => $expected ) {
+    $GLOBALS['plan_reason'] = $reason;
+    paid_check( $expected === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'pinned Team plan reports ' . $reason . ' without granting context' );
+}
+$GLOBALS['level'] = 'assistant';
+$GLOBALS['plan_reason'] = 'paused_agents';
+paid_check( 'available' === paid_status( 'assistant.turn' ) && 'team_paused' === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'Team pause does not deny allowed Assistant access or permit a Team context' );
+paid_check( false !== strpos( TZSEM_Paid_AI_Workspace::status_text( 'agent.run', 'team_paused' ), 'paused' ), 'Team pause gives separate recovery guidance' );
+unset( $GLOBALS['plan_reason'] );
+$GLOBALS['level'] = 'assistant';
+paid_check( 'available' === paid_status( 'assistant.turn' ) && 'plan_excludes' === paid_status( 'agent.run' ), 'Assistant-only plan keeps Assistant and reports Team as not included' );
+$GLOBALS['level'] = 'agent_team';
+paid_check( 'unsupported' === paid_status( 'shell.exec' ), 'unknown feature is unsupported' );
+$html = paid_notice( 'available', 'plan_excludes' );
+paid_check( false !== strpos( $html, 'does not include Agent Teams' ) && false === strpos( $html, 'Assistant:' ) && false !== strpos( $html, 'does not cancel Team work already started' ), 'downgrade to Assistant names Team only and says earlier runs are not cancelled' );
+$html = paid_notice( 'consent_required', 'consent_required' );
+paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'Assistant and Agent Teams:' ), 'shared reason is shown once for both services' );
+$html = paid_notice( 'plan_excludes', 'plan_excludes' );
+paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'does not include the Assistant or Agent Teams' ), 'plan with neither service says so in one line' );
+paid_check( '' === paid_notice( 'available', 'available' ), 'nothing extra when both services are ready' );
 exit( $failed ? 1 : 0 );

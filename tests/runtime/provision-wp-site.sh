@@ -40,7 +40,24 @@ mysql -u"$DB_ADMIN" -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`
   ALTER USER '$DB_USER'@'$DB_GRANT_HOST' IDENTIFIED BY '$DB_PASS';
   GRANT ALL ON \`$DB_NAME\`.* TO '$DB_USER'@'$DB_GRANT_HOST'; FLUSH PRIVILEGES;" || fail "cannot create database (is MySQL/MariaDB running and $DB_ADMIN allowed?)"
 
-$WP_CLI --allow-root --path="$WP_ROOT" core download $WP_VERSION_ARG --quiet || fail "wp core download failed"
+# Retry only core downloads, each in a fresh disposable directory. Never install
+# from a partial download or repeat database/configuration mutations.
+core_ready=false
+for attempt in 1 2 3; do
+  core_stage="$(mktemp -d "$WP_ROOT/.tzsem-core.XXXXXX")" || fail "cannot stage WordPress core"
+  if $WP_CLI --allow-root --path="$core_stage" core download $WP_VERSION_ARG --quiet; then
+    cp -a "$core_stage/." "$WP_ROOT/" || fail "cannot copy staged WordPress core"
+    rm -rf -- "$core_stage" || fail "cannot clean WordPress core staging"
+    core_ready=true
+    break
+  fi
+  rm -rf -- "$core_stage" || fail "cannot clean failed WordPress core staging"
+  if [ "$attempt" -lt 3 ]; then
+    echo "WordPress core download attempt $attempt failed; retrying" >&2
+    sleep "$attempt"
+  fi
+done
+[ "$core_ready" = true ] || fail "wp core download failed after 3 attempts"
 $WP_CLI --allow-root --path="$WP_ROOT" config create --dbname="$DB_NAME" --dbuser="$DB_USER" --dbpass="$DB_PASS" --dbhost=$DB_HOST --skip-check --quiet || fail "config create failed"
 $WP_CLI --allow-root --path="$WP_ROOT" core install --url="$URL" --title="Runtime test site" --admin_user=rtadmin \
   --admin_password="$ADMIN_PASS" --admin_email=rt-admin@example.test --skip-email --quiet || fail "core install failed"

@@ -1,48 +1,27 @@
-## Definitive Titan Zero product direction — 14 December 2026
+# Scheduling & Enquiries Manager
 
-> PRODUCT ROLE — MAINTAINED WORDPRESS PLUGIN / DISTRIBUTION CHANNEL. Titan Zero has one business application: Supercharged at https://titanzero.pro, and one public website at https://titanzero.io. Front Desk is not a second business application; it remains the WordPress plugin, preserving standalone Free local booking and connecting to Supercharged for optional hosted AI and integrated workflows. Supercharged owns platform identity, companies, memberships, permissions, subscriptions and hosted execution. Remove Central/Logto/OIDC account dependencies; use secure Supercharged pairing and tenant-scoped APIs. Keep genuine plugin defects, release, compatibility, privacy and security work open here. Do not close unfinished plugin issues merely because the wider platform is consolidated. Master roadmap: https://github.com/Masterleeaus/Supercharged/issues/615. This direction supersedes older multi-app, Central/Logto and separate hosted-app assumptions below.
+**18 December 2026 | [Product #579](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579) · [Titan Zero roadmap #615](https://github.com/Masterleeaus/Titan-Zero/issues/615)**
 
----
+One independently useful WordPress plugin and one optional hosted platform. Titan Zero at https://titanzero.pro is the only business application; https://titanzero.io is its public website. WordPress is an acquisition and website integration channel, not a required dependency for direct Titan Zero customers. No separate Pro ZIP or paid lock on bundled local PHP. Preserve existing plugin slugs, options, shortcodes, upstream credits and upgrade compatibility.
 
-# Scheduling & Enquiries Manager — one WordPress plugin for bookings and enquiries
+## Free and paid boundaries
+- **Free:** local booking/calendars, enquiries, customers, service catalogue, portal, approved FAQ, local notifications and deterministic Smart Tasks. No Titan account, hosted inference/embedding/insight/telemetry/Smart Task reporting, remote licence or artificial local caps. Existing explicitly configured third-party local integrations remain optional and disclosed; no Titan-funded usage. Standalone booking works network-denied. No new local advanced quote/invoice/payment engine.
+- **Assistant:** genuine paid native Titan Zero business workflows (estimates/quotes/jobs/invoices/payments), hosted chatbot/PWA, cited cleaning/business RAG, reactive guidance and drafts. Separate explicitly confirmed user actions through authorised canonical tools; no autonomous Assistant writes or sends.
+- **Team:** includes Assistant plus governed proactive dedicated cleaning workforce, using existing Sales/Operations/Finance runtime and specialist roles. Outcome-based controls (assist, automate within policy, proactive), approval, pause/stop and receipts. Zero constructs; Infinity challenges and proposes an alternative; Unity synthesises both proposals; Variation offers validated options; routine tasks deterministic.
+- **Provider billing:** managed paid AI by default or optional discounted BYOK AI. Customer-funded email, SMS, WhatsApp and verified non-voice channels; plugin-origin phone, voice and missed-call automation excluded. No Free-hosted egress.
 
-**Repository:** `Masterleeaus/Titan-Zero-Trades-Front-Desk` · **Document review:** 18 November 2026
+## One adaptive customer journey
+Hosted Customer Manager shares one Business/Field/Customer role-aware shell, website popup, embedded/full page and optional PWA. Business owner sees exception-first activity/inbox/approvals; Field sees jobs/checklists/photos/time and offline pending sync; Customer sees services/quotes/bookings/invoices/payment/history/support. Secure quote/payment links without compulsory installation or conventional account. Three-screen onboarding from approved company services, costs, hours, policy and branding; no mandatory prompt engineering. Typed UI actions use verified identity, current revision, deterministic policy and receipts. Verified non-voice channels converge in one customer history.
 
-**Scheduling & Enquiries Manager** is the user-facing name of Titan Zero's **single installable WordPress plugin** for enquiries, service calendars, staff/resources, customers and local business booking. It is built for cleaning, trades, home services and other appointment-led service businesses.
+Native Titan Zero handles enquiry → task-based estimate → genuine Budget/Standard/Professional quote → selected booking/job → completion → invoice/payment → overdue follow-up/retention. Service DNA and Asset Passports, margin/capacity controls, extras, reset/recurring, flexible/standard/priority bookings and economically justified payment incentives. No fabricated price/availability or surprise charges. Native financial authority, no duplicate PHP port.
 
-**One-plugin rule:** there is **no separately installed Pro plugin, Pro ZIP, second Assistant plugin, or paid lock on bundled local PHP features**. Optional hosted **Titan Zero AI Assistant** and **Titan Zero AI Agent Team** services are activated inside the existing plugin, after account pairing, consent and verified entitlement. This is the authoritative [architecture specification](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md); old issue descriptions and the historical Pro repository are reference material only.
+## Secure connection and authority
+Standalone local WordPress booking authority; explicit connected cutover to canonical Titan Zero writer, with mapping, reversible export, versioned signed pairing/entitlements, exact host allowlist, HMAC/fresh nonce, consent and scoped site/customer/staff identities. No Central/Logto, second model runtime or duplicate record writer. Never silently fallback to local write when remote outcome uncertain; reconcile durable idempotency key. Customer-owned credentials stored server-side; no raw provider key in browser. Revocation/expiry/downgrade blocks paid effects before dispatch; local records/export remain usable. Retain provider failure, opt-out, consent, replay, concurrency, tenant, security and receipt tests.
 
-## Free capability and service boundary
+## Delivery gates
+#543/#571 independently certify Free (network-denied installed WP, clean/upgrade, privacy, Plugin Check, runtime matrix). Paid activation requires #551 pairing, #563/#586 workforce, #585 RAG, #582 PWA, #583 communications, #589 native financial lifecycle and #584 real checkout/quotas, plus Titan Zero #1014/#1030. Full real staging and cost/provider acceptance before public advertising. Technical platform MVP #473 remains independent; flagship follows roadmap #615. Preserve existing source/tests and licences; source presence does not prove production availability.
 
-| Surface | One-plugin capability | Operational distinction |
-| --- | --- | --- |
-| Local booking and calendars | Service/staff schedules, appointment booking, capacity controls, rescheduling/cancellation, customer records and notifications | Free local deterministic operation must work without Titan hosting or AI entitlement; see [#7](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/7) and runtime defect [#183](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/183) |
-| Enquiry and AI foundations | FAQ/rules, deterministic triage, local knowledge, safe draft-answer and retrieval functions where implemented | Specific 22-feature Free AI programme has mixed delivery/test status ([#19](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/19), [#42](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/42)); never assert all 22 are live |
-| Hosted AI Assistant | Full conversations, grounded answers, guided booking, quote/reply drafts, multilingual help and handoff | Optional genuine remote processing, only after consent, signed pairing and end-to-end tests ([#47](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/47)) |
-| Hosted AI Agent Team | Governed enquiry, booking, callback/follow-up, quote intake, human escalation and supervisor agents | Paid **hosted** services, scoped signed tool calls, approval and receipts; real telephony tests required ([#48](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/48)) |
-| Legacy Pro-derived functionality | Local multi-location, roles, staff/teams, reports, customer exports, forms and workflows | Audit/merge distinct local features into **this same Free plugin**, preserve customer data ([#49](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/49)) |
-
-The core plugin cannot depend on remote AI to book a customer or recover its local appointments. The plugin may expose optional hosted-services controls, but **remote model inference, autonomous calls and paid subscriptions are not certified as active until real contracts and billing are tested**.
-
-## One installation, three service levels
-
-1. **Free:** fully usable deterministic local business operations, local rules/knowledge and any free opt-in basic hosted fallback where available.
-2. **Titan Zero AI Assistant:** opt-in paid hosted text conversations, response guidance and knowledge-assisted drafts.
-3. **Titan Zero AI Agent Team:** opt-in paid hosted execution using governed specialist agents, approval, audit receipts and optional providers.
-
-An authorised site administrator controls connection, consent, service scopes, subscription and downgrade **inside the same WordPress admin**. Do not infer a customer's paid plan from UI state or a URL; verify signed entitlement server-side. Provider SMS/voice costs are separately disclosed when applicable.
-
-**Pricing:** this repository's commercial and public-site documentation may contain prices or price bands; treat these as **marketing/catalogue data subject to approved status** rather than proof of a working billing product. Reconcile with the [website upgrade catalogue](https://github.com/Masterleeaus/Titan-zero-website/blob/main/assets/upgrade-catalogue.json) and [Central billing issue #153](https://github.com/Masterleeaus/Central/issues/153) before updating public rates. Do not invent new price tiers.
-
-## Connected-app contract
-
-- **Standalone / offline SaaS:** local Free WordPress booking is authoritative, with no dependency on Central or Scheduled availability.
-- **Integrated Titan deployment:** Scheduled becomes authoritative for booking/calendar changes; WordPress remains the customer-facing interface and local data must be reconciled by a versioned, reversible authority-switch contract. Never enable two simultaneously writable booking systems.
-- **Central:** verified company/site pairing, Logto-backed identity for hosted services, consent, entitlement, capabilities and event audit.
-- **Supercharged:** hosted AI Assistant/Agent Team conversation and agent execution; all booking changes use the approved deterministic booking API, not direct SQL or invented availability.
-- **Sorted:** authorized customer, service quote, job and invoice handoff; **Skilled:** published service knowledge and staff competency only with scoped access.
-
-See [service connector contract](docs/AI-SERVICE-CONNECTOR-CONTRACT.md), [entitlement/downgrade rules](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md), [Scheduled integration #67](https://github.com/Masterleeaus/Scheduled/issues/67) and [canonical epic #45](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/45).
+[Architecture specification](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) · [Entitlement contract](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md).
 
 ## Repository anatomy
 
@@ -64,23 +43,34 @@ Required checks include activation/upgrade rollback from real previous versions;
 
 **Current tracked regressions include:**
 
-- **Booking and setup:** [#183](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/183) (one booking blocking a calendar), [#186](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/186) (slot-hold activation migration), [#184](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/184) (confirmation feedback) and [#182](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/182) (calendar Add New).
-- **Privacy and security:** [#8](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/8), [#188](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/188) (webhook replay must be atomic), [#189](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/189) (delegated calendar access), [#187](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/187) (403 vs 500).
-- **Runtime quality:** [#191](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/191), [#193](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/193), [#194](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/194), [#196](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/196).
-- **Brand/accessibility:** [#175](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/175)–[#181](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues/181), including responsive admin screens and the official name.
+- **Booking and setup:** [#183](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/183) (one booking blocking a calendar), [#186](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/186) (slot-hold activation migration), [#184](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/184) (confirmation feedback) and [#182](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/182) (calendar Add New).
+- **Privacy and security:** [#8](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/8), [#188](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/188) (webhook replay must be atomic), [#189](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/189) (delegated calendar access), [#187](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/187) (403 vs 500).
+- **Runtime quality:** [#191](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/191), [#193](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/193), [#194](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/194), [#196](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/196).
+- **Brand/accessibility:** [#175](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/175)–[#181](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/181), including responsive admin screens and the official name.
 
 **DB integration tests** (`tests/integration/`, CI job `db-integration`): create the two scratch databases once with `bash tests/integration/setup-scratch-dbs.sh`, then run `php tests/integration/contact-db-tests.php` and `php tests/integration/enquiry-triage-db-test.php`. Environment variables: `TZSEM_TEST_DB_HOST` (default `127.0.0.1`), `TZSEM_TEST_DB_PORT` (default `3306`), `TZSEM_TEST_DB_USER` (default `root`), `TZSEM_TEST_DB_PASS` (default empty), and `TZSEM_TEST_DB_NAME` (set by CI to `tzsem_lane_test` or `tzsem_triage_test`). A missing database exits with code 2 and prints the setup command. The tests only drop tables inside their own scratch databases.
 
-A source PR, a merged feature, an installed WordPress admin page and a passing isolated PHP test are **different evidence levels**. Check each open issue's `[ ]` tasks only after its specified runtime/CI/security evidence exists; [view open tasks](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues?q=is%3Aissue+is%3Aopen).
+A source PR, a merged feature, an installed WordPress admin page and a passing isolated PHP test are **different evidence levels**. Check each open issue's `[ ]` tasks only after its specified runtime/CI/security evidence exists; [view open tasks](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues?q=is%3Aissue+is%3Aopen).
 
 ## Commercial, licensing and release safety
 
 Source uses GPL-2.0-only plus retained original notices. WordPress.org submission requires approved plugin metadata, accessibility, lawful third-party service consent, no remote executable code, no locked local functionality and reproducible packages. Hosted AI terms, cost controls, safe degradation, subscription cancellation and retention must be verified before advertising live services.
 
-**Read first:** [single-plugin architecture](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) · [subscription/downgrade](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md) · [WordPress plugin readme](titan-zero-scheduling-enquiries-manager/readme.txt) · [source issue tracker](https://github.com/Masterleeaus/Titan-Zero-Trades-Front-Desk/issues).
+**Read first:** [single-plugin architecture](docs/SINGLE-PLUGIN-AI-SERVICES-ARCHITECTURE.md) · [subscription/downgrade](docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md) · [WordPress plugin readme](titan-zero-scheduling-enquiries-manager/readme.txt) · [source issue tracker](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues).
 
 ## Find every README and developer guide
 
 - **[Complete README directory](docs/README_DIRECTORY.md)** — direct links to every README-style file in this repository, including component, test, vendor and historical documentation.
 - **[Documentation index](docs/README.md)** — curated entry point to the main technical guides and developer workflows.
-- **[Seven-repository platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — cross-product architecture, ownership and integration boundaries.
+- **[Historical platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — historical reference only; current authority is the Titan Zero final architecture.
+
+
+## AI funding and subscription catalogue — 19 December 2026
+| AUD | Assistant BYOK | Assistant managed | Team BYOK | Team managed |
+|---|---:|---:|---:|---:|
+| Monthly | 79 | 99 | 199 | 249 |
+| Annual | 790 | 990 | 1990 | 2490 |
+| Founding monthly (12 months) | 59 | 79 | 149 | 199 |
+| Monthly included AI provider-cost allowance | 0 | 20 | 0 | 50 |
+
+Two tiers, two AI funding modes. Managed AI is default; optional discounted BYOK. Communications always customer-funded and directly billed. Plugin-origin voice and missed-call automation excluded. Free has zero Titan-hosted processing. Existing logical quotas unchanged. Deterministic-first routing, lightweight AI, advanced AI, selective Zero/Infinity/Unity reasoning. Atomically reserve and settle actual AI provider costs, including embeddings and fan-out; hard caps, receipts, alerts, encrypted keys, tenant isolation. Optional prepaid top-ups or explicitly authorised BYOK fallback; otherwise pause affected inference only. Preserve deterministic/manual workflows and export. Benchmark costs and GST before public billing. [Canonical catalogue #707](https://github.com/Masterleeaus/Titan-Zero/issues/707), [admission #1089](https://github.com/Masterleeaus/Titan-Zero/issues/1089), [plugin #584](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/584).

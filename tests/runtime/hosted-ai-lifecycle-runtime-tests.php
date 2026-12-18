@@ -77,9 +77,14 @@ $tzsem_hal_filters = array(
 		$GLOBALS['tzsem_hal_central']['gets']++;
 		$c = $GLOBALS['tzsem_hal_central'];
 		if ( 200 !== $c['plan_http'] ) { return array( 'status_code' => $c['plan_http'], 'body' => '{}' ); }
-		return array( 'status_code' => 200, 'body' => wp_json_encode( array(
-			'contract' => 'tzfd-entitlements/1', 'site' => $request['headers']['X-TZFD-Site'], 'plan_level' => $c['plan'],
-		) ) );
+		// Signed as Supercharged signs plan replies (server PR #1018); an unsigned paid level is refused (issue #551).
+		$body  = wp_json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $request['headers']['X-TZFD-Site'], 'plan_level' => $c['plan'] ) );
+		$ts    = (string) time();
+		$nonce = $request['headers']['X-TZFD-Nonce'];
+		return array( 'status_code' => 200, 'body' => $body, 'headers' => array(
+			'X-TZFD-Contract' => 'tzfd-entitlements/1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Nonce' => $nonce,
+			'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $c['secret'], $ts, $nonce, $body ),
+		) );
 	},
 	'tzsem_ai_connector_transport' => function ( $pre, $request ) {
 		$GLOBALS['tzsem_hal_hosted']['sent']++;

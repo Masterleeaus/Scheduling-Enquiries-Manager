@@ -321,6 +321,19 @@ $html = render_page();
 check( 'status shows Not paired before connecting', false !== strpos( $html, 'Not paired' ) );
 TZSEM_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-h', $hs_secret );
 $html = render_page();
+check( 'connector settings alone do not verify a pairing', false !== strpos( $html, 'Not verified as paired' ) && false === strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
+// Model the persisted result of a verified pairing, without making a hosted request.
+$paired_site = TZSEM_AI_Pairing::site_id();
+update_option( TZSEM_Central_Tenant::OPTION, array(
+    'v'            => TZSEM_Central_Tenant::RECORD_VERSION,
+    'site_id'      => $paired_site,
+    'company_uuid' => '11111111-1111-4111-8111-111111111111',
+    'expires_at'   => time() + 600,
+    'operations'   => array( TZSEM_Central_Tenant::OPERATION_HOSTED ),
+), false );
+update_option( TZSEM_Central_Tenant::SECRET_OPTION, $hs_secret, false );
+check( 'the saved pairing fixture is active for this site', 'active' === TZSEM_Central_Tenant::health( $paired_site )['state'] );
+$html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
 check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Supercharged' ) ) );
 
@@ -348,6 +361,7 @@ check( 'plan text: not checked yet', false !== strpos( TZSEM_AI_Services_Page::p
 check( 'plan text: an ok check names the plan and the time', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team' ), $levels ), $levels['agent_team']['label'] ) );
 check( 'plan text: unauthenticated says the site is on Free', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unauthenticated', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'on Free' ) );
 check( 'plan text: offline says the last plan stays until it expires', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'offline', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'stays until it expires' ) );
+check( 'plan text: an unsigned paid plan says it was not applied (issue #551)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_paid_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so it was not applied' ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

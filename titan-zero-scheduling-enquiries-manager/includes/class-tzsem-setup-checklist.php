@@ -61,7 +61,7 @@ final class TZSEM_Setup_Checklist {
 			'services'     => array( 'label' => __( 'Service catalogue', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'configure', 'hint' => __( 'Add the services you offer. At least one service must exist.', 'titan-zero-scheduling-enquiries-manager' ) ),
 			'calendar'     => array( 'label' => __( 'Staff and calendar', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'configure', 'hint' => __( 'Create a calendar (booking form) for the people or places you book.', 'titan-zero-scheduling-enquiries-manager' ) ),
 			'hours'        => array( 'label' => __( 'Operating hours', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'configure', 'hint' => __( 'Set your own hours. None are assumed.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'form'         => array( 'label' => __( 'Publish the booking form', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'publish', 'hint' => __( 'Place the booking form on a page customers can reach. This is not checked automatically.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'form'         => array( 'label' => __( 'Publish the booking form', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'detect' => true, 'stage' => 'publish', 'hint' => __( 'Place the booking form on a page customers can reach. This is found automatically when the booking page from Forms & portal is published. If you placed the form on another page, mark it yourself.', 'titan-zero-scheduling-enquiries-manager' ) ),
 			'test_booking' => array( 'label' => __( 'Make a test booking', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'test', 'hint' => __( 'Book once from the public form to check the whole path. Any booking counts, so a real one works too.', 'titan-zero-scheduling-enquiries-manager' ) ),
 			'customer'     => array( 'label' => __( 'View a customer record', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'test', 'hint' => __( 'Open a customer record to see what is stored.', 'titan-zero-scheduling-enquiries-manager' ) ),
 			'reminders'    => array( 'label' => __( 'Configure reminders', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'configure', 'hint' => __( 'Choose when customers get reminders, or leave them off.', 'titan-zero-scheduling-enquiries-manager' ) ),
@@ -113,7 +113,8 @@ final class TZSEM_Setup_Checklist {
 		$out      = array();
 		$done     = 0;
 		foreach ( self::steps() as $key => $step ) {
-			$is_done = 'detected' === $step['source'] ? ! empty( $detected[ $key ] ) : ! empty( $manual[ $key ] );
+			// A self-reported step with detect set (issue #558) is also done when the facts show it; a manual mark still counts.
+			$is_done = 'detected' === $step['source'] ? ! empty( $detected[ $key ] ) : ( ! empty( $manual[ $key ] ) || ( ! empty( $step['detect'] ) && ! empty( $detected[ $key ] ) ) );
 			$out[ $key ] = array_merge( $step, array( 'done' => $is_done ) );
 			if ( $is_done ) { $done++; }
 		}
@@ -200,6 +201,18 @@ final class TZSEM_Setup_Checklist {
 	}
 
 	/**
+	 * True when the booking page that Forms & portal created is published and still holds the booking page shortcode
+	 * (issue #558). Reads one page by its stored id. A draft, private, trashed or edited-away page does not count.
+	 */
+	public static function booking_page_published() {
+		if ( ! class_exists( 'TZSEM_Client_Portal' ) || ! function_exists( 'get_post' ) ) { return false; }
+		$id   = (int) get_option( TZSEM_Client_Portal::OPT_BOOKING_PAGE, 0 );
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post || 'page' !== $post->post_type || 'publish' !== $post->post_status ) { return false; }
+		return function_exists( 'has_shortcode' ) && has_shortcode( (string) $post->post_content, TZSEM_Client_Portal::SHORT_BOOKING );
+	}
+
+	/**
 	 * Current company facts for detected steps. Reads only counts, never names, emails or other customer fields.
 	 * Each read is guarded so that a missing table or company returns false for that step, not an error.
 	 *
@@ -208,8 +221,9 @@ final class TZSEM_Setup_Checklist {
 	public static function facts() {
 		global $wpdb;
 		$company = class_exists( 'TZSEM_Scoped_Store' ) ? (int) TZSEM_Scoped_Store::company_id() : 0;
-		$out     = array( 'services' => false, 'calendar' => false, 'test_booking' => false, 'customer' => false );
+		$out     = array( 'services' => false, 'calendar' => false, 'test_booking' => false, 'customer' => false, 'form' => false );
 		if ( $company < 1 ) { return $out; }
+		$out['form'] = self::booking_page_published();
 		if ( class_exists( 'TZSEM_Local_Services' ) ) {
 			$out['services'] = ! empty( TZSEM_Local_Services::list( array( 'limit' => 1 ) ) );
 		}

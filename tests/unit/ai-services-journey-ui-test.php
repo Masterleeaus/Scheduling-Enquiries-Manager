@@ -26,8 +26,6 @@ function wp_unslash( $v ) { return $v; }
 function wp_safe_redirect( $u ) { $GLOBALS['tz_redirect'] = $u; return true; }
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
-// The Intelligence hub links registered admin pages; model WordPress returning their URL.
-if ( ! function_exists( 'menu_page_url' ) ) { function menu_page_url( $slug, $display = true ) { $url = admin_url( 'admin.php?page=' . rawurlencode( $slug ) ); if ( $display ) { echo $url; } return $url; } }
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }

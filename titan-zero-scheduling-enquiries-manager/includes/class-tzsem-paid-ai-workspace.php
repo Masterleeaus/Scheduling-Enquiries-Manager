@@ -56,6 +56,8 @@ final class TZSEM_Paid_AI_Workspace {
         'front-desk-supervisor' => 'Supervisor',
     );
     const STATES = array( 'queued', 'running', 'awaiting_approval', 'completed', 'failed', 'cancelled' );
+    /** Most knowledge documents shown under one Assistant draft (#585). */
+    const MAX_SOURCES = 5;
 
     public static function register() {
         add_action( 'admin_menu', array( __CLASS__, 'menu' ), 13 );
@@ -121,7 +123,9 @@ final class TZSEM_Paid_AI_Workspace {
             if ( ! is_array( $data ) || ! self::id( $data['run_id'] ?? null ) ) { return array( 'ok' => false, 'status' => 'invalid_response' ); }
             if ( 'draft' === $operation && 'draft' === ( $data['kind'] ?? '' ) && is_string( $data['text'] ?? null ) &&
                  '' !== trim( $data['text'] ) && strlen( $data['text'] ) <= 4000 ) {
-                return array( 'ok' => true, 'kind' => 'draft', 'text' => $data['text'], 'run_id' => $data['run_id'] );
+                $sources = self::sources( $data );
+                if ( null === $sources ) { return array( 'ok' => false, 'status' => 'invalid_response' ); }
+                return array( 'ok' => true, 'kind' => 'draft', 'text' => $data['text'], 'run_id' => $data['run_id'], 'sources' => $sources );
             }
             if ( 'draft' !== $operation && 'run' === ( $data['kind'] ?? '' ) && in_array( $data['state'] ?? '', self::STATES, true ) &&
                  ( 'status' !== $operation || $run_id === $data['run_id'] ) ) {
@@ -129,6 +133,29 @@ final class TZSEM_Paid_AI_Workspace {
             }
         } catch ( Throwable $e ) { return array( 'ok' => false, 'status' => 'not_available' ); }
         return array( 'ok' => false, 'status' => 'invalid_response' );
+    }
+
+    /**
+     * Knowledge documents a draft was based on (#585). Optional: a reply without the key has no sources.
+     * When present, the list must be non-empty and every entry valid, or the whole reply is refused, so an
+     * answer never claims documents it cannot name. Only a short id and a plain title are kept: no address,
+     * markup or document text from the server reaches the page. Returns null when the list is malformed.
+     */
+    private static function sources( array $data ) {
+        if ( ! array_key_exists( 'sources', $data ) ) { return array(); }
+        $list = $data['sources'];
+        if ( ! is_array( $list ) || array() === $list || count( $list ) > self::MAX_SOURCES || array_values( $list ) !== $list ) { return null; }
+        $out = array();
+        foreach ( $list as $item ) {
+            if ( ! is_array( $item ) || 2 !== count( $item ) || ! array_key_exists( 'id', $item ) || ! array_key_exists( 'title', $item ) ) { return null; }
+            $id = $item['id'];
+            $title = $item['title'];
+            if ( ! is_string( $id ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9._-]{0,63}$/D', $id ) ||
+                 ! is_string( $title ) || '' === trim( $title ) || strlen( $title ) > 120 ||
+                 0 !== preg_match( '~[\x00-\x1f\x7f<>]|https?://|www\.~iu', $title ) || isset( $out[ $id ] ) ) { return null; }
+            $out[ $id ] = trim( $title );
+        }
+        return $out;
     }
 
     /** WordPress options are site-local. Hash the verified pairing and current owner, not posted IDs. */
@@ -225,6 +252,13 @@ final class TZSEM_Paid_AI_Workspace {
                 echo '<p class="notice notice-warning">' . esc_html__( 'No confirmed result. Check your plan, consent and Supercharged availability. Do not repeat a Team start after an uncertain outcome.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
             } elseif ( 'draft' === $result['kind'] ) {
                 echo '<h2>' . esc_html__( 'Draft for review', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><pre style="white-space:pre-wrap">' . esc_html( $result['text'] ) . '</pre>';
+                if ( ! empty( $result['sources'] ) ) {
+                    echo '<p class="tzsem-ai-sources">' . esc_html__( 'Based on:', 'titan-zero-scheduling-enquiries-manager' ) . '</p><ul>';
+                    foreach ( $result['sources'] as $title ) { echo '<li>' . esc_html( $title ) . '</li>'; }
+                    echo '</ul>';
+                } else {
+                    echo '<p class="tzsem-ai-sources">' . esc_html__( 'No knowledge documents were named for this draft. Check it against your own information before using it.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                }
             } else {
                 echo '<p>' . esc_html__( 'Run ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $result['run_id'] ) . '</code> &middot; ' . esc_html( $result['state'] ) . '</p>';
             }

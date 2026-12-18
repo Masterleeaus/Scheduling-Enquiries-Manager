@@ -115,7 +115,7 @@ function connect_all() {
     TZSEM_Central_Tenant::connect( $body, $headers, SITE, SECRET, $now );
     TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
     TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
-    tzsem_test_verified_paid_plan( SITE );
+    tzsem_fixture_verified_paid_plan( SITE );
 }
 function calls() { return count( $GLOBALS['tz_calls'] ); }
 function with_limits( array $limits ) {

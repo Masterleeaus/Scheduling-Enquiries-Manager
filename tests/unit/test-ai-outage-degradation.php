@@ -61,7 +61,7 @@ function tzsem_outage_setup( $transport ) {
 	TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
 	TZSEM_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
 	tzsem_outage_pair( 'site-a', str_repeat( 'k', 48 ) );
-	tzsem_test_verified_paid_plan( 'site-a' );
+	tzsem_fixture_verified_paid_plan( 'site-a' );
 }
 
 /** Each outage shape a transport can produce, with the status the connector must map it to. */

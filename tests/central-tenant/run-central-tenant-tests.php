@@ -231,7 +231,7 @@ check( 'connector refuses an unpaired site with not_configured and no transport 
 check( 'unpaired refusal charges no budget', empty( $C::usage()['budget'] ) );
 
 try_connect( make_assertion( array( 'now' => time(), 'expires_at' => time() + 600 ) ) );
-tzsem_test_verified_paid_plan( SITE_A );
+tzsem_fixture_verified_paid_plan( SITE_A );
 $r = $C::request( 'faq.answer', array( 'q' => 'hours' ) );
 check( 'paired site reaches the transport seam (offline here)', 1 === count( $GLOBALS['tz_calls'] ) && 'offline' === $r['status'] );
 

@@ -6,7 +6,7 @@ require_once $tzsem_test_paid_inc . 'class-tzsem-local-business.php';
 require_once $tzsem_test_paid_inc . 'class-tzsem-ai-services.php';
 require_once $tzsem_test_paid_inc . 'class-tzsem-central-entitlements.php';
 
-function tzsem_test_verified_paid_plan( $site ) {
+function tzsem_fixture_verified_paid_plan( $site ) {
     update_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $site );
     update_option( TZSEM_AI_Services::OPTION, array(
         'schema_version' => 1,

@@ -121,7 +121,7 @@ function sim_run_tenant( $tenant_index ) {
     ), $site, SIM_SECRET, $now );
     TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', $site, SIM_SECRET );
     TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read' ) );
-    tzsem_test_verified_paid_plan( $site );
+    tzsem_fixture_verified_paid_plan( $site );
     TZSEM_Scoped_Store::update( 'tz_sem_faq_embedding_consent', true, TZSEM_Local_Business::id() );
 
     $outcomes = array();

@@ -115,7 +115,7 @@ Decisions made here, for review:
 
 ## Open items (not done in this lane)
 
-- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43. The plan source is now Titan Central (`tzfd-entitlements/1`); the entitlements reply is not signed by Central and is trusted on the strength of https and the per-site bearer secret.
+- Signed payload verification, the connector transport, and identity pairing: #16, #4, #43. The plan source is Supercharged (`tzfd-entitlements/1`, served at the former Central routes). Supercharged signs each plan reply over `<timestamp>.<nonce>.<body>` with the per-site secret (server PR #1018). The plugin applies a paid level (`assistant` or `agent_team`) only from a verified signed reply (issue #551): an unsigned reply from an older server can still move the site down to `free` during migration, but an unsigned paid level is refused as `unsigned_paid_refused`, the cached plan is left to expire to Free, and the AI Services screen says the plan was not applied. Once a site has verified one signed reply, every later unsigned reply is refused; `TZSEM_REQUIRE_SIGNED_ENTITLEMENTS` refuses unsigned replies from the first check.
 - Consent store per data category, with an audit trail and revocation: #46 (consent items).
 - Owner approve/deny and Agent Team pause/resume controls: #48.
 - Audit log entry for downgrade: needs the local audit API (see `class-tzsem-local-audit.php`, not wired here).

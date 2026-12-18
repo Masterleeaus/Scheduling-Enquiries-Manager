@@ -181,7 +181,7 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 The standalone plugin requires no Titan Zero account, licence key or hosted AI. Its local rules, booking and enquiry tools remain available without a connection. The paid service architecture is documented at https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579 and is subject to separate activation tests. Do not rely on unverified hosted capabilities.
 
-Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. Customer-owned AI and supported messaging/phone provider accounts are billed directly by providers; no included provider usage. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
+Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. The planned paid offer includes Titan-managed AI with an optional customer-owned AI key. Supported hosted messaging uses customer-owned provider accounts and direct billing; phone, voice and missed-call automation are not part of the hosted plugin plans. Existing separately configured local integrations are disclosed below. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
 
 Terms: https://titanzero.io/scheduling-enquiries-terms/
 Privacy: https://titanzero.io/privacy/
@@ -192,7 +192,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 1. SMS gateway and phone system (optional, missed-call text-back)
 
-   What it is: an SMS gateway and phone system that you choose. Your phone system or gateway sends missed-call and incoming-text events (such as STOP) to this site's webhook, signed with a secret the plugin generates.
+   What it is: an SMS gateway and phone system that you choose. The gateway address must be HTTPS. Your phone system or gateway sends missed-call and incoming-text events (such as STOP) to this site's webhook, signed with a secret the plugin generates (HMAC-SHA256, in the X-TZFD-Timestamp and X-TZFD-Signature headers). Events more than five minutes old, or repeated, are refused.
 
    Sent: after a missed call, the caller's phone number and one text with the booking link, to the gateway address and with any authentication header you entered. A caller who replies STOP, UNSUBSCRIBE, END, CANCEL or QUIT gets no more texts until they reply START.
 
@@ -224,7 +224,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: Twilio, a messaging provider, used only when TZSEM_TWILIO_SMS_ENABLED is true in wp-config.php and the Twilio account SID, auth token and sender number are defined there.
 
-   Sent: for an approved text to a recipient who has consented, the recipient's phone number, the sender number and the message (up to 1,200 characters), to api.twilio.com. If TZSEM_TWILIO_STATUS_CALLBACK_URL is defined, Twilio sends delivery reports to this site's tzsem/v1/twilio-status endpoint.
+   Sent: for an approved text to a recipient who has consented, the recipient's phone number, the sender number and the message (up to 1,200 characters), to api.twilio.com. If TZSEM_TWILIO_STATUS_CALLBACK_URL is defined, Twilio sends delivery reports to this site's tzsem/v1/twilio-status endpoint, which checks Twilio's signature.
 
    Terms: https://www.twilio.com/legal/tos Privacy: https://www.twilio.com/legal/privacy
 
@@ -248,11 +248,11 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: the Titan Zero hosted AI service at titanzero.pro, run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. Sites paired earlier may use two older superchargedat.work addresses. The service chooses the AI model provider; the plugin holds no provider key and contacts no model provider itself.
 
-   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Requests: a visitor question your approved answers do not cover, with its language, when the answer fallback is on; your approved FAQ questions and unmatched visitor questions, when FAQ search is allowed, to make search vectors kept on this site; monthly enquiry and call totals in fixed categories, when an administrator asks for insights; and, on a paid plan, the general instructions an administrator types on the Assistant and Agent Teams screen. Text with an email address, web address or phone number is not sent, and nothing is sent from customer records. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Standalone Free does not use this service; the following describes connector request types, not verification or activation of the paid release. Requests: a visitor question your approved answers do not cover, with its language, when the answer fallback is on; your approved FAQ questions and unmatched visitor questions, when FAQ search is allowed, to make search vectors kept on this site; monthly enquiry and call totals in fixed categories, when an administrator asks for insights; and, on a paid plan, the general instructions an administrator types on the Assistant and Agent Teams screen. Text with an email address, web address or phone number is not sent, and nothing is sent from customer records. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
 
    Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 
-   How to stop it: press Revoke consent, or Disconnect to also remove the pairing.
+   How to stop it: press Revoke consent, or Disconnect to also remove the pairing. Consent is asked again after a new pairing or a change to the consent text. If the hosted service replies with a signed pairing revocation, the plugin clears the connection and pairing.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
@@ -262,7 +262,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that the paid hosted services can call to read from this site. It answers nothing until an administrator stores a contract key (at least 32 bytes) and the data areas it may read. There is no screen for this in this version.
 
-   Sent: only the allowed areas, for this site's own business: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Requests to change bookings are refused.
+   Sent: only the allowed areas, for this site's own business: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
    How to stop it: delete the contract key or the allowed data areas.
 
@@ -284,7 +284,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 == Privacy ==
 
-Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services (External services, items 6 to 9) send data only after an administrator pairs the site and ticks the data types they may receive, or maps a booking form. The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
+Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services use different controls: entering a pairing code sends the site details (item 6); hosted AI requires pairing and consent (item 7); the hosted service contract requires a key and allowed data areas (item 8); a connected booking requires pairing and an explicitly mapped form (item 9). The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 

@@ -225,6 +225,26 @@ $r = $C::request( 'faq.answer' );
 check( 'offline service returns offline with use_local', 'offline' === $r['status'] && true === $r['use_local'] );
 check( 'offline call gives its budget unit back', 0 === ( $C::usage()['budget']['model_fallback'] ?? 0 ) );
 
+// 8b. budget_left reads the same ledger request() reserves from, and never changes it (#542).
+reset_state();
+connect_all();
+with_limits( array( 'embedding' => 2 ) );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+check( 'budget_left starts at the limit', 2 === $C::budget_left( 'embedding' ) );
+$C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
+check( 'budget_left drops by one after a completed call', 1 === $C::budget_left( 'embedding' ) );
+$snapshot = $C::usage();
+$C::budget_left( 'embedding' );
+check( 'budget_left does not reserve or write', $snapshot === $C::usage() );
+$GLOBALS['tz_reply'] = null;
+$C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
+check( 'an offline call leaves budget_left unchanged', 1 === $C::budget_left( 'embedding' ) );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+$C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
+check( 'budget_left reaches zero at the limit', 0 === $C::budget_left( 'embedding' ) );
+check( 'request agrees with budget_left at zero', 'allowance_exhausted' === $C::request( 'faq.embed_query', array( 'text' => 'gutters' ) )['status'] );
+check( 'unknown budget has no units', 0 === $C::budget_left( 'no_such_budget' ) );
+
 // 9. Default transport is not reachable in this harness (no wp_remote_post): offline, never a network call.
 reset_state();
 connect_all();

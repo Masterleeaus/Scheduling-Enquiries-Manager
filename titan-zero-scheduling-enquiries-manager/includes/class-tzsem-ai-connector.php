@@ -327,6 +327,20 @@ final class TZSEM_AI_Connector {
     }
 
     /**
+     * Units left this month in one named budget, read only (#542). This is the plugin's one local ledger for
+     * metered hosted calls; callers use it to skip a call that request() would refuse anyway, and keep no
+     * counter of their own. An unknown budget has no units. The hosted service's cap stays authoritative.
+     */
+    public static function budget_left( $key ) {
+        $limits = self::budget_limits();
+        $key    = (string) $key;
+        if ( ! isset( $limits[ $key ] ) ) { return 0; }
+        $usage = self::read_usage( gmdate( 'Y-m' ) );
+        $used  = isset( $usage['budget'][ $key ] ) ? (int) $usage['budget'][ $key ] : 0;
+        return max( 0, $limits[ $key ] - $used );
+    }
+
+    /**
      * What the administrator is told before consenting: provider, data classes (scopes), hosted quota and
      * the consent version, and how long the connector event log is kept: 30 days by default (owner decision on
      * issue #348, 2026-11-18, confirmed on issue #533, 2026-12-13), or the 1 to 365 days the administrator set.

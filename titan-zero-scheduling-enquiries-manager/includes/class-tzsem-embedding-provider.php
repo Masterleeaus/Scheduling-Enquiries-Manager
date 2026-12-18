@@ -19,6 +19,16 @@ interface TZSEM_Embedding_Provider {
     public function embed( $text );
 }
 
+/**
+ * A provider whose calls are already counted by the plugin's connector budget (#542). The FAQ search does not keep
+ * a second counter for it: it asks allowance_left() before a hosted attempt, and the connector reserves, releases
+ * and settles each unit. Explicit filter providers stay plain TZSEM_Embedding_Provider and keep the search's own cap.
+ */
+interface TZSEM_Metered_Embedding_Provider extends TZSEM_Embedding_Provider {
+    /** @return int Embedding calls left this month in the shared budget; 0 when unknown. Never throws. */
+    public function allowance_left();
+}
+
 /** Unavailable provider for calls with no resolved company. */
 final class TZSEM_Embedding_Provider_Stub implements TZSEM_Embedding_Provider {
     public function embed( $text ) {
@@ -27,9 +37,18 @@ final class TZSEM_Embedding_Provider_Stub implements TZSEM_Embedding_Provider {
 }
 
 /** Native signed Supercharged adapter; no provider key, no raw customer record, no cross-owner routing. */
-final class TZSEM_Embedding_Provider_Native implements TZSEM_Embedding_Provider {
+final class TZSEM_Embedding_Provider_Native implements TZSEM_Metered_Embedding_Provider {
+    const BUDGET = 'embedding';
     private $company;
     public function __construct( $company ) { $this->company = (int) $company; }
+
+    /** Units left in the connector's embedding budget, the same ledger request() reserves from. Deny when unsure. */
+    public function allowance_left() {
+        try {
+            if ( ! class_exists( 'TZSEM_AI_Connector' ) || ! method_exists( 'TZSEM_AI_Connector', 'budget_left' ) ) { return 0; }
+            return max( 0, (int) TZSEM_AI_Connector::budget_left( self::BUDGET ) );
+        } catch ( Throwable $e ) { return 0; }
+    }
 
     /** Local-only readiness check, before the search reserves a semantic attempt. */
     public function ready() {

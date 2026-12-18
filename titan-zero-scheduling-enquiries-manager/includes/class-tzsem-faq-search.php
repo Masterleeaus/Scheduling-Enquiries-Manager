@@ -15,6 +15,8 @@
  * Thresholds (document-only constants, see PR "Decisions for review"):
  *   ACCEPT 0.55 / CLARIFY_FLOOR 0.40 / COVERAGE_MIN 0.60 / TIE_GAP 0.05 for deterministic matches.
  *   EMBED_ACCEPT 0.82 / EMBED_CLARIFY 0.70 for embeddings. EMBED_MONTHLY_LIMIT 800 per site per month (contract figure).
+ *   The native signed provider is metered by the connector's 'embedding' budget (the same contract figure), so
+ *   EMBED_MONTHLY_LIMIT and BUDGET_KEY only count calls to an explicit filter provider. One ledger per call (#542).
  *
  * Privacy: the query is redacted (emails and phone-like numbers) before any hosted call. It is never stored in
  * clear, only as a hash in the audit log. No customer records are embedded or cached.
@@ -295,10 +297,15 @@ final class TZSEM_FAQ_Search {
         if ( $this->provider instanceof TZSEM_Embedding_Provider_Native && ! $this->provider->ready() ) {
             return $this->result( 'no_answer', 'proxy_unavailable' );
         }
-        if ( ! $this->budget_available() ) { return $this->result( 'no_answer', 'budget_exhausted' ); }
+        // One ledger per call (#542): a metered provider's calls are counted by the connector budget, so the search
+        // only reads it. Its own counter is for explicit filter providers that bypass the connector.
+        $metered = $this->provider instanceof TZSEM_Metered_Embedding_Provider;
+        if ( $metered ? $this->provider->allowance_left() < 1 : ! $this->budget_available() ) {
+            return $this->result( 'no_answer', 'budget_exhausted' );
+        }
         if ( $revision !== $this->knowledge_version() ) { return $this->result( 'no_answer', 'knowledge_changed' ); }
 
-        $this->spend_budget();
+        if ( ! $metered ) { $this->spend_budget(); }
         try {
             $vec = $this->provider->embed( $redacted );
         } catch ( \Throwable $t ) {

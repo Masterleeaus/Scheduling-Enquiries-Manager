@@ -59,6 +59,7 @@ function reset_state() {
     $GLOBALS['tz_gets']    = array();
     $GLOBALS['tz_nonces']  = array();
     $GLOBALS['tz_refused'] = array();
+    $GLOBALS['tz_sign']    = true;   // Supercharged signs every plan reply (#1018); false: an older unsigned server
     add_filter( 'tzsem_central_site_secret', function () { return $GLOBALS['tz_secret']; } );
     add_filter( 'tzsem_ai_pairing_transport', function ( $raw, $request ) { return signed_pairing( $request ); }, 10, 2 );
     add_filter( 'tzsem_central_entitlements_transport', function ( $raw, $request ) {
@@ -100,9 +101,19 @@ function fake_central( $request ) {
     $key = $h['X-TZFD-Site'] . '|' . $h['X-TZFD-Nonce'];
     if ( isset( $GLOBALS['tz_nonces'][ $key ] ) ) { return $refuse( 409, 'replayed' ); }
     $GLOBALS['tz_nonces'][ $key ] = true;
-    return array( 'status_code' => 200, 'body' => json_encode( array(
-        'contract' => 'tzfd-entitlements/1', 'site' => $h['X-TZFD-Site'], 'plan_level' => $GLOBALS['tz_plan'],
-    ) ) );
+    $body  = json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $h['X-TZFD-Site'], 'plan_level' => $GLOBALS['tz_plan'] ) );
+    $reply = array( 'status_code' => 200, 'body' => $body );
+    if ( ! empty( $GLOBALS['tz_sign'] ) ) { $reply['headers'] = sign_plan( $body, $h['X-TZFD-Nonce'] ); }
+    return $reply;
+}
+
+/** Supercharged's signature headers for a plan reply body (server PR #1018). */
+function sign_plan( $body, $nonce ) {
+    $ts = (string) time();
+    return array(
+        'X-TZFD-Contract' => 'tzfd-entitlements/1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Nonce' => $nonce,
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $GLOBALS['tz_secret'], $ts, $nonce, $body ),
+    );
 }
 
 /** Replaces the secret store: 'stale' returns the secret stored at pairing, 'new' the one Central now holds. */
@@ -190,7 +201,10 @@ foreach ( array(
     $r = E::refresh( $t0 + 60 );
     check( "{$label} is invalid_response and the plan is unchanged", 'invalid_response' === $r['status'] && 'agent_team' === level( $t0 + 60 ) );
 }
-$GLOBALS['tz_central'] = array( 'status_code' => 200, 'body' => json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => 'assistant', 'plan_level_until' => null ) ) );
+$GLOBALS['tz_central'] = function ( $request ) use ( $site ) {
+    $body = json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $site, 'plan_level' => 'assistant', 'plan_level_until' => null ) );
+    return array( 'status_code' => 200, 'body' => $body, 'headers' => sign_plan( $body, $request['headers']['X-TZFD-Nonce'] ) );
+};
 $r = E::refresh( $t0 + 60 );
 check( 'E9 fields Central may add later are ignored', 'ok' === $r['status'] && 'assistant' === level( $t0 + 60 ) );
 
@@ -299,6 +313,7 @@ foreach ( array( 'tamper', 'stale', 'nonce', 'partial', 'contract' ) as $mode ) 
 }
 $GLOBALS['tz_plan'] = 'agent_team';
 $GLOBALS['tz_central'] = null;
+$GLOBALS['tz_sign'] = false;
 $r = E::refresh();
 check( 'K3 unsigned upgrade refused after signed mode is pinned', 'invalid_response' === $r['status'] && 'assistant' === level() );
 $GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
@@ -307,8 +322,38 @@ check( 'K4 valid signed upgrade still accepted', 'ok' === $r['status'] && 'agent
 TZSEM_AI_Connector::disconnect();
 check( 'K5 disconnect clears signed pin', '' === get_option( E::SIGNATURE_OPTION, '' ) );
 
+// ---- L. No unsigned paid grant (issue #551): an older unsigned server may only move a site down to Free ----
+reset_state();
+$GLOBALS['tz_sign'] = false;
+$GLOBALS['tz_plan'] = 'agent_team';
+pair();
+check( 'L1 an unsigned agent_team plan at pairing is refused and nothing paid is cached', 'unsigned_paid_refused' === E::last_check()['status'] && null === cached() && 'free_ai' === level() );
+$GLOBALS['tz_plan'] = 'assistant';
+$r = E::refresh();
+check( 'L2 an unsigned assistant plan is refused', 'unsigned_paid_refused' === $r['status'] && 'free_ai' === level() && '' === get_option( E::SIGNATURE_OPTION, '' ) );
+check( 'L3 the refusal holds no secret', false === strpos( serialize( get_option( E::STATE_OPTION ) ), $GLOBALS['tz_secret'] ) );
+$GLOBALS['tz_plan'] = 'free';
+$r = E::refresh();
+check( 'L4 an unsigned free plan is still applied during migration (a downgrade is safe)', 'ok' === $r['status'] && 'free' === cached()['plan_level'] && 'free_ai' === level() );
+$GLOBALS['tz_sign'] = true;
+$GLOBALS['tz_plan'] = 'assistant';
+$t0 = time();
+$r = E::refresh( $t0 );
+check( 'L5 a signed assistant plan from the same server is applied', 'ok' === $r['status'] && 'assistant' === level( $t0 ) );
+reset_state();
+pair();
+$GLOBALS['tz_plan'] = 'agent_team';
+$t0 = time();
+E::refresh( $t0 );
+// The pin is removed by hand to model a site that never pinned: an unsigned paid reply must still not extend the plan.
+delete_option( E::SIGNATURE_OPTION );
+$GLOBALS['tz_sign'] = false;
+$r = E::refresh( $t0 + 200 );
+check( 'L6 an unsigned paid reply does not refresh a cached paid plan, which then expires to Free', 'unsigned_paid_refused' === $r['status'] && 'agent_team' === level( $t0 + 200 ) && 'free_ai' === level( $t0 + 43200 ) );
+
 reset_state();
 define( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS', true );
+$GLOBALS['tz_sign'] = false;
 pair();
 check( 'K6 strict cutover refuses unsigned initial plan', 'invalid_response' === E::last_check()['status'] && null === cached() );
 $GLOBALS['tz_plan'] = 'assistant';

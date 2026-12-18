@@ -13,6 +13,7 @@ set -u
 ZIP="${1:?usage: clean-install-zip.sh <plugin.zip> <wp_root>}"
 WP="${2:?usage: clean-install-zip.sh <plugin.zip> <wp_root>}"
 WP_CLI="${WP_CLI:-wp}"
+PHP_BIN="${PHP_BIN:-php}"
 WP_URL="${WP_URL:-http://localhost:8080}"
 SLUG="titan-zero-scheduling-enquiries-manager"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -47,6 +48,13 @@ if diff -r "$STAGE/$SLUG" "$WP/wp-content/plugins/$SLUG" >/dev/null; then
   pass "installed tree matches the archive"
 else
   fail "installed tree differs from the archive"
+fi
+
+# Validate the actual installed readme/header, never the repository checkout.
+if "$PHP_BIN" "$HERE/../release/check-release-metadata.php" "$WP/wp-content/plugins/$SLUG"; then
+  pass "release metadata matches inside the installed ZIP"
+else
+  fail "installed ZIP release metadata validation failed"
 fi
 
 # 3. Activation on a clean install: no error, no PHP notice, plugin reported active.

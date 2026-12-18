@@ -157,6 +157,18 @@ final class TZSEM_AI_Connector {
         // Hosted AI Assistant and AI Agent Team follow the site's plan from Central. Without it nothing is sent.
         if ( isset( $def['level'] ) && ! self::plan_allows( $def['level'] ) ) { return self::result( 'plan_required' ); }
 
+        // Pairing alone does not authorize native hosted FAQ embeddings (#542).
+        if ( 'faq.embed_query' === $feature ) {
+            $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 0;
+            if ( $company < 1 || ! class_exists( 'TZSEM_Central_Entitlements' ) ||
+                 $cfg['site_id'] !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ||
+                 ! self::plan_allows( self::TIER_ASSIST ) ) { return self::result( 'plan_required' ); }
+            if ( ! class_exists( 'TZSEM_Scoped_Store' ) ||
+                 true !== TZSEM_Scoped_Store::get( 'tz_sem_faq_embedding_consent', false, $company ) ) {
+                return self::result( 'consent_required' );
+            }
+        }
+
         $body = wp_json_encode( array(
             'contract' => self::CONTRACT,
             'site'     => $cfg['site_id'],

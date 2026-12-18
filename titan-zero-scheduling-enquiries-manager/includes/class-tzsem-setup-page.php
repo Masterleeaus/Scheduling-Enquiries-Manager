@@ -112,13 +112,26 @@ final class TZSEM_Setup_Page {
 			__( '%1$d of %2$d steps done.', 'titan-zero-scheduling-enquiries-manager' ),
 			$state['done_count'], $state['total']
 		) ) . '</p>';
-		echo '<ol>';
-		foreach ( $state['steps'] as $key => $step ) {
-			$status = $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' );
-			$source = 'self' === $step['source'] ? ' (' . __( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')' : '';
-			echo '<li><strong>' . esc_html( $step['label'] ) . '</strong>: ' . esc_html( $status ) . esc_html( $source ) . '<br><span class="description">' . esc_html( $step['hint'] ) . '</span></li>';
+		// Issue #558: configured, published and tested are shown apart, so saved settings never read as ready to take bookings.
+		foreach ( TZSEM_Setup_Checklist::by_stage( $state['steps'] ) as $stage => $group ) {
+			if ( 0 === $group['total'] ) { continue; }
+			echo '<h3 class="tzsem-setup-stage tzsem-setup-stage-' . esc_attr( $stage ) . '">' . esc_html( sprintf(
+				/* translators: 1: stage name (Configured, Published or Tested), 2: steps done in the stage, 3: steps in the stage. */
+				__( '%1$s: %2$d of %3$d', 'titan-zero-scheduling-enquiries-manager' ),
+				$group['label'], $group['done'], $group['total']
+			) ) . '</h3>';
+			echo '<ol>';
+			foreach ( $group['steps'] as $key => $step ) {
+				$status = $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' );
+				$source = 'self' === $step['source'] ? ' (' . __( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')' : '';
+				if ( ! empty( $step['detect'] ) ) {
+					// Issue #558: say when the plugin found the step itself, so the owner knows no manual mark is needed.
+					$source = ! empty( $detected[ $key ] ) ? ' (' . __( 'found automatically', 'titan-zero-scheduling-enquiries-manager' ) . ')' : ' (' . __( 'found automatically, or you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')';
+				}
+				echo '<li><strong>' . esc_html( $step['label'] ) . '</strong>: ' . esc_html( $status ) . esc_html( $source ) . '<br><span class="description">' . esc_html( $step['hint'] ) . '</span></li>';
+			}
+			echo '</ol>';
 		}
-		echo '</ol>';
 
 		// AI-guided setup (issue #450): the setup wizard's review step holds the AI-guided suggestions. The wizard is a
 		// hidden admin page, so this screen is the link that reaches it. Opening it changes nothing by itself.

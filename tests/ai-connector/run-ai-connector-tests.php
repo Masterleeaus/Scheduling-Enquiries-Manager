@@ -99,6 +99,17 @@ function connect_all() {
     TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
     TZSEM_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
 }
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-scoped-store.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-entitlements.php';
+function absint( $value ) { return abs( (int) $value ); }
+/** Synthetic verified cache; signed response ingestion is tested in the entitlement harness. */
+function native_embedding_grant( $site = SITE, $company = 1, $state = 'active', $expires = null, $consent = true, array $tiers = array( 'assistant' ) ) {
+    update_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $site );
+    update_option( TZSEM_AI_Services::OPTION, array( 'schema_version' => 1, 'company_id' => $company, 'state' => $state, 'entitlements' => $tiers,
+        'expires_at' => $expires ?? time() + 3600, 'source' => 'central' ) );
+    TZSEM_Scoped_Store::update( 'tz_sem_faq_embedding_consent', $consent, 1 );
+}
 function calls() { return count( $GLOBALS['tz_calls'] ); }
 function with_limits( array $limits ) {
     $GLOBALS['tz_filters']['tzsem_ai_connector_budget_limits'] = array(
@@ -229,6 +240,26 @@ check( 'offline call gives its budget unit back', 0 === ( $C::usage()['budget'][
 reset_state();
 connect_all();
 with_limits( array( 'embedding' => 2 ) );
+foreach ( array(
+    'paired Free' => array( SITE, 1, 'active', null, true, array() ),
+    'wrong signed site' => array( 'site-b' ),
+    'missing signed site' => array( '' ),
+    'wrong company' => array( SITE, 2 ),
+    'expired grant' => array( SITE, 1, 'active', time() - 1 ),
+    'revoked grant' => array( SITE, 1, 'revoked' ),
+    'no scoped consent' => array( SITE, 1, 'active', null, false ),
+) as $label => $fixture ) {
+    native_embedding_grant( ...$fixture );
+    $blocked = $C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
+    check( $label . ': no embedding transport or budget reservation',
+        ( 'no scoped consent' === $label ? 'consent_required' : 'plan_required' ) === $blocked['status'] &&
+        0 === calls() && 2 === $C::budget_left( 'embedding' ) );
+}
+native_embedding_grant();
+$C::revoke_consent();
+$blocked = $C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
+check( 'connector consent withdrawn: no embedding transport or reservation', 'consent_required' === $blocked['status'] && 0 === calls() && 2 === $C::budget_left( 'embedding' ) );
+$C::grant_consent( array( 'faq.read' ) );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 check( 'budget_left starts at the limit', 2 === $C::budget_left( 'embedding' ) );
 $C::request( 'faq.embed_query', array( 'text' => 'gutters' ) );
@@ -628,6 +659,7 @@ check( 'audit page rows carry no secret text', false === strpos( json_encode( $r
 reset_state();
 connect_all();
 with_limits( array( 'model_fallback' => 5 ) );
+native_embedding_grant();
 $GLOBALS['tz_reply'] = function ( $req ) {
     return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted', 'data' => array( 'reason' => 'site_cap' ) ) ) );
 };

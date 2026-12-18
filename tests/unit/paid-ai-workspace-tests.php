@@ -131,4 +131,37 @@ $replacement = TZSEM_Paid_AI_Workspace::recent_team_request();
 paid_check( $saved['token'] !== $replacement['token'] && ! TZSEM_Paid_AI_Workspace::clear_recovery( $req, $saved['token'] ), 'old acknowledgement cannot clear replacement even with same request id' );
 paid_check( $replacement === TZSEM_Paid_AI_Workspace::recent_team_request(), 'replacement remains intact' );
 TZSEM_Paid_AI_Workspace::clear_recovery( $req, $replacement['token'] );
+
+// #585: a draft may name the knowledge documents it used. Only a short id and a plain title are kept.
+$GLOBALS['pin'] = 'site-test';
+$GLOBALS['revoke'] = false;
+$draft = function ( $sources ) use ( $run ) {
+    $data = array( 'kind' => 'draft', 'text' => 'Use a pH-neutral cleaner on stone benches.', 'run_id' => $run );
+    if ( null !== $sources ) { $data['sources'] = $sources; }
+    $GLOBALS['reply'] = array( 'ok' => true, 'data' => $data );
+    return TZSEM_Paid_AI_Workspace::submit( 'draft', '00000000-0000-4000-8000-000000000021', 'How do I clean a stone bench?' );
+};
+$r = $draft( null );
+paid_check( ! empty( $r['ok'] ) && array() === $r['sources'], 'draft without sources key still works, with no sources' );
+$r = $draft( array( array( 'id' => 'stone-care.v2', 'title' => 'Stone and marble care' ), array( 'id' => 'chem-safety', 'title' => 'Chemical safety basics' ) ) );
+paid_check( ! empty( $r['ok'] ) && array( 'stone-care.v2' => 'Stone and marble care', 'chem-safety' => 'Chemical safety basics' ) === $r['sources'], 'valid sources are kept as id and title' );
+$r = $draft( array( array( 'title' => 'Stone and marble care', 'id' => 'stone-care.v2' ) ) );
+paid_check( ! empty( $r['ok'] ) && array( 'stone-care.v2' => 'Stone and marble care' ) === $r['sources'], 'valid sources do not depend on JSON property order' );
+$bad = array(
+    'empty list' => array(),
+    'not a list' => 'stone-care',
+    'keyed map' => array( 'a' => array( 'id' => 'a', 'title' => 'A' ) ),
+    'url in title' => array( array( 'id' => 'a', 'title' => 'See https://example.test' ) ),
+    'markup in title' => array( array( 'id' => 'a', 'title' => '<b>Stone</b>' ) ),
+    'empty title' => array( array( 'id' => 'a', 'title' => '  ' ) ),
+    'long title' => array( array( 'id' => 'a', 'title' => str_repeat( 'a', 121 ) ) ),
+    'bad id' => array( array( 'id' => '../etc', 'title' => 'Stone' ) ),
+    'extra field' => array( array( 'title' => 'Stone', 'id' => 'a', 'text' => 'Full document text' ) ),
+    'duplicate id' => array( array( 'id' => 'a', 'title' => 'One' ), array( 'id' => 'a', 'title' => 'Two' ) ),
+    'too many' => array_map( function ( $i ) { return array( 'id' => 'd' . $i, 'title' => 'Doc ' . $i ); }, range( 1, 6 ) ),
+);
+foreach ( $bad as $label => $sources ) {
+    $r = $draft( $sources );
+    paid_check( empty( $r['ok'] ) && 'invalid_response' === $r['status'] && ! isset( $r['text'] ), 'malformed sources refuse the whole draft: ' . $label );
+}
 exit( $failed ? 1 : 0 );

@@ -47,6 +47,7 @@ require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-rate-limit.php';
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-answer-box.php';
+require_once __DIR__ . '/../unit/fixtures/verified-paid-plan.php';
 
 define( 'SECRET', bin2hex( random_bytes( 32 ) ) ); // generated at run time, never a literal
 const SITE = 'site-a';
@@ -114,6 +115,7 @@ function connect_all() {
     TZSEM_Central_Tenant::connect( $body, $headers, SITE, SECRET, $now );
     TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
     TZSEM_AI_Connector::grant_consent( array( 'faq.read' ) );
+    tzsem_test_verified_paid_plan( SITE );
 }
 function calls() { return count( $GLOBALS['tz_calls'] ); }
 function with_limits( array $limits ) {

@@ -12,6 +12,7 @@ require_once __DIR__ . '/wp-stubs.php';
 require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
 require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services.php';
 require_once dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
+require_once __DIR__ . '/fixtures/verified-paid-plan.php';
 
 if ( ! function_exists( 'tzsem_assert' ) ) {
 	// Direct run (php tests/unit/test-ai-outage-degradation.php): minimal assert with the same contract as run.php.
@@ -60,6 +61,7 @@ function tzsem_outage_setup( $transport ) {
 	TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
 	TZSEM_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
 	tzsem_outage_pair( 'site-a', str_repeat( 'k', 48 ) );
+	tzsem_test_verified_paid_plan( 'site-a' );
 }
 
 /** Each outage shape a transport can produce, with the status the connector must map it to. */

@@ -173,7 +173,9 @@ try {
 	TZSEM_Central_Entitlements::refresh();
 	$before = $tzsem_hal_sent();
 	tzsem_hal_ok( 'downgrade: Agent Team calls stop once Central says Free', 'plan_required' === $tzsem_hal_ask( 'agent.run' )['status'] && $before === $tzsem_hal_sent() );
-	tzsem_hal_ok( 'downgrade: free hosted FAQ answers still work', 'ok' === $tzsem_hal_ask()['status'] );
+	foreach ( array( 'faq.answer', 'faq.embed_query', 'faq.suggest_batch', 'insight.monthly' ) as $feature ) {
+		tzsem_hal_ok( 'downgrade: ' . $feature . ' does not leave the site', 'plan_required' === $tzsem_hal_ask( $feature )['status'] && $before === $tzsem_hal_sent() );
+	}
 	$GLOBALS['tzsem_hal_central']['plan'] = 'agent_team';
 	TZSEM_Central_Entitlements::refresh();
 

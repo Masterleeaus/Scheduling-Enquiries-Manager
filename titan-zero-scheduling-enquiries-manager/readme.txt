@@ -8,7 +8,7 @@ Stable tag: 3.1.0
 License: GPL-2.0-only
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Bookings, calendars, booking pages and missed-call text-back for service businesses. Works on its own, with optional Titan Zero services.
+Local bookings, enquiries, calendars and Smart Tasks for service businesses. Optional Titan Zero hosted services.
 
 == Description ==
 
@@ -133,9 +133,9 @@ No. They are examples. You can edit each price, and each answer, before the pres
 
 = Does this version use AI? =
 
-Yes. The basic AI features are free and run on your own site: enquiry triage, urgency and spam signals, answers from your own approved FAQ and business details, and suggested replies for staff to review. They do not send anything to an outside service.
+Local deterministic Smart Tasks and approved knowledge rules run on your own site: enquiry triage, urgency and spam signals, answers from your own approved FAQ and business details, and suggested replies for staff to review. They do not send anything to an outside service.
 
-The optional hosted AI service is off by default. Nothing is sent to it until you connect your site with a pairing code and grant consent for each type of data on the AI Services screen. You can withdraw consent or disconnect at any time. See External services for what is sent.
+Standalone Free is intended to make no requests to Titan Zero. Optional hosted processing requires an active paid service, explicit connection and consent; see release and provider disclosures below.
 
 = Will my bookings be removed if I delete the plugin? =
 
@@ -179,18 +179,9 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 == Hosted AI ==
 
-Hosted AI is optional. The plugin installs, takes bookings and runs every on-site feature without it, and with no Titan Zero account it sends nothing to Titan Zero. It is part of this one plugin: there is no separate package or licence key, and no on-site feature is locked.
+The standalone plugin requires no Titan Zero account, licence key or hosted AI. Its local rules, booking and enquiry tools remain available without a connection. The paid service architecture is documented at https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579 and is subject to separate activation tests. Do not rely on unverified hosted capabilities.
 
-To turn it on, an administrator enters the pairing code from their Titan Zero account on the AI Services screen, then ticks the types of data the service may receive. Nothing is sent before both steps, and the pairing code is the only thing typed in. The screen shows whether the site is paired, until when, and why a pairing stopped (it expired, Titan Zero ended it, or the site's ID changed). Moving the site to another Titan Zero company needs a code from that company and a tick to confirm; the old plan and consent are cleared.
-
-Consent can be withdrawn, or the site disconnected, on the same screen at any time. If Titan Zero ends the pairing, the plugin removes the pairing, site key, consent and cached plan and sends nothing more. If the service cannot be reached or the monthly allowance is used up, the plugin falls back to its local rules and bookings keep working. AI only answers questions and proposes free times: a booking is saved only through the plugin's booking form, after the customer confirms it.
-
-== Titan Zero products ==
-
-Titan Zero Scheduling & Enquiries Manager is free and works without an account. Two optional paid hosted services are available from Titan Zero:
-
-* AI Assistant: hosted conversational AI. https://titanzero.io/frontdeskai/
-* AI Agent Team: hosted agent service. https://titanzero.io/frontdeskagent/
+Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. Customer-owned AI and supported messaging/phone provider accounts are billed directly by providers; no included provider usage. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
 
 Terms: https://titanzero.io/scheduling-enquiries-terms/
 Privacy: https://titanzero.io/privacy/
@@ -239,15 +230,15 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    Purpose: sending approved missed-call and escalation texts.
 
-6. Supercharged account pairing (optional, off until you enter a pairing code)
+6. Titan Zero account pairing (optional, off until you enter a pairing code)
 
-   What it is: Supercharged (titanzero.pro), the Titan Zero business platform run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
+   What it is: Titan Zero (titanzero.pro), the Titan Zero business platform run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
 
-   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. Then, once an hour while paired, to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (Free, AI Assistant or AI Agent Team). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
+   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. For an explicitly connected paid site, the existing entitlement-check mechanism uses to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (paid Assistant or Team; Free local operation does not require a plan check). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
 
    Kept on this site: the paired company, the pairing dates, the site key and the last plan check. A pairing lasts 365 days. The pairing code is not stored.
 
-   How to stop it: press Disconnect on the AI Services screen. If Supercharged stops accepting the site, the plugin removes the pairing at the next plan check and says so.
+   How to stop it: press Disconnect on the AI Services screen. If Titan Zero stops accepting the site, the plugin removes the pairing at the next plan check and says so.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
@@ -255,9 +246,9 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 7. Titan Zero hosted AI service (optional, off until paired and consented)
 
-   What it is: the Titan Zero hosted AI service (superchargedat.work), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The service chooses the AI model provider; the plugin holds no provider key and contacts no model provider itself.
+   What it is: the Titan Zero hosted AI service (titanzero.pro), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The paid target uses a customer-owned provider account configured on Titan Zero; the plugin holds no model provider key and contacts no model provider itself.
 
-   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. In this version the only request is an FAQ answer when a visitor's question is not covered by your own approved answers: it sends the question and its language, and needs the FAQ data type to be ticked. The paid AI Assistant and AI Agent Team features would send only the ticked data types; nothing in this version calls them. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
 
    Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 

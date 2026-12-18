@@ -124,6 +124,10 @@ final class TZSEM_Setup_Page {
 			foreach ( $group['steps'] as $key => $step ) {
 				$status = $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' );
 				$source = 'self' === $step['source'] ? ' (' . __( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')' : '';
+				if ( ! empty( $step['detect'] ) ) {
+					// Issue #558: say when the plugin found the step itself, so the owner knows no manual mark is needed.
+					$source = ! empty( $detected[ $key ] ) ? ' (' . __( 'found automatically', 'titan-zero-scheduling-enquiries-manager' ) . ')' : ' (' . __( 'found automatically, or you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')';
+				}
 				echo '<li><strong>' . esc_html( $step['label'] ) . '</strong>: ' . esc_html( $status ) . esc_html( $source ) . '<br><span class="description">' . esc_html( $step['hint'] ) . '</span></li>';
 			}
 			echo '</ol>';

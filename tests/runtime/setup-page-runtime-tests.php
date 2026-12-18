@@ -53,8 +53,37 @@ $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: a self-reported step shows done once marked', false !== strpos( $sp_html, 'Operating hours</strong>: Done (you mark this)' ) );
 tzsem_sp_ok( 'setup-page: a self-reported step is not done by default', false !== strpos( $sp_html, 'Configure reminders</strong>: To do (you mark this)' ) );
 // Issue #558: configured, published and tested are shown apart; a marked hours step counts toward Configured only.
+$sp_booking_opt    = class_exists( 'TZSEM_Client_Portal' ) ? TZSEM_Client_Portal::OPT_BOOKING_PAGE : 'tz_sem_booking_page_id';
+$sp_booking_before = get_option( $sp_booking_opt, null );
+delete_option( $sp_booking_opt );
+$sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: steps are grouped by launch stage', false !== strpos( $sp_html, 'tzsem-setup-stage-configure' ) && false !== strpos( $sp_html, 'tzsem-setup-stage-publish' ) && false !== strpos( $sp_html, 'tzsem-setup-stage-test' ) );
 tzsem_sp_ok( 'setup-page: published stage is not done by configuration alone', false !== strpos( $sp_html, 'Published: 0 of 1' ) );
+
+// Issue #558: the booking page made on Forms & portal counts as published once it is live with the booking shortcode.
+$sp_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Setup check booking page', 'post_content' => '[tz_sem_booking_page]' ) );
+if ( $sp_page && ! is_wp_error( $sp_page ) ) {
+	update_option( $sp_booking_opt, (int) $sp_page, false );
+	$sp_html = $sp_render();
+	tzsem_sp_ok( 'setup-page: a published booking page is found automatically', false !== strpos( $sp_html, 'Publish the booking form</strong>: Done (found automatically)' ) && false !== strpos( $sp_html, 'Published: 1 of 1' ) );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'draft' ) );
+	$sp_html = $sp_render();
+	tzsem_sp_ok( 'setup-page: a draft booking page does not count as published', false !== strpos( $sp_html, 'Publish the booking form</strong>: To do (found automatically, or you mark this)' ) && false !== strpos( $sp_html, 'Published: 0 of 1' ) );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'publish', 'post_password' => 'fixture-only' ) );
+	$sp_html = $sp_render();
+	tzsem_sp_ok( 'setup-page: a protected booking page is not automatically counted', false === TZSEM_Setup_Checklist::booking_page_published() && false !== strpos( $sp_html, 'Published: 0 of 1' ) );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_password' => '', 'post_content' => '[[tz_sem_booking_page]]' ) );
+	tzsem_sp_ok( 'setup-page: a literal booking shortcode does not count', false === TZSEM_Setup_Checklist::booking_page_published() );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_content' => '[[tz_sem_booking_page]] [tz_sem_booking_page]' ) );
+	tzsem_sp_ok( 'setup-page: a real shortcode still counts beside a literal one', true === TZSEM_Setup_Checklist::booking_page_published() );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'publish', 'post_content' => 'No form here.' ) );
+	tzsem_sp_ok( 'setup-page: a published page without the booking shortcode does not count', false === TZSEM_Setup_Checklist::booking_page_published() );
+	wp_delete_post( (int) $sp_page, true );
+} else {
+	tzsem_sp_ok( 'setup-page: booking page fixture created', false, 'wp_insert_post failed' );
+}
+if ( null === $sp_booking_before ) { delete_option( $sp_booking_opt ); } else { update_option( $sp_booking_opt, $sp_booking_before, false ); }
+$sp_html = $sp_render();
 
 // 3. Progress records: off by default, nothing written; on, done steps are stamped; off again, nothing new.
 $sp_html = $sp_render();

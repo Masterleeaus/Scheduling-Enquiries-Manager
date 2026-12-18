@@ -49,17 +49,57 @@ final class TZSEM_Setup_Checklist {
 		return true === $opt_in && ( ! empty( $detected['services'] ) || ! empty( $detected['calendar'] ) );
 	}
 
-	/** Step key => label, how it is known, and what it means. Order is the order on screen. */
+	/**
+	 * Step key => label, how it is known, what it means, and its launch stage. Order is the order on screen.
+	 *
+	 * Stage (issue #558) separates what is configured, what is published to customers and what has been tested,
+	 * so a site with every setting saved is not shown as ready to take bookings before the form is on a page and
+	 * one booking has gone through. Stages are display groups only; done is still decided by evaluate().
+	 */
 	public static function steps() {
 		return array(
-			'services'     => array( 'label' => __( 'Service catalogue', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'hint' => __( 'Add the services you offer. At least one service must exist.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'calendar'     => array( 'label' => __( 'Staff and calendar', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'hint' => __( 'Create a calendar (booking form) for the people or places you book.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'hours'        => array( 'label' => __( 'Operating hours', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'hint' => __( 'Set your own hours. None are assumed.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'form'         => array( 'label' => __( 'Publish the booking form', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'hint' => __( 'Place the booking form on a page customers can reach. This is not checked automatically.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'test_booking' => array( 'label' => __( 'Make a test booking', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'hint' => __( 'Book once from the public form to check the whole path. Any booking counts, so a real one works too.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'customer'     => array( 'label' => __( 'View a customer record', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'hint' => __( 'Open a customer record to see what is stored.', 'titan-zero-scheduling-enquiries-manager' ) ),
-			'reminders'    => array( 'label' => __( 'Configure reminders', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'hint' => __( 'Choose when customers get reminders, or leave them off.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'services'     => array( 'label' => __( 'Service catalogue', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'configure', 'hint' => __( 'Add the services you offer. At least one service must exist.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'calendar'     => array( 'label' => __( 'Staff and calendar', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'configure', 'hint' => __( 'Create a calendar (booking form) for the people or places you book.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'hours'        => array( 'label' => __( 'Operating hours', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'configure', 'hint' => __( 'Set your own hours. None are assumed.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'form'         => array( 'label' => __( 'Publish the booking form', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'publish', 'hint' => __( 'Place the booking form on a page customers can reach. This is not checked automatically.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'test_booking' => array( 'label' => __( 'Make a test booking', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'test', 'hint' => __( 'Book once from the public form to check the whole path. Any booking counts, so a real one works too.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'customer'     => array( 'label' => __( 'View a customer record', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'detected', 'stage' => 'test', 'hint' => __( 'Open a customer record to see what is stored.', 'titan-zero-scheduling-enquiries-manager' ) ),
+			'reminders'    => array( 'label' => __( 'Configure reminders', 'titan-zero-scheduling-enquiries-manager' ), 'source' => 'self', 'stage' => 'configure', 'hint' => __( 'Choose when customers get reminders, or leave them off.', 'titan-zero-scheduling-enquiries-manager' ) ),
 		);
+	}
+
+	/** Launch stage key => heading, in the order a site goes through them (issue #558). */
+	public static function stages() {
+		return array(
+			'configure' => __( 'Configured', 'titan-zero-scheduling-enquiries-manager' ),
+			'publish'   => __( 'Published', 'titan-zero-scheduling-enquiries-manager' ),
+			'test'      => __( 'Tested', 'titan-zero-scheduling-enquiries-manager' ),
+		);
+	}
+
+	/**
+	 * Groups evaluated steps by launch stage (issue #558). Pure PHP.
+	 *
+	 * @param array $steps Output of evaluate()['steps'].
+	 * @return array stage => label, steps (key => step), done, total, complete. Every stage is present, in stages() order.
+	 */
+	public static function by_stage( $steps ) {
+		$out = array();
+		foreach ( self::stages() as $stage => $label ) {
+			$out[ $stage ] = array( 'label' => $label, 'steps' => array(), 'done' => 0, 'total' => 0, 'complete' => false );
+		}
+		$catalogue = self::steps();
+		foreach ( (array) $steps as $key => $step ) {
+			if ( ! isset( $catalogue[ $key ] ) || ! is_array( $step ) ) { continue; }
+			$stage = $catalogue[ $key ]['stage'];
+			$out[ $stage ]['steps'][ $key ] = $step;
+			$out[ $stage ]['total']++;
+			if ( ! empty( $step['done'] ) ) { $out[ $stage ]['done']++; }
+		}
+		foreach ( $out as $stage => $group ) {
+			$out[ $stage ]['complete'] = $group['total'] > 0 && $group['done'] === $group['total'];
+		}
+		return $out;
 	}
 
 	/**

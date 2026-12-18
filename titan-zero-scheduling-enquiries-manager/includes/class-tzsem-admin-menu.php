@@ -421,7 +421,21 @@ final class TZSEM_Admin_Menu {
         foreach ( $steps as $step ) {
             echo '<li class="' . ( $step['done'] ? 'is-done' : '' ) . '">' . esc_html( $step['label'] ) . '</li>';
         }
-        echo '</ul></div>';
+        echo '</ul>';
+        // Issue #558: basic configuration above is not the same as being live. Show the launch checklist by stage, from
+        // the same source as Get started, so saved settings are never read as a published, tested booking path.
+        if ( current_user_can( 'manage_options' ) && class_exists( 'TZSEM_Setup_Checklist', false ) ) {
+            $manual = get_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array() );
+            $launch = TZSEM_Setup_Checklist::evaluate( TZSEM_Setup_Checklist::facts(), is_array( $manual ) ? $manual : array() );
+            $parts  = array();
+            foreach ( TZSEM_Setup_Checklist::by_stage( $launch['steps'] ) as $group ) {
+                if ( 0 === $group['total'] ) { continue; }
+                /* translators: 1: stage name (Configured, Published or Tested), 2: steps done in the stage, 3: steps in the stage. */
+                $parts[] = sprintf( __( '%1$s %2$d of %3$d', 'titan-zero-scheduling-enquiries-manager' ), $group['label'], $group['done'], $group['total'] );
+            }
+            echo '<p class="tzsem-muted tzsem-launch-stages"><a href="' . esc_url( admin_url( 'admin.php?page=tzsem-get-started' ) ) . '">' . esc_html__( 'Launch checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</a>: ' . esc_html( implode( ' · ', $parts ) ) . '</p>';
+        }
+        echo '</div>';
         if ( $can_set && ! $ready ) {
             echo '<div class="tzsem-welcome-action"><a class="tzsem-btn tzsem-btn-primary" href="' . esc_url( self::setup_url() ) . '">' . esc_html__( 'Continue setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
         } elseif ( $ready && current_user_can( 'manage_options' ) ) {

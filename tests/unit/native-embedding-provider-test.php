@@ -27,6 +27,8 @@ final class TZSEM_AI_Connector {
     public static $reply = array( 'ok' => true, 'data' => array( 'embedding' => array( 0.3, 0.4 ) ) );
     public static $revoke = false;
     public static $during_request = null;
+    public static $left = 800;
+    public static function budget_left( $key ) { return 'embedding' === $key ? self::$left : 0; }
     public static function request( $feature, $data ) {
         self::$calls[] = array( $feature, $data );
         if ( is_callable( self::$during_request ) ) { call_user_func( self::$during_request ); }
@@ -96,6 +98,20 @@ foreach ( array( 'dedicated', 'scope', 'hold', 'pairing' ) as $denial ) {
 TZSEM_Central_Tenant::$paired = true;
 $r = $search->answer( 'rainwater drainage' );
 check_embedding( 'answered' === $r['status'] && 1 === $r['model_calls'] && $before + 1 === count( TZSEM_AI_Connector::$calls ), 'same query recovers after consent and pairing restored' );
+// One ledger (#542): the connector budget meters native calls, so the search keeps no counter of its own for them.
+check_embedding( null === $mem->read( TZSEM_FAQ_Search::BUDGET_KEY, 1, null ), 'native index and query write no second local counter' );
+check_embedding( 800 === $p->allowance_left(), 'native allowance reads the connector embedding budget' );
+$mem->write( TZSEM_FAQ_Search::BUDGET_KEY, 1, array( 'month' => gmdate( 'Y-m' ), 'count' => TZSEM_FAQ_Search::EMBED_MONTHLY_LIMIT ) );
+$before = count( TZSEM_AI_Connector::$calls );
+$r = $search->answer( 'rainwater drainage outlet' );
+check_embedding( 'answered' === $r['status'] && $before + 1 === count( TZSEM_AI_Connector::$calls ), 'a full stale local counter no longer blocks the metered native path' );
+TZSEM_AI_Connector::$left = 0;
+$before = count( TZSEM_AI_Connector::$calls );
+$r = $search->answer( 'rainwater drainage pipe' );
+check_embedding( 'no_answer' === $r['status'] && 'budget_exhausted' === $r['reason'] && 0 === $r['model_calls'] && $before === count( TZSEM_AI_Connector::$calls ), 'connector budget at zero: no call and no attempt counted' );
+$known = $search->answer( 'Do you offer gutter cleaning?' );
+check_embedding( 'answered' === $known['status'] && 0 === $known['model_calls'], 'deterministic FAQ survives a used-up connector budget' );
+TZSEM_AI_Connector::$left = 800;
 // Real Knowledge Builder publication projection changes while native transport is in flight.
 $GLOBALS['native_kb_option'] = array();
 function get_option( $key, $default = false ) {

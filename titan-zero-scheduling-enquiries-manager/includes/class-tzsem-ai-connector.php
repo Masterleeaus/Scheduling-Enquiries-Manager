@@ -157,6 +157,18 @@ final class TZSEM_AI_Connector {
         // Hosted AI Assistant and AI Agent Team follow the site's plan from Central. Without it nothing is sent.
         if ( isset( $def['level'] ) && ! self::plan_allows( $def['level'] ) ) { return self::result( 'plan_required' ); }
 
+        // Pairing alone does not authorize native hosted FAQ embeddings (#542).
+        if ( 'faq.embed_query' === $feature ) {
+            $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 0;
+            if ( $company < 1 || ! class_exists( 'TZSEM_Central_Entitlements' ) ||
+                 $cfg['site_id'] !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ||
+                 ! self::plan_allows( self::TIER_ASSIST ) ) { return self::result( 'plan_required' ); }
+            if ( ! class_exists( 'TZSEM_Scoped_Store' ) ||
+                 true !== TZSEM_Scoped_Store::get( 'tz_sem_faq_embedding_consent', false, $company ) ) {
+                return self::result( 'consent_required' );
+            }
+        }
+
         $body = wp_json_encode( array(
             'contract' => self::CONTRACT,
             'site'     => $cfg['site_id'],
@@ -324,6 +336,20 @@ final class TZSEM_AI_Connector {
     public static function usage( $period = '' ) {
         $period = '' === $period ? gmdate( 'Y-m' ) : (string) $period;
         return self::read_usage( $period );
+    }
+
+    /**
+     * Units left this month in one named budget, read only (#542). This is the plugin's one local ledger for
+     * metered hosted calls; callers use it to skip a call that request() would refuse anyway, and keep no
+     * counter of their own. An unknown budget has no units. The hosted service's cap stays authoritative.
+     */
+    public static function budget_left( $key ) {
+        $limits = self::budget_limits();
+        $key    = (string) $key;
+        if ( ! isset( $limits[ $key ] ) ) { return 0; }
+        $usage = self::read_usage( gmdate( 'Y-m' ) );
+        $used  = isset( $usage['budget'][ $key ] ) ? (int) $usage['budget'][ $key ] : 0;
+        return max( 0, $limits[ $key ] - $used );
     }
 
     /**

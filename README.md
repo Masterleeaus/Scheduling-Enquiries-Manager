@@ -2,7 +2,22 @@
 
 **18 December 2026 | [Product #579](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579) · [Titan Zero roadmap #615](https://github.com/Masterleeaus/Titan-Zero/issues/615)**
 
-One independently useful WordPress plugin and one optional hosted platform. Titan Zero at https://titanzero.pro is the only business application; https://titanzero.io is its public website. WordPress is an acquisition and website integration channel, not a required dependency for direct Titan Zero customers. No separate Pro ZIP or paid lock on bundled local PHP. Preserve existing plugin slugs, options, shortcodes, upstream credits and upgrade compatibility.
+The first of five independently useful WordPress plugins connected to one optional hosted platform. Titan Zero at https://titanzero.pro is the only business application; https://titanzero.io is its public website. WordPress is an acquisition and website integration channel, not a required dependency for direct Titan Zero customers. No separate Pro ZIP or paid lock on bundled local PHP. Preserve existing plugin slugs, options, shortcodes, upstream credits and upgrade compatibility.
+
+
+## Titan Zero WordPress plugin suite
+
+**Five independent plugins, one business operating system.** See the [canonical suite specification](https://github.com/Masterleeaus/Titan-Zero/blob/main/docs/WORDPRESS_PLUGIN_SUITE.md) and [suite roadmap #1121](https://github.com/Masterleeaus/Titan-Zero/issues/1121).
+
+| Proposed release | Product / repository | Local purpose | Optional hosted workflow |
+| --- | --- | --- | --- |
+| 1 | [Scheduling & Enquiries Manager](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager) | Booking, enquiries, customers, reminders | Enquiry/booking to payment |
+| 2 | [Titan Quotes](https://github.com/Masterleeaus/Titan-Quotes) | Cleaning cost calculator, estimate requests | Estimate to three-tier quote |
+| 3 | [Titan Checklists](https://github.com/Masterleeaus/Titan-Checklists) | Cleaning checklists, inspections, evidence | Completion to QA/invoice draft |
+| 4 | [Titan Money](https://github.com/Masterleeaus/Titan-Money) | Manual invoices and payment tracking | Completion to collected payment |
+| 5 | [Titan Safety](https://github.com/Masterleeaus/Titan-Safety) | Reviewed methods, surfaces and SDS reference | Cited knowledge; method planning subject to approval |
+
+All five work independently and permanently locally; no mandatory sibling or Titan account. Optional hosted workflows use one verified site/company binding, bundled versioned connector, native subscription, AI budget, trial ledger and canonical record writers. Scheduling provides direct paid access to native quotes, invoices and payments without installing siblings. Existing Assistant and Team pricing and approval rules remain unchanged. No local trialware, duplicate ledger, AI/RAG/workforce, or sixth required connector. The first plugin and core MVP remain independent release priorities; Safety remains conditional on owner and qualified content approval. See [trial #1120](https://github.com/Masterleeaus/Titan-Zero/issues/1120), [workflow products #1113](https://github.com/Masterleeaus/Titan-Zero/issues/1113) and [connector #597](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/597).
 
 ## Free and paid boundaries
 - **Free:** local booking/calendars, enquiries, customers, service catalogue, portal, approved FAQ, local notifications and deterministic Smart Tasks. No Titan account, hosted inference/embedding/insight/telemetry/Smart Task reporting, remote licence or artificial local caps. Existing explicitly configured third-party local integrations remain optional and disclosed; no Titan-funded usage. Standalone booking works network-denied. No new local advanced quote/invoice/payment engine.

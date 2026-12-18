@@ -52,6 +52,12 @@ function wp_unslash( $v ) { return $v; }
 function wp_safe_redirect( $u ) { throw new RuntimeException( 'redirect:' . $u ); }
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
+function menu_page_url( $slug, $display = true ) {
+    $url = in_array( $slug, array( 'tz_sem_addons', 'tzsem-paid-ai-workspace' ), true )
+        ? admin_url( 'admin.php?page=' . rawurlencode( $slug ) ) : '';
+    if ( $display ) { echo esc_url( $url ); }
+    return $url;
+}
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function sanitize_text_field( $s ) { return is_string( $s ) ? trim( strip_tags( $s ) ) : ''; }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
@@ -188,9 +194,14 @@ function lg_central_plan( $raw, $request ) {
     $c = $GLOBALS['lg_central'];
     $GLOBALS['lg_central']['gets'][] = $request;
     if ( 200 !== $c['plan_http'] ) { return array( 'status_code' => $c['plan_http'], 'body' => json_encode( array( 'error' => 'unauthenticated' ) ) ); }
-    return array( 'status_code' => 200, 'body' => json_encode( array(
-        'contract' => 'tzfd-entitlements/1', 'site' => $request['headers']['X-TZFD-Site'], 'plan_level' => $c['plan'],
-    ) ) );
+    // Signed as Supercharged signs plan replies (server PR #1018); an unsigned paid level is refused (issue #551).
+    $body  = json_encode( array( 'contract' => 'tzfd-entitlements/1', 'site' => $request['headers']['X-TZFD-Site'], 'plan_level' => $c['plan'] ) );
+    $ts    = (string) time();
+    $nonce = $request['headers']['X-TZFD-Nonce'];
+    return array( 'status_code' => 200, 'body' => $body, 'headers' => array(
+        'X-TZFD-Contract' => 'tzfd-entitlements/1', 'X-TZFD-Timestamp' => $ts, 'X-TZFD-Nonce' => $nonce,
+        'X-TZFD-Signature' => TZSEM_Central_Tenant::sign( $c['secret'], $ts, $nonce, $body ),
+    ) );
 }
 
 /**

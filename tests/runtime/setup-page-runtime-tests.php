@@ -52,6 +52,9 @@ update_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array( 'hours' => true, 're
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: a self-reported step shows done once marked', false !== strpos( $sp_html, 'Operating hours</strong>: Done (you mark this)' ) );
 tzsem_sp_ok( 'setup-page: a self-reported step is not done by default', false !== strpos( $sp_html, 'Configure reminders</strong>: To do (you mark this)' ) );
+// Issue #558: configured, published and tested are shown apart; a marked hours step counts toward Configured only.
+tzsem_sp_ok( 'setup-page: steps are grouped by launch stage', false !== strpos( $sp_html, 'tzsem-setup-stage-configure' ) && false !== strpos( $sp_html, 'tzsem-setup-stage-publish' ) && false !== strpos( $sp_html, 'tzsem-setup-stage-test' ) );
+tzsem_sp_ok( 'setup-page: published stage is not done by configuration alone', false !== strpos( $sp_html, 'Published: 0 of 1' ) );
 
 // 3. Progress records: off by default, nothing written; on, done steps are stamped; off again, nothing new.
 $sp_html = $sp_render();

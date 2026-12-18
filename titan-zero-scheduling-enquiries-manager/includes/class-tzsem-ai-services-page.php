@@ -187,6 +187,9 @@ final class TZSEM_AI_Services_Page {
             case 'unauthenticated':
                 /* translators: %s: date and time in UTC */
                 return sprintf( __( 'Supercharged did not accept this site at %s, so the site is on Free. The site may have been disconnected in Supercharged, or its secret replaced. Pair again with a new code.', 'titan-zero-scheduling-enquiries-manager' ), $when );
+            case 'unsigned_paid_refused':
+                /* translators: %s: date and time in UTC */
+                return sprintf( __( 'Supercharged reported a paid plan at %s without a signature, so it was not applied. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
             case 'offline':
             case 'rate_limited':
             case 'unavailable':

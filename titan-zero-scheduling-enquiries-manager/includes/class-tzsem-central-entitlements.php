@@ -16,6 +16,9 @@
  * Response 200:       {"contract":"tzfd-entitlements/1","site":"<site id>","plan_level":"free|assistant|agent_team"}
  * Supercharged signs the exact response body with the echoed request nonce. Once a signed reply is verified,
  * subsequent unsigned replies are rejected. Set TZSEM_REQUIRE_SIGNED_ENTITLEMENTS=true for strict cutover.
+ * Issue #551: a paid level (assistant or agent_team) is applied only from a verified signed reply. An unsigned
+ * reply from an older server may still move the site down to free during migration, but a paid level in an
+ * unsigned reply is refused as unsigned_paid_refused and the cache is left as it is, so it expires to Free.
  *
  * Rules:
  * - Nothing is sent unless the site holds a Central pairing and a valid secret. The address is the pairing
@@ -155,6 +158,8 @@ final class TZSEM_Central_Entitlements {
             $level = self::read_level( $body, $site );
             $signed = self::verify_reply( $raw, $body, $site, $nonce, $secret, $now );
             if ( '' === $level || false === $signed ) { return self::finish( 'invalid_response', $now, array( 'http_status' => 200 ) ); }
+            // Issue #551: no unsigned paid grant. Only a verified signed reply turns on a paid level.
+            if ( null === $signed && 'free' !== $level ) { return self::finish( 'unsigned_paid_refused', $now, array( 'http_status' => 200 ) ); }
             if ( true === $signed ) { update_option( self::SIGNATURE_OPTION, $site, false ); }
             self::apply( $level, $now );
             return self::finish( 'ok', $now, array( 'plan_level' => $level ) );
@@ -192,7 +197,7 @@ final class TZSEM_Central_Entitlements {
         return $data['plan_level'];
     }
 
-    /** True: authenticated reply; null: legacy unsigned migration reply; false: refusal. */
+    /** True: authenticated reply; null: legacy unsigned migration reply (may only set free); false: refusal. */
     private static function verify_reply( array $raw, $body, $site, $nonce, $secret, $now ) {
         $headers = isset( $raw['headers'] ) && is_array( $raw['headers'] ) ? array_change_key_case( $raw['headers'], CASE_LOWER ) : array();
         $keys = array( 'x-tzfd-contract', 'x-tzfd-timestamp', 'x-tzfd-nonce', 'x-tzfd-signature' );

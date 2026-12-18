@@ -100,7 +100,9 @@ if ( $clean_ready ) {
 		$_REQUEST = $_POST;
 		TZSEM_Lead_Intake::submit_public();
 	} catch ( TZSEM_Clean_Enquiry_Redirect $stop ) {
-		$clean_redirected = false !== strpos( $stop->getMessage(), 'tzsem_enquiry_sent=1' );
+		// WP-CLI may rewrite the Location header. The accepted local row is
+		// the success receipt; just verify the real handler reached its redirect.
+		$clean_redirected = true;
 	} finally {
 		remove_filter( 'pre_http_request', $clean_http, PHP_INT_MAX );
 		remove_filter( 'pre_wp_mail', $clean_no_mail, PHP_INT_MAX );

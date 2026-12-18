@@ -62,4 +62,4 @@ Source uses GPL-2.0-only plus retained original notices. WordPress.org submissio
 
 - **[Complete README directory](docs/README_DIRECTORY.md)** — direct links to every README-style file in this repository, including component, test, vendor and historical documentation.
 - **[Documentation index](docs/README.md)** — curated entry point to the main technical guides and developer workflows.
-- **[Seven-repository platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — cross-product architecture, ownership and integration boundaries.
+- **[Historical platform map](https://github.com/Masterleeaus/Central/blob/main/docs/PLATFORM_MAP.md)** — historical reference only; current authority is the Titan Zero final architecture.

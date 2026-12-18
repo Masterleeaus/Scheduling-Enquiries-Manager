@@ -132,7 +132,7 @@ jobs:
           mkdir -p "$(dirname "$WP_CLI")"
           curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
           if [ "$WP_VERSION" = "latest" ]; then WP_ZIP_URL=https://wordpress.org/latest.zip; else WP_ZIP_URL="https://wordpress.org/wordpress-$WP_VERSION.zip"; fi
-          curl -sS -o wordpress.zip "$WP_ZIP_URL"
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip "$WP_ZIP_URL"
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
       - name: Create database and install WordPress
         run: |
@@ -478,7 +478,7 @@ jobs:
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
           curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-          curl -sS -o wordpress.zip https://wordpress.org/latest.zip
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
       - name: Create database and install WordPress (empty site, no plugin yet)
         run: |
@@ -532,7 +532,7 @@ jobs:
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
           curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-          curl -sS -o wordpress.zip https://wordpress.org/latest.zip
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
       - name: Create database and install WordPress
         run: |

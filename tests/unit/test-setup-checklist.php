@@ -28,6 +28,32 @@ function tzsem_test_setup_checklist() {
 	$all = $C::evaluate( array( 'services' => true, 'calendar' => true, 'test_booking' => true, 'customer' => true ), array( 'hours' => true, 'form' => true, 'reminders' => true ) );
 	tzsem_assert( true === $all['complete'] && 7 === $all['done_count'] && 7 === $all['total'], 'all seven done is complete' );
 
+	// Launch stages (issue #558): configured, published and tested are counted apart.
+	tzsem_assert_same( array( 'configure', 'publish', 'test' ), array_keys( $C::stages() ), 'stages run configure, publish, test' );
+	foreach ( $steps as $key => $step ) {
+		tzsem_assert( isset( $C::stages()[ $step['stage'] ?? '' ] ), 'step has a known stage: ' . $key );
+	}
+	tzsem_assert_same( array( 'form' ), array_keys( array_filter( $steps, function ( $s ) { return 'publish' === $s['stage']; } ) ), 'publishing the form is the published stage' );
+	tzsem_assert_same( array( 'test_booking', 'customer' ), array_keys( array_filter( $steps, function ( $s ) { return 'test' === $s['stage']; } ) ), 'test booking and customer record are the tested stage' );
+
+	$empty_stages = $C::by_stage( $none['steps'] );
+	tzsem_assert_same( array( 'configure', 'publish', 'test' ), array_keys( $empty_stages ), 'every stage is reported, in order' );
+	tzsem_assert( 4 === $empty_stages['configure']['total'] && 1 === $empty_stages['publish']['total'] && 2 === $empty_stages['test']['total'], 'stage totals add up to the seven steps' );
+	tzsem_assert( 0 === $empty_stages['configure']['done'] && false === $empty_stages['configure']['complete'], 'an empty site has no stage done' );
+
+	$configured_only = $C::evaluate( array( 'services' => true, 'calendar' => true ), array( 'hours' => true, 'reminders' => true ) );
+	$cfg_stages = $C::by_stage( $configured_only['steps'] );
+	tzsem_assert( true === $cfg_stages['configure']['complete'] && false === $cfg_stages['publish']['complete'] && false === $cfg_stages['test']['complete'], 'saved settings complete configure only, not publish or test' );
+	tzsem_assert( false === $configured_only['complete'], 'a configured site is not a complete launch checklist' );
+
+	$all_stages = $C::by_stage( $all['steps'] );
+	tzsem_assert( $all_stages['configure']['complete'] && $all_stages['publish']['complete'] && $all_stages['test']['complete'], 'all seven done completes every stage' );
+	tzsem_assert_same( array( 'services', 'calendar', 'hours', 'reminders' ), array_keys( $all_stages['configure']['steps'] ), 'steps keep catalogue order inside a stage' );
+
+	$odd = $C::by_stage( array( 'unknown' => array( 'done' => true ), 'form' => 'not-a-step', 'services' => array( 'done' => true ) ) );
+	tzsem_assert( 1 === $odd['configure']['done'] && 0 === $odd['publish']['total'], 'unknown keys and malformed steps are ignored' );
+	tzsem_assert_same( false, $odd['publish']['complete'], 'a stage with no steps is never complete' );
+
 	// Progress records: no consent, no writes; consent, first completion time kept.
 	$now = 1800000000;
 	tzsem_assert_same( array(), $C::record( false, array(), $detected['steps'], $now ), 'without consent nothing is recorded' );

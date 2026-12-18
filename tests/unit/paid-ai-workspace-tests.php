@@ -54,7 +54,7 @@ final class TZSEM_Central_Tenant {
 final class TZSEM_AI_Services {
     const OPTION = 'plan';
     public static function resolve( $data, $company ) {
-        return array( 'assistant' => in_array( $GLOBALS['level'], array( 'assistant', 'agent_team' ), true ), 'agent_team' => 'agent_team' === $GLOBALS['level'] );
+        return array( 'assistant' => in_array( $GLOBALS['level'], array( 'assistant', 'agent_team' ), true ), 'agent_team' => 'agent_team' === $GLOBALS['level'], 'reason' => $GLOBALS['plan_reason'] ?? 'active' );
     }
 }
 final class TZSEM_AI_Connector {
@@ -202,6 +202,17 @@ paid_check( count( array_unique( $texts ) ) === count( $texts ), 'each unmet req
 foreach ( array( 'not_connected', 'consent_required', 'plan_unverified', 'scope_missing', 'company_unresolved' ) as $recovery ) {
     paid_check( false !== strpos( $texts[ $recovery ], 'in Intelligence.' ), 'recovery points to the current Intelligence menu: ' . $recovery );
 }
+// A valid site pin may outlive the cached plan; the recovery message must not call it a current plan.
+$GLOBALS['level'] = 'free_ai';
+foreach ( array( 'cache_expired' => 'plan_unverified', 'revoked' => 'plan_inactive', 'company_mismatch' => 'company_unresolved' ) as $reason => $expected ) {
+    $GLOBALS['plan_reason'] = $reason;
+    paid_check( $expected === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'pinned Team plan reports ' . $reason . ' without granting context' );
+}
+$GLOBALS['level'] = 'assistant';
+$GLOBALS['plan_reason'] = 'paused_agents';
+paid_check( 'available' === paid_status( 'assistant.turn' ) && 'team_paused' === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'Team pause does not deny allowed Assistant access or permit a Team context' );
+paid_check( false !== strpos( TZSEM_Paid_AI_Workspace::status_text( 'agent.run', 'team_paused' ), 'paused' ), 'Team pause gives separate recovery guidance' );
+unset( $GLOBALS['plan_reason'] );
 $GLOBALS['level'] = 'assistant';
 paid_check( 'available' === paid_status( 'assistant.turn' ) && 'plan_excludes' === paid_status( 'agent.run' ), 'Assistant-only plan keeps Assistant and reports Team as not included' );
 $GLOBALS['level'] = 'agent_team';

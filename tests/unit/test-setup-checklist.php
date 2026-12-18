@@ -28,6 +28,15 @@ function tzsem_test_setup_checklist() {
 	$all = $C::evaluate( array( 'services' => true, 'calendar' => true, 'test_booking' => true, 'customer' => true ), array( 'hours' => true, 'form' => true, 'reminders' => true ) );
 	tzsem_assert( true === $all['complete'] && 7 === $all['done_count'] && 7 === $all['total'], 'all seven done is complete' );
 
+	// Published form (issue #558): self-reported, but also done when the booking page is found live.
+	tzsem_assert( true === ( $steps['form']['detect'] ?? null ) && 'self' === $steps['form']['source'], 'publishing the form can be found or marked' );
+	tzsem_assert( empty( $steps['hours']['detect'] ) && empty( $steps['reminders']['detect'] ), 'hours and reminders are never found automatically' );
+	$found = $C::evaluate( array( 'form' => true, 'hours' => true, 'reminders' => true ), array() );
+	tzsem_assert( true === $found['steps']['form']['done'], 'a found booking page completes the publish step' );
+	tzsem_assert( false === $found['steps']['hours']['done'] && false === $found['steps']['reminders']['done'], 'facts never complete hours or reminders' );
+	tzsem_assert( true === $C::evaluate( array( 'form' => false ), array( 'form' => true ) )['steps']['form']['done'], 'a manual mark still completes the publish step' );
+	tzsem_assert( false === $C::evaluate( array( 'form' => false ), array() )['steps']['form']['done'], 'no page and no mark leaves the publish step to do' );
+
 	// Launch stages (issue #558): configured, published and tested are counted apart.
 	tzsem_assert_same( array( 'configure', 'publish', 'test' ), array_keys( $C::stages() ), 'stages run configure, publish, test' );
 	foreach ( $steps as $key => $step ) {

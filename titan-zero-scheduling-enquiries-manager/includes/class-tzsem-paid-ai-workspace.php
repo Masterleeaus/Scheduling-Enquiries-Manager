@@ -105,7 +105,20 @@ final class TZSEM_Paid_AI_Workspace {
         if ( array_diff( $scopes, (array) ( $s['scopes'] ?? array() ) ) ) { return array( 'status' => 'scope_missing', 'context' => null ); }
         $plan = TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), TZSEM_Local_Business::id() );
         if ( empty( $plan[ 'assistant.turn' === $feature ? 'assistant' : 'agent_team' ] ) ) {
-            return array( 'status' => 'plan_excludes', 'context' => null );
+            // A stored signature pin identifies the site, not the freshness or state of its cached plan.
+            $reason = (string) ( $plan['reason'] ?? '' );
+            if ( in_array( $reason, array( 'no_entitlement', 'unsupported_schema', 'cache_expired' ), true ) ) {
+                $status = 'plan_unverified';
+            } elseif ( in_array( $reason, array( 'invalid_company', 'company_mismatch' ), true ) ) {
+                $status = 'company_unresolved';
+            } elseif ( 'paused_agents' === $reason && 'agent.run' === $feature ) {
+                $status = 'team_paused';
+            } elseif ( in_array( $reason, array( 'active', 'grace', 'no_known_entitlement', 'paused_agents' ), true ) ) {
+                $status = 'plan_excludes';
+            } else {
+                $status = 'plan_inactive';
+            }
+            return array( 'status' => $status, 'context' => null );
         }
         $pair = TZSEM_Central_Tenant::resolve( $site, TZSEM_Central_Tenant::OPERATION_HOSTED );
         if ( empty( $pair['ok'] ) || ! self::id( $pair['company_uuid'] ?? null ) ) {
@@ -137,6 +150,10 @@ final class TZSEM_Paid_AI_Workspace {
                 return __( 'Off. There is no current signed plan from Supercharged for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'scope_missing':
                 return __( 'Off. This site has not granted the data permissions this service needs. Grant them in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'team_paused':
+                return __( 'Off. Agent Teams is paused. Review the pause in Titan Zero; Assistant access is checked separately.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'plan_inactive':
+                return __( 'Off. The signed plan is not active for this service. Review the hosted plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'plan_excludes':
                 return $team ? __( 'Not included. The current signed plan does not include Agent Teams.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Not included. The current signed plan does not include the Assistant.', 'titan-zero-scheduling-enquiries-manager' );
             case 'company_unresolved':

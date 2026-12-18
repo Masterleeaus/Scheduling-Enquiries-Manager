@@ -16,6 +16,9 @@ function get_option( $key, $default = false ) {
     return $GLOBALS['options'][$key] ?? $default;
 }
 function wp_json_encode( $value ) { return json_encode( $value ); }
+function __( $text, $domain = '' ) { return $text; }
+function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
+function esc_html__( $text, $domain = '' ) { return esc_html( $text ); }
 final class Recovery_Test_DB {
     public $options = 'wp_options';
     public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
@@ -44,6 +47,7 @@ final class TZSEM_Central_Entitlements { const SIGNATURE_OPTION = 'signed_pin'; 
 final class TZSEM_Central_Tenant {
     const OPERATION_HOSTED = 'hosted.request';
     public static function resolve( $site, $op ) {
+        if ( ! empty( $GLOBALS['no_company'] ) ) { return array( 'ok' => false ); }
         return array( 'ok' => true, 'company_uuid' => '00000000-0000-4000-8000-000000000001' );
     }
 }
@@ -55,7 +59,7 @@ final class TZSEM_AI_Services {
 }
 final class TZSEM_AI_Connector {
     public static function status() {
-        return array( 'site_id' => 'site-test', 'enabled' => true, 'consent' => true, 'scopes' => array( 'faq.read', 'customer.read', 'booking.read', 'booking.write' ) );
+        return array_merge( array( 'site_id' => 'site-test', 'enabled' => true, 'consent' => true, 'scopes' => array( 'faq.read', 'customer.read', 'booking.read', 'booking.write' ) ), $GLOBALS['status_override'] ?? array() );
     }
     public static function request( $feature, $payload ) {
         $GLOBALS['calls'][] = array( $feature, $payload );
@@ -131,4 +135,46 @@ $replacement = TZSEM_Paid_AI_Workspace::recent_team_request();
 paid_check( $saved['token'] !== $replacement['token'] && ! TZSEM_Paid_AI_Workspace::clear_recovery( $req, $saved['token'] ), 'old acknowledgement cannot clear replacement even with same request id' );
 paid_check( $replacement === TZSEM_Paid_AI_Workspace::recent_team_request(), 'replacement remains intact' );
 TZSEM_Paid_AI_Workspace::clear_recovery( $req, $replacement['token'] );
+
+// #563: honest availability after downgrade, revocation, consent withdrawal or a lost grant.
+function paid_status( $feature ) { return TZSEM_Paid_AI_Workspace::availability( $feature )['status']; }
+function paid_notice( $assistant, $team ) {
+    $m = new ReflectionMethod( 'TZSEM_Paid_AI_Workspace', 'render_availability' );
+    $m->setAccessible( true );
+    ob_start(); $m->invoke( null, $assistant, $team ); return ob_get_clean();
+}
+paid_check( 'available' === paid_status( 'agent.run' ) && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'fully entitled Team is available with a context' );
+$cases = array(
+    array( 'owner', false, 'no_permission' ),
+    array( 'status_override', array( 'enabled' => false ), 'not_connected' ),
+    array( 'status_override', array( 'site_id' => 'other-site' ), 'not_connected' ),
+    array( 'status_override', array( 'consent' => false ), 'consent_required' ),
+    array( 'pin', '', 'plan_unverified' ),
+    array( 'status_override', array( 'scopes' => array( 'faq.read', 'customer.read' ) ), 'scope_missing' ),
+    array( 'level', 'assistant', 'plan_excludes' ),
+    array( 'no_company', true, 'company_unresolved' ),
+);
+$saved_globals = array( 'owner' => true, 'status_override' => array(), 'pin' => 'site-test', 'level' => 'agent_team', 'no_company' => false );
+$texts = array();
+foreach ( $cases as $case ) {
+    $GLOBALS[ $case[0] ] = $case[1];
+    $status = paid_status( 'agent.run' );
+    paid_check( $case[2] === $status && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'Team reports ' . $case[2] . ' and has no context' );
+    $text = TZSEM_Paid_AI_Workspace::status_text( 'agent.run', $status );
+    $texts[ $status ] = $text;
+    paid_check( '' !== $text && 0 === preg_match( '~\$|https?://|secret~i', $text ), $case[2] . ' text names no price, address or secret' );
+    $GLOBALS[ $case[0] ] = $saved_globals[ $case[0] ];
+}
+paid_check( count( array_unique( $texts ) ) === count( $texts ), 'each unmet requirement has its own wording' );
+$GLOBALS['level'] = 'assistant';
+paid_check( 'available' === paid_status( 'assistant.turn' ) && 'plan_excludes' === paid_status( 'agent.run' ), 'Assistant-only plan keeps Assistant and reports Team as not included' );
+$GLOBALS['level'] = 'agent_team';
+paid_check( 'unsupported' === paid_status( 'shell.exec' ), 'unknown feature is unsupported' );
+$html = paid_notice( 'available', 'plan_excludes' );
+paid_check( false !== strpos( $html, 'does not include Agent Teams' ) && false === strpos( $html, 'Assistant:' ) && false !== strpos( $html, 'does not cancel Team work already started' ), 'downgrade to Assistant names Team only and says earlier runs are not cancelled' );
+$html = paid_notice( 'consent_required', 'consent_required' );
+paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'Assistant and Agent Teams:' ), 'shared reason is shown once for both services' );
+$html = paid_notice( 'plan_excludes', 'plan_excludes' );
+paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'does not include the Assistant or Agent Teams' ), 'plan with neither service says so in one line' );
+paid_check( '' === paid_notice( 'available', 'available' ), 'nothing extra when both services are ready' );
 exit( $failed ? 1 : 0 );

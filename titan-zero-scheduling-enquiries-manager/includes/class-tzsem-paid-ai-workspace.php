@@ -78,22 +78,70 @@ final class TZSEM_Paid_AI_Workspace {
             0 === preg_match( '~[\x00-\x1f\x7f<>@]|https?://|www\\.|\\+?\\d(?:[\\s().-]?\\d){7,}~iu', $text );
     }
 
-    /** Requires a locally current signed entitlement, current site binding and exact feature scopes. */
-    public static function context( $feature ) {
-        if ( ! self::can_manage() || ! in_array( $feature, array( 'assistant.turn', 'agent.run' ), true ) ||
+    /**
+     * Requires a locally current signed entitlement, current site binding and exact feature scopes.
+     * Returns the first unmet requirement, so the owner sees an accurate reason after downgrade,
+     * revocation, consent withdrawal or a lost grant. Only 'available' carries a context.
+     */
+    public static function availability( $feature ) {
+        if ( ! self::can_manage() ) { return array( 'status' => 'no_permission', 'context' => null ); }
+        if ( ! in_array( $feature, array( 'assistant.turn', 'agent.run' ), true ) ||
              ! class_exists( 'TZSEM_Local_Business' ) || ! class_exists( 'TZSEM_AI_Connector' ) ||
-             ! class_exists( 'TZSEM_AI_Pairing' ) || ! class_exists( 'TZSEM_Central_Entitlements' ) ) { return null; }
+             ! class_exists( 'TZSEM_AI_Pairing' ) || ! class_exists( 'TZSEM_Central_Entitlements' ) ) {
+            return array( 'status' => 'unsupported', 'context' => null );
+        }
         $site = TZSEM_AI_Pairing::current_site_id();
         $s = TZSEM_AI_Connector::status();
-        if ( '' === $site || $site !== ( $s['site_id'] ?? '' ) || empty( $s['enabled'] ) || empty( $s['consent'] ) ||
-             $site !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ) { return null; }
+        if ( '' === $site || $site !== ( $s['site_id'] ?? '' ) || empty( $s['enabled'] ) ) {
+            return array( 'status' => 'not_connected', 'context' => null );
+        }
+        if ( empty( $s['consent'] ) ) { return array( 'status' => 'consent_required', 'context' => null ); }
+        if ( $site !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ) {
+            return array( 'status' => 'plan_unverified', 'context' => null );
+        }
         $scopes = 'assistant.turn' === $feature ? array( 'faq.read', 'customer.read' ) : array( 'booking.read', 'booking.write', 'customer.read' );
-        if ( array_diff( $scopes, (array) ( $s['scopes'] ?? array() ) ) ) { return null; }
+        if ( array_diff( $scopes, (array) ( $s['scopes'] ?? array() ) ) ) { return array( 'status' => 'scope_missing', 'context' => null ); }
         $plan = TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), TZSEM_Local_Business::id() );
-        if ( empty( $plan[ 'assistant.turn' === $feature ? 'assistant' : 'agent_team' ] ) ) { return null; }
+        if ( empty( $plan[ 'assistant.turn' === $feature ? 'assistant' : 'agent_team' ] ) ) {
+            return array( 'status' => 'plan_excludes', 'context' => null );
+        }
         $pair = TZSEM_Central_Tenant::resolve( $site, TZSEM_Central_Tenant::OPERATION_HOSTED );
-        if ( empty( $pair['ok'] ) || ! self::id( $pair['company_uuid'] ?? null ) ) { return null; }
-        return array( 'site' => $site, 'company' => $pair['company_uuid'], 'user' => get_current_user_id() );
+        if ( empty( $pair['ok'] ) || ! self::id( $pair['company_uuid'] ?? null ) ) {
+            return array( 'status' => 'company_unresolved', 'context' => null );
+        }
+        return array(
+            'status' => 'available',
+            'context' => array( 'site' => $site, 'company' => $pair['company_uuid'], 'user' => get_current_user_id() ),
+        );
+    }
+
+    public static function context( $feature ) {
+        return self::availability( $feature )['context'];
+    }
+
+    /** Plain owner-facing sentence for a status from availability(). Names no price and no secret. */
+    public static function status_text( $feature, $status ) {
+        $team = 'agent.run' === $feature;
+        switch ( $status ) {
+            case 'available':
+                return $team ? __( 'Ready. Team grants in Supercharged still apply to each run.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Ready to request drafts.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'no_permission':
+                return __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'not_connected':
+                return __( 'Not connected. This site is not paired with Supercharged, or the pairing was turned off, ended or replaced. Pair again in AI Services.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'consent_required':
+                return __( 'Off. Hosted processing consent is not recorded for this site. Give consent in AI Services to use it.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'plan_unverified':
+                return __( 'Off. There is no current signed plan from Supercharged for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in AI Services.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'scope_missing':
+                return __( 'Off. This site has not granted the data permissions this service needs. Grant them in AI Services.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'plan_excludes':
+                return $team ? __( 'Not included. The current signed plan does not include Agent Teams.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Not included. The current signed plan does not include the Assistant.', 'titan-zero-scheduling-enquiries-manager' );
+            case 'company_unresolved':
+                return __( 'Off. The Supercharged company for this site could not be confirmed. Check the pairing in AI Services.', 'titan-zero-scheduling-enquiries-manager' );
+            default:
+                return __( 'Not available in this installation.', 'titan-zero-scheduling-enquiries-manager' );
+        }
     }
 
     /** Fixed schema, no caller-supplied company, plan, permissions or tool. The UUID is the logical request id. */
@@ -196,6 +244,28 @@ final class TZSEM_Paid_AI_Workspace {
         return self::recovery_store()->clear( self::recovery_key( $context ), $recent );
     }
 
+    /**
+     * One honest line per unavailable service, shared when both have the same reason.
+     * Losing access here never cancels hosted work, so the owner is told where to review it.
+     */
+    private static function render_availability( $assistant_status, $team_status ) {
+        $lines = array();
+        if ( 'available' !== $assistant_status && $assistant_status === $team_status ) {
+            $lines[] = __( 'Assistant and Agent Teams:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . ( 'plan_excludes' === $team_status
+                ? __( 'Not included. The current signed plan does not include the Assistant or Agent Teams.', 'titan-zero-scheduling-enquiries-manager' )
+                : self::status_text( 'agent.run', $team_status ) );
+        } else {
+            if ( 'available' !== $assistant_status ) { $lines[] = __( 'Assistant:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . self::status_text( 'assistant.turn', $assistant_status ); }
+            if ( 'available' !== $team_status ) { $lines[] = __( 'Agent Teams:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . self::status_text( 'agent.run', $team_status ); }
+        }
+        foreach ( $lines as $line ) {
+            echo '<p class="notice notice-info tzsem-ai-availability">' . esc_html( $line ) . '</p>';
+        }
+        if ( 'available' !== $team_status && 'no_permission' !== $team_status ) {
+            echo '<p>' . esc_html__( 'Turning a service off on this site does not cancel Team work already started. Review, pause or stop earlier runs in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        }
+    }
+
     public static function render() {
         if ( ! self::can_manage() ) { wp_die( esc_html__( 'You cannot access paid AI services.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
         $result = null;
@@ -216,8 +286,10 @@ final class TZSEM_Paid_AI_Workspace {
                 $result = self::submit( $operation, $request_id, $post['text'] ?? '', $post['role'] ?? '', $post['run_id'] ?? '' );
             }
         }
-        $assistant = null !== self::context( 'assistant.turn' );
-        $team = null !== self::context( 'agent.run' );
+        $assistant_status = self::availability( 'assistant.turn' )['status'];
+        $team_status = self::availability( 'agent.run' )['status'];
+        $assistant = 'available' === $assistant_status;
+        $team = 'available' === $team_status;
         echo '<div class="wrap"><h1>' . esc_html__( 'Assistant and Agent Teams', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
         echo '<p>' . esc_html__( 'Work is processed by Supercharged only when its hosted runtime and site permissions are enabled. A paid plan alone does not activate the service. No local booking or customer action is performed from this screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         if ( is_array( $result ) ) {
@@ -230,9 +302,7 @@ final class TZSEM_Paid_AI_Workspace {
             }
         }
         $url = add_query_arg( array( 'page' => self::PAGE ), admin_url( 'admin.php' ) );
-        if ( ! $assistant && ! $team ) {
-            echo '<p>' . esc_html__( 'Connect Supercharged, check the signed plan and grant the required scopes in AI Services.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-        }
+        self::render_availability( $assistant_status, $team_status );
         // A tracked Team POST cannot start again on refresh; new starts require explicit acknowledgement of the prior reference.
         if ( $assistant || $team ) {
             echo '<p>' . esc_html__( 'Use general business instructions only. Do not include customer names, contact details, addresses, payment information or private records.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';

@@ -15,6 +15,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 require __DIR__ . '/lib/launch-gate-shims.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
 
 /** The local company of this site. Test stand-in for the plugin's request-context store. */
 final class TZSEM_Scoped_Store { public static function company_id() { return 1; } }

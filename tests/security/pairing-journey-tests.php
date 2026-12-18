@@ -10,6 +10,7 @@
  * No WordPress and no network. The per-site secret is generated at run time and never written into a file.
  */
 require __DIR__ . '/lib/launch-gate-shims.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
 lg_load_plugin();
 
 const COMPANY_A = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f';

@@ -40,6 +40,9 @@ function wp_json_encode( $v ) { return json_encode( $v ); }
 
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
+require_once __DIR__ . '/../unit/fixtures/verified-paid-plan.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-scoped-store.php';
+function absint( $value ) { return abs( (int) $value ); }
 
 const SIM_SECRET = 'simulation-secret-0123456789abcdef0123456789';
 
@@ -118,7 +121,8 @@ function sim_run_tenant( $tenant_index ) {
     ), $site, SIM_SECRET, $now );
     TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', $site, SIM_SECRET );
     TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read' ) );
-    TZSEM_AI_Connector::set_entitlements( array( 'free_ai' ) );
+    tzsem_fixture_verified_paid_plan( $site );
+    TZSEM_Scoped_Store::update( 'tz_sem_faq_embedding_consent', true, TZSEM_Local_Business::id() );
 
     $outcomes = array();
     foreach ( sim_workload( $tenant_index ) as $job ) {
@@ -196,12 +200,13 @@ foreach ( $sizes as $size ) {
         'over_budget'        => $agg['over_budget_tenants'],
     );
 
+    sim_check( "{$size} synthetic paid tenants: metering fixture exercises hosted transport", $agg['sent'] > 0 );
     sim_check( "{$size} tenants: no site exceeds the monthly model-fallback budget", 0 === $agg['over_budget_tenants'], 'limit ' . $limits['model_fallback'] );
     sim_check( "{$size} tenants: successful calls equal the sum of per-site ok counters", $sum_ok_check === $agg['ok'] );
     sim_check( "{$size} tenants: transport calls equal the metered calls (rejected calls never reach the transport)", $agg['sent'] === $agg['calls'] );
 }
 
-echo "\nSimulation (assumed workload per site per month; not pilot measurements)\n";
+echo "\nSimulation (synthetic paid fixture, assumed monthly workload; not pilot measurements)\n";
 echo "| Tenants | Transport calls | OK calls | Allowance exhausted | Cache hit ratio | Tokens in | Tokens out | Embedding tokens | Ceiling units | Cost | Seconds |\n";
 echo "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
 foreach ( $rows as $r ) {

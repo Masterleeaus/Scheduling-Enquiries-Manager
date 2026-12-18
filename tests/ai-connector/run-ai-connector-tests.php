@@ -93,11 +93,12 @@ function pair_site( $company = '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f', $site = S
     );
     return TZSEM_Central_Tenant::connect( $body, $headers, $site, SECRET, $now );
 }
-function connect_all() {
+function connect_all( $paid = true ) {
     pair_site();
     TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', SITE, SECRET );
     TZSEM_AI_Connector::grant_consent( array( 'faq.read', 'reports.read', 'customer.read', 'booking.read', 'booking.write' ) );
     TZSEM_AI_Connector::set_entitlements( array( 'free_ai', 'assistant', 'agent_team' ) );
+    if ( $paid ) { native_embedding_grant(); }
 }
 require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
 require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-scoped-store.php';
@@ -139,7 +140,7 @@ check( 'valid configuration accepted', true === $C::configure( 'https://ai.examp
 
 // 4. Tier and scope gates.
 reset_state();
-connect_all();
+connect_all( false );
 $C::set_entitlements( array( 'free_ai' ) );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 // The plan comes from Central (TZSEM_Central_Entitlements) as the cached entitlement payload.
@@ -152,8 +153,33 @@ check( 'plan gate: assistant turn with no plan from Central is plan_required, us
 $plan( array() ); // Central said free
 $r = $C::request( 'assistant.turn' );
 check( 'plan gate: assistant turn on the free plan is plan_required', 'plan_required' === $r['status'] && 0 === calls() );
-$r = $C::request( 'faq.answer', array( 'q' => 'Do you clean ovens?' ) );
-check( 'plan gate: the free hosted FAQ answer still reaches transport on the free plan', 'ok' === $r['status'] && 1 === calls() );
+// A paired site's legacy capabilities cannot reach hosted services on Free.
+$legacy_hosted = array( 'faq.answer', 'faq.embed_query', 'faq.suggest_batch', 'insight.monthly' );
+$before_usage = $C::usage();
+foreach ( $legacy_hosted as $feature ) {
+    $blocked = $C::request( $feature, array( 'question' => 'Business hours' ) );
+    check( 'paired-Free ' . $feature . ' denies before transport or reservation',
+        'plan_required' === $blocked['status'] && true === $blocked['use_local'] && 0 === calls() && $before_usage === $C::usage() );
+}
+foreach ( array(
+    array( 'other-site' ),
+    array( SITE, 2 ),
+    array( SITE, 1, 'revoked' ),
+    array( SITE, 1, 'active', time() - 1 ),
+) as $fixture ) {
+    native_embedding_grant( ...$fixture );
+    foreach ( $legacy_hosted as $feature ) {
+        $blocked = $C::request( $feature );
+        check( 'invalid paid grant denies ' . $feature . ' before reserve and send',
+            'plan_required' === $blocked['status'] && 0 === calls() && $before_usage === $C::usage() );
+    }
+}
+native_embedding_grant();
+foreach ( $legacy_hosted as $feature ) {
+    $before = calls();
+    check( 'current paid signed-site fixture preserves ' . $feature . ' dispatch',
+        'ok' === $C::request( $feature, array( 'question' => 'Business hours' ) )['status'] && $before + 1 === calls() );
+}
 $GLOBALS['tz_calls'] = array();
 $plan( array( 'assistant' ) );
 $r = $C::request( 'assistant.turn' );

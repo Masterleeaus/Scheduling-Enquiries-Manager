@@ -11,6 +11,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 require __DIR__ . '/lib/launch-gate-shims.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
 $inc = lg_load_plugin();
 require_once $inc . 'class-tzsem-service-contract.php';
 

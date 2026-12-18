@@ -69,6 +69,13 @@ if ( $sp_page && ! is_wp_error( $sp_page ) ) {
 	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'draft' ) );
 	$sp_html = $sp_render();
 	tzsem_sp_ok( 'setup-page: a draft booking page does not count as published', false !== strpos( $sp_html, 'Publish the booking form</strong>: To do (found automatically, or you mark this)' ) && false !== strpos( $sp_html, 'Published: 0 of 1' ) );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'publish', 'post_password' => 'fixture-only' ) );
+	$sp_html = $sp_render();
+	tzsem_sp_ok( 'setup-page: a protected booking page is not automatically counted', false === TZSEM_Setup_Checklist::booking_page_published() && false !== strpos( $sp_html, 'Published: 0 of 1' ) );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_password' => '', 'post_content' => '[[tz_sem_booking_page]]' ) );
+	tzsem_sp_ok( 'setup-page: a literal booking shortcode does not count', false === TZSEM_Setup_Checklist::booking_page_published() );
+	wp_update_post( array( 'ID' => (int) $sp_page, 'post_content' => '[[tz_sem_booking_page]] [tz_sem_booking_page]' ) );
+	tzsem_sp_ok( 'setup-page: a real shortcode still counts beside a literal one', true === TZSEM_Setup_Checklist::booking_page_published() );
 	wp_update_post( array( 'ID' => (int) $sp_page, 'post_status' => 'publish', 'post_content' => 'No form here.' ) );
 	tzsem_sp_ok( 'setup-page: a published page without the booking shortcode does not count', false === TZSEM_Setup_Checklist::booking_page_published() );
 	wp_delete_post( (int) $sp_page, true );

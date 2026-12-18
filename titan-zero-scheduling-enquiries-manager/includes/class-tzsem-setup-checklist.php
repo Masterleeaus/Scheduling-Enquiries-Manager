@@ -208,8 +208,15 @@ final class TZSEM_Setup_Checklist {
 		if ( ! class_exists( 'TZSEM_Client_Portal' ) || ! function_exists( 'get_post' ) ) { return false; }
 		$id   = (int) get_option( TZSEM_Client_Portal::OPT_BOOKING_PAGE, 0 );
 		$post = $id > 0 ? get_post( $id ) : null;
-		if ( ! $post || 'page' !== $post->post_type || 'publish' !== $post->post_status ) { return false; }
-		return function_exists( 'has_shortcode' ) && has_shortcode( (string) $post->post_content, TZSEM_Client_Portal::SHORT_BOOKING );
+		if ( ! $post || 'page' !== $post->post_type || 'publish' !== $post->post_status || '' !== (string) $post->post_password ) { return false; }
+		$tag = TZSEM_Client_Portal::SHORT_BOOKING;
+		if ( ! function_exists( 'get_shortcode_regex' ) || ! function_exists( 'shortcode_exists' ) || ! shortcode_exists( $tag ) ) { return false; }
+		if ( ! preg_match_all( '/' . get_shortcode_regex( array( $tag ) ) . '/', (string) $post->post_content, $matches, PREG_SET_ORDER ) ) { return false; }
+		foreach ( $matches as $match ) {
+			// WordPress renders the doubly bracketed form as text, not a booking form.
+			if ( '[' !== $match[1] || ']' !== $match[6] ) { return true; }
+		}
+		return false;
 	}
 
 	/**

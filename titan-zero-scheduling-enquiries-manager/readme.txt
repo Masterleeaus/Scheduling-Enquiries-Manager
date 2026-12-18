@@ -248,7 +248,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: the Titan Zero hosted AI service at titanzero.pro, run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. Sites paired earlier may use two older superchargedat.work addresses. The service chooses the AI model provider; the plugin holds no provider key and contacts no model provider itself.
 
-   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Standalone Free does not use this service; the following describes connector request types, not verification or activation of the paid release. Requests: a visitor question your approved answers do not cover, with its language, when the answer fallback is on; your approved FAQ questions and unmatched visitor questions, when FAQ search is allowed, to make search vectors kept on this site; monthly enquiry and call totals in fixed categories, when an administrator asks for insights; and, on a paid plan, the general instructions an administrator types on the Assistant and Agent Teams screen. Text with an email address, web address or phone number is not sent, and nothing is sent from customer records. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Standalone Free does not use this service; the following describes connector request types, not verification or activation of the paid release. Requests: a visitor question your approved answers do not cover, with its language, when the answer fallback is on; your approved FAQ questions and unmatched visitor questions, when FAQ search is allowed, to make search vectors kept on this site; monthly enquiry and call totals in fixed categories, when an administrator asks for insights; and, on a paid plan, the general instructions an administrator types on the Assistant and Agent Teams screen. The plugin screens text for common email address, web address and phone number patterns. This screening may miss identifying details, so do not enter personal or customer information in hosted AI prompts. This hosted AI connector does not send customer records. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
 
    Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 
@@ -272,9 +272,9 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 9. Titan Zero connected booking forms (optional, off unless set in wp-config.php)
 
-   What it is: Titan Zero (titanzero.pro) keeping the bookings of a form that an administrator maps to a Titan Zero calendar with TZSEM_CONNECTED_BOOKING_FORMS in wp-config.php, on a paired site. Other forms stay on this site.
+   What it is: Titan Zero (titanzero.pro) keeping the bookings of a form that an administrator maps to a Titan Zero calendar with TZSEM_CONNECTED_BOOKING_FORMS in wp-config.php, on a paired site with a separate connected-booking grant for that connection from Titan Zero. Other forms stay on this site.
 
-   Sent: when a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name, email address and phone number, signed with this site's key. This site keeps no booking for that form.
+   Sent: when a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name and the email address and/or phone number when supplied, signed with this site's key. This site keeps no booking for that form.
 
    How to stop it: remove the form from that constant, or disconnect. Mention it in your privacy policy first.
 
@@ -284,7 +284,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 == Privacy ==
 
-Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services use different controls: entering a pairing code sends the site details (item 6); hosted AI requires pairing and consent (item 7); the hosted service contract requires a key and allowed data areas (item 8); a connected booking requires pairing and an explicitly mapped form (item 9). The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
+Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services use different controls: entering a pairing code sends the site details (item 6); hosted AI requires pairing and consent (item 7); the hosted service contract requires a key and allowed data areas (item 8); a connected booking requires pairing, an explicitly mapped form and a separate connected-booking grant from Titan Zero (item 9). The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 

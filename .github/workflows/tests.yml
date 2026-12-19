@@ -445,96 +445,56 @@ jobs:
         run: bash tests/runtime/run-wp-runtime.sh --multisite
 
   clean-install-zip:
-    # Issue #389: the built free ZIP is unpacked into an empty WordPress site, activated and checked.
+    # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
     name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
-    # Playwright 1.56.1's OS dependency installer does not support the current ubuntu-latest (26.04) image.
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     needs: php-lint
     services:
       mariadb:
         image: mariadb:10.11
         env:
-          MARIADB_ROOT_PASSWORD: root
-        ports: ["3306:3306"]
+          MARIADB_ROOT_PASSWORD: diagnostic-disposable-root
+          MARIADB_DATABASE: tzsem_sentinel
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: tzsem-fixture-only
+        volumes:
+          - /tmp/tzsem-sentinel-mariadb:/run/mysqld
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s --health-timeout=5s --health-retries=20
-    env:
-      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
-      WP_DIR: ${{ github.workspace }}/wp-site
-      WP_PORT: "8080"
-      WP_URL: http://localhost:8080
-      DB_NAME: wp_zip_ci
-      DB_USER: wpzip
-      DB_PASS: wpzipass
+          --health-interval=5s --health-timeout=5s --health-retries=15
     steps:
       - uses: actions/checkout@v4
         with:
-          # The upgrade helper loads the committed v3.0.128 ZIP from 22dc106^.
+          persist-credentials: false
           fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
-      - name: Build the free ZIP (the same builder as the reproducible-build gate)
-        id: build-free-zip
+      - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
         run: |
-          mkdir -p "$RUNNER_TEMP/zip"
-          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
-          echo "sha=$(sha256sum "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-      - name: Get WP-CLI and WordPress
+          mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o /tmp/tzsem-private-assets/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
+          unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
+          cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
+          npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-private-assets
+      - name: Run unchanged fresh and upgraded ZIP assertions inside private egress-denied scope
         run: |
-          mkdir -p "$(dirname "$WP_CLI")"
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
-          unzip -q wordpress.zip && mv wordpress "$WP_DIR"
-      - name: Create database and install WordPress (empty site, no plugin yet)
-        run: |
-          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
-          cd "$WP_DIR"
-          php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
-          php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD ZIP CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
-      - name: Start web server
-        run: |
-          (PHP_CLI_SERVER_WORKERS=4 nohup php -S localhost:$WP_PORT -t "$WP_DIR" > server.log 2>&1 &)
-          for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w "%{http_code}" $WP_URL/ || true); [ "$code" = "200" ] && break; sleep 1; done
-          test "$code" = "200"
-      - name: Install Playwright runtime for the denied-egress candidate journey
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
-        run: |
-          npm install --prefix /tmp/tzsem-playwright --no-save --no-audit --no-fund playwright@1.56.1
-          /tmp/tzsem-playwright/node_modules/.bin/playwright install --with-deps chromium
-          chmod -R a+rX /tmp/tzsem-playwright /tmp/tzsem-ms-playwright
-          sudo -u nobody env NODE_PATH=/tmp/tzsem-playwright/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-ms-playwright node -e "require('playwright').chromium.executablePath()"
-      - name: Clean install from the built ZIP (unpack, activate, AI and browser journeys)
-        env:
-          RUN_CANDIDATE_BROWSER_E2E: "1"
-          CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
-          NODE_PATH: /tmp/tzsem-playwright/node_modules
-          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
-        run: WP_CLI="php $WP_CLI" WP_URL="$WP_URL" bash tests/runtime/clean-install-zip.sh "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" "$WP_DIR"
-      - name: Upgrade to the same ZIP and run browser journeys with outbound egress denied
-        env:
-          CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
-          NODE_PATH: /tmp/tzsem-playwright/node_modules
-          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
-        run: |
-          LOG="$RUNNER_TEMP/free-candidate-upgrade.log"
-          set -o pipefail
-          # The disposable upgrade helper uses mysql -u root; route it to the CI service, not a local socket.
-          umask 077
-          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
-          mysql -uroot -e 'SELECT 1' >/dev/null
-          NEW_PLUGIN_ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" \
-            CANDIDATE_ZIP_SHA="$CANDIDATE_ZIP_SHA" \
-            UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 UPGRADE_CANDIDATE_BROWSER=1 \
-            TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" \
-            bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
-          if grep -q '^FAIL ' "$LOG"; then echo "Candidate upgrade acceptance failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
-      - name: Server log on failure
-        if: failure()
-        run: tail -n 200 server.log || true
+          ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+          test "${#SHA}" = 64
+          OUTER_UTS="$(readlink /proc/self/ns/uts)"
+          OUTER_HOSTNAME="$(hostname)"
+          sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
+            TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
+            CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
+            PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
+            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"
 
   plugin-check:
     # Issue #444 (item 9): WordPress Plugin Check on a real site. Report-only: it uploads the CSV and prints

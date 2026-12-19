@@ -97,7 +97,7 @@ final class TZSEM_Smart_Task_Outbox {
     /** Read-only, company-scoped delivery summary. Never expose task keys, payloads or ledger-wide totals. */
     public static function delivery_summary( $company ) {
         global $wpdb;
-        $unavailable = array( 'available' => false, 'accepted' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
+        $unavailable = array( 'available' => false, 'accepted' => 0, 'local' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
         if ( ! is_int( $company ) || $company < 1 || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ||
              ! class_exists( 'TZSEM_Scoped_Store' ) || $company !== (int) TZSEM_Scoped_Store::company_id() || ! self::schema_ready() ) {
             return $unavailable;
@@ -109,15 +109,15 @@ final class TZSEM_Smart_Task_Outbox {
 
     /** Pure aggregation of local outcome-delivery records, not an automation execution counter. */
     public static function summarize_delivery_rows( array $rows ) {
-        $result = array( 'available' => true, 'accepted' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
+        $result = array( 'available' => true, 'accepted' => 0, 'local' => 0, 'pending' => 0, 'leased' => 0, 'retrying' => 0, 'types' => array() );
         foreach ( $rows as $row ) {
             $state = $row['state'] ?? '';
             $type = $row['task_type'] ?? '';
-            if ( ! in_array( $state, array( 'accepted', 'pending', 'leased' ), true ) || ! in_array( $type, array( 'booking.confirmed', 'booking.rescheduled', 'booking.cancelled', 'booking.reminder_delivered', 'call.callback_completed', 'call.recovery_delivered', 'call.routing_completed', 'booking.waitlist_filled' ), true ) ) { continue; }
+            if ( ! in_array( $state, array( 'accepted', 'local', 'pending', 'leased' ), true ) || ! in_array( $type, array( 'booking.confirmed', 'booking.rescheduled', 'booking.cancelled', 'booking.reminder_delivered', 'call.callback_completed', 'call.recovery_delivered', 'call.routing_completed', 'booking.waitlist_filled' ), true ) ) { continue; }
             $total = max( 0, (int) ( $row['total'] ?? 0 ) );
             $result[$state] += $total;
             $result['retrying'] += 'pending' === $state ? min( $total, max( 0, (int) ( $row['retrying'] ?? 0 ) ) ) : 0;
-            if ( ! isset( $result['types'][$type] ) ) { $result['types'][$type] = array( 'accepted' => 0, 'pending' => 0, 'leased' => 0 ); }
+            if ( ! isset( $result['types'][$type] ) ) { $result['types'][$type] = array( 'accepted' => 0, 'local' => 0, 'pending' => 0, 'leased' => 0 ); }
             $result['types'][$type][$state] += $total;
         }
         return $result;
@@ -130,12 +130,12 @@ final class TZSEM_Smart_Task_Outbox {
     public static function boot() { add_action( self::HOOK, array( __CLASS__, 'dispatch' ) ); }
     public static function dispatch( $limit = 25 ) {
         global $wpdb;
-        if ( ! self::installed() ) { return array( 'accepted' => 0, 'retried' => 0 ); }
+        if ( ! self::installed() ) { return array( 'accepted' => 0, 'local' => 0, 'retried' => 0 ); }
         $table = self::table();
         $limit = max( 1, min( 50, (int) $limit ) );
         // Atomic claim with lease; crashed workers become eligible again after lease expiry.
         $ids = $wpdb->get_col( $wpdb->prepare("SELECT id FROM %i WHERE (state='pending' AND available_at<=UTC_TIMESTAMP()) OR (state='leased' AND locked_until<UTC_TIMESTAMP()) ORDER BY id ASC LIMIT %d", $table, $limit) );
-        $counts = array( 'accepted' => 0, 'retried' => 0 );
+        $counts = array( 'accepted' => 0, 'local' => 0, 'retried' => 0 );
         foreach ( $ids as $id ) {
             // Fence late workers: a previous lease may expire during provider delivery.
             try { $lease_token = bin2hex( random_bytes( 32 ) ); }
@@ -147,7 +147,11 @@ final class TZSEM_Smart_Task_Outbox {
             try {
                 $receipt = TZSEM_Smart_Tasks::report_completed( (int) $row['company_id'], $row['task_type'], $row['task_key'], (int) $row['manual_seconds'], (int) $row['human_seconds'], $row['completed_at'] );
             } catch ( Throwable $e ) { $receipt = array( 'ok' => false, 'error' => 'dispatch_exception' ); }
-            if ( is_array( $receipt ) && true === ( $receipt['ok'] ?? false ) && isset( $receipt['recorded'] ) && is_bool( $receipt['recorded'] ) ) {
+            if ( is_array( $receipt ) && true === ( $receipt['local_only'] ?? false ) ) {
+                // A local-only outcome is terminal. Do not retry it or make another owner request later.
+                $local = $wpdb->query( $wpdb->prepare("UPDATE %i SET state='local',lease_token='',locked_until=NULL,last_error='local_only' WHERE id=%d AND state='leased' AND lease_token=%s AND locked_until>UTC_TIMESTAMP()", $table, $id, $lease_token) );
+                if ( 1 === (int) $local ) { $counts['local']++; }
+            } elseif ( is_array( $receipt ) && true === ( $receipt['ok'] ?? false ) && isset( $receipt['recorded'] ) && is_bool( $receipt['recorded'] ) ) {
                 $accepted = $wpdb->query( $wpdb->prepare("UPDATE %i SET state='accepted',lease_token='',locked_until=NULL,last_error='' WHERE id=%d AND state='leased' AND lease_token=%s AND locked_until>UTC_TIMESTAMP()", $table, $id, $lease_token) );
                 if ( 1 === (int) $accepted ) { $counts['accepted']++; }
             } else {

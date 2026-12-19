@@ -30,6 +30,9 @@ function apply_filters( $tag, $value, ...$args ) {
     return $value;
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
+function wp_next_scheduled( $hook ) { return $GLOBALS['tz_cron'][ $hook ] ?? false; }
+function wp_schedule_event( $timestamp, $recurrence, $hook ) { $GLOBALS['tz_cron'][ $hook ] = $timestamp; return true; }
+function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['tz_cron'][ $hook ] ); return 1; }
 
 $plugin = __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/';
 require $plugin . 'class-tzsem-ai-connector.php';
@@ -59,6 +62,7 @@ function reset_state() {
     $GLOBALS['tz_gets']    = array();
     $GLOBALS['tz_nonces']  = array();
     $GLOBALS['tz_refused'] = array();
+    $GLOBALS['tz_cron'] = array();
     $GLOBALS['tz_sign']    = true;   // Supercharged signs every plan reply (#1018); false: an older unsigned server
     add_filter( 'tzsem_central_site_secret', function () { return $GLOBALS['tz_secret']; } );
     add_filter( 'tzsem_ai_pairing_transport', function ( $raw, $request ) { return signed_pairing( $request ); }, 10, 2 );
@@ -281,6 +285,51 @@ E::register();
 check( 'J1 register() hooks the hourly check and the schedule keeper', isset( $GLOBALS['tz_actions']['tzsem_central_entitlements_refresh'], $GLOBALS['tz_actions']['admin_init'] ) );
 $hooks = include __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/tzsem-cron-hooks.php';
 check( 'J2 the cron hook is cleared on deactivation and uninstall', in_array( E::CRON, $hooks, true ) );
+
+// ---- J3. Free automatic polling must never reach the transport ----
+reset_state();
+E::ensure_schedule();
+E::run_scheduled();
+check( 'J3 unpaired automatic check makes no request or schedule', 0 === count( $GLOBALS['tz_gets'] ) && false === wp_next_scheduled( E::CRON ) );
+pair();
+$before = count( $GLOBALS['tz_gets'] );
+E::ensure_schedule();
+check( 'J4 paired Free does not schedule automatic polling', false === wp_next_scheduled( E::CRON ) );
+wp_schedule_event( time() + 60, 'hourly', E::CRON ); // stale schedule from an older installation.
+E::run_scheduled();
+check( 'J5 paired Free stale cron sends nothing and clears schedule', $before === count( $GLOBALS['tz_gets'] ) && false === wp_next_scheduled( E::CRON ) );
+$GLOBALS['tz_plan'] = 'assistant';
+E::refresh();
+E::ensure_schedule();
+check( 'J6 explicit plan check recovers paid service and schedules polling', 'assistant' === level() && false !== wp_next_scheduled( E::CRON ) );
+$before = count( $GLOBALS['tz_gets'] );
+E::run_scheduled();
+check( 'J7 verified paid cron refreshes once', $before + 1 === count( $GLOBALS['tz_gets'] ) && false !== wp_next_scheduled( E::CRON ) );
+$paid = cached();
+$pin = get_option( E::SIGNATURE_OPTION, '' );
+foreach ( array( 'expired' => array( 'expires_at' => time() - 1 ), 'revoked' => array( 'state' => 'revoked' ), 'wrong company' => array( 'company_id' => 2 ), 'unverified' => array( 'source' => 'unverified' ), 'unknown contract' => array( 'contract' => 'other' ) ) as $name => $change ) {
+    update_option( TZSEM_AI_Services::OPTION, array_replace( $paid, $change ) );
+    wp_schedule_event( time() + 60, 'hourly', E::CRON );
+    $before = count( $GLOBALS['tz_gets'] );
+    E::run_scheduled();
+    check( 'J8 ' . $name . ' entitlement does not poll and clears cron', $before === count( $GLOBALS['tz_gets'] ) && false === wp_next_scheduled( E::CRON ) );
+}
+update_option( TZSEM_AI_Services::OPTION, $paid );
+delete_option( E::SIGNATURE_OPTION );
+$before = count( $GLOBALS['tz_gets'] );
+E::ensure_schedule();
+E::run_scheduled();
+check( 'J9 missing signed site pin cannot poll', $before === count( $GLOBALS['tz_gets'] ) && false === wp_next_scheduled( E::CRON ) );
+update_option( E::SIGNATURE_OPTION, $pin );
+E::ensure_schedule();
+$GLOBALS['tz_plan'] = 'free';
+$before = count( $GLOBALS['tz_gets'] );
+E::run_scheduled();
+check( 'J10 signed downgrade clears polling immediately', $before + 1 === count( $GLOBALS['tz_gets'] ) && 'free_ai' === level() && false === wp_next_scheduled( E::CRON ) );
+$before = count( $GLOBALS['tz_gets'] );
+E::run_scheduled();
+check( 'J11 subsequent Free cron makes no request', $before === count( $GLOBALS['tz_gets'] ) );
+
 
 // ---- K. Signed Supercharged entitlement receipts (server PR #1018) ----
 reset_state();

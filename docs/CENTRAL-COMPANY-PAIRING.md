@@ -67,7 +67,7 @@ After pairing, the plugin reads the site's plan from Central with `GET <Central 
 | no answer (offline, 429, 503, invalid) | the last confirmed plan, until the 12-hour cache expires, then Free |
 | 401 (site revoked or secret not accepted) | Free at once |
 
-The plan is read right after pairing, every hour by WP-Cron and when the administrator presses **Check plan now**. Local booking, customers, calendars and rules never depend on it. Details: `docs/AI-SERVICE-CONNECTOR-CONTRACT.md`, section "Plan from Titan Central".
+The plan is read right after explicit pairing and when the administrator presses **Check plan now**. Hourly WP-Cron refresh is restricted to a current verified paid plan for the paired site and company. Free or expired plans do not poll automatically, including stale cron events; an owner can explicitly check the plan after renewal or expiry. Local booking, customers, calendars and rules never depend on it. Details: `docs/AI-SERVICE-CONNECTOR-CONTRACT.md`, section "Plan from Titan Central".
 
 ## 4. Setup
 

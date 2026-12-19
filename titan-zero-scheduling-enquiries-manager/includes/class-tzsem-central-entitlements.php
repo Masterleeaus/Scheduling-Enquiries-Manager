@@ -33,8 +33,8 @@
  *   the cached level, the pairing, the secret, the endpoint and consent are removed, so the site is Free and sends nothing.
  * - Local booking, customers, calendars and rules never depend on this class.
  *
- * Checked hourly by WP-Cron (hook tzsem_central_entitlements_refresh) while the site is paired, right after a
- * successful pairing, and when an administrator presses Check plan now on the AI Services screen.
+ * Checked hourly by WP-Cron (hook tzsem_central_entitlements_refresh) only while a current signed paid plan
+ * remains verified. Explicit successful pairing and Check plan now may discover or recover a plan.
  *
  * @package TZSEMScheduling
  */
@@ -71,21 +71,38 @@ final class TZSEM_Central_Entitlements {
         add_action( 'admin_init', array( __CLASS__, 'ensure_schedule' ) );
     }
 
-    /** Schedules the hourly check while the site is paired, and removes it once the site is not. */
+    /** Automatic polling is paid-only; explicit pairing and owner plan checks use refresh() directly. */
+    private static function automatic_refresh_allowed() {
+        $site = self::paired_site_id();
+        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ) { return false; }
+        $payload = get_option( TZSEM_AI_Services::OPTION, null );
+        if ( ! is_array( $payload ) || 'central' !== ( $payload['source'] ?? null ) ||
+             self::CONTRACT !== ( $payload['contract'] ?? null ) ||
+             ! in_array( $payload['plan_level'] ?? null, array( 'assistant', 'agent_team' ), true ) ) { return false; }
+        $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 1;
+        if ( $company <= 0 ) { return false; }
+        $resolved = TZSEM_AI_Services::resolve( $payload, $company );
+        return ! empty( $resolved['assistant'] );
+    }
+
+    /** Maintain hourly polling only for an active, verified paid site. */
     public static function ensure_schedule() {
         if ( ! function_exists( 'wp_next_scheduled' ) ) { return; }
-        $paired = self::paired_site_id() !== '';
-        $next   = wp_next_scheduled( self::CRON );
-        if ( $paired && ! $next ) {
+        $allowed = self::automatic_refresh_allowed();
+        $next = wp_next_scheduled( self::CRON );
+        if ( $allowed && ! $next ) {
             wp_schedule_event( time() + 300, 'hourly', self::CRON );
-        } elseif ( ! $paired && $next ) {
+        } elseif ( ! $allowed && $next ) {
             wp_clear_scheduled_hook( self::CRON );
         }
     }
 
-    /** WP-Cron callback. */
+    /** Check admission again when a previously scheduled event fires. */
     public static function run_scheduled() {
-        self::refresh();
+        if ( self::automatic_refresh_allowed() ) {
+            self::refresh();
+        }
+        self::ensure_schedule();
     }
 
     /**

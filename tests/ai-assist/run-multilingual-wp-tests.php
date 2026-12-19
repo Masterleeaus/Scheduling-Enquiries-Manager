@@ -257,11 +257,20 @@ mt_set_plan();
 $connector = mt_connector( array( 'ok' => true, 'text' => 'يرجى الرد لتأكيد موعد Deep Clean في 2026-11-20.' ) );
 mt_set_connector( $connector );
 $r = TZSEM_AI_Multilingual::reply_configured( 'booking_confirm_request', 'ar', $vars );
-mt( 'consented hosted translation accepted and RTL', $r['source'] === 'hosted' && $r['action'] === 'use' && $r['dir'] === 'rtl' );
-mt( 'paid hosted translation keeps the legacy free_ai wire label with task translate', count( $connector->calls ) === 1 && $connector->calls[0]['capability'] === 'free_ai' && $connector->calls[0]['payload']['task'] === 'translate' );
+$translation_debug = wp_json_encode( array(
+    'result' => $r,
+    'calls' => $connector->calls,
+    'company_context' => $co,
+    'local_company' => TZSEM_Local_Business::id(),
+    'paired_site' => TZSEM_Central_Entitlements::paired_site_id(),
+    'site_pin' => get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ),
+    'resolved' => TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), $co ),
+) );
+mt( 'consented hosted translation accepted and RTL ' . $translation_debug, $r['source'] === 'hosted' && $r['action'] === 'use' && $r['dir'] === 'rtl' );
+mt( 'paid hosted translation keeps the legacy free_ai wire label with task translate ' . $translation_debug, count( $connector->calls ) === 1 && $connector->calls[0]['capability'] === 'free_ai' && $connector->calls[0]['payload']['task'] === 'translate' );
 $payload = count( $connector->calls ) ? $connector->calls[0]['payload'] : array();
-mt( 'payload holds only the task, approved text and language tags', array_keys( $payload ) === array( 'task', 'text', 'from_locale', 'to_locale' ) );
-mt( 'payload carries the service name and date verbatim', strpos( $payload['text'] ?? '', 'Deep Clean' ) !== false && strpos( $payload['text'] ?? '', '2026-11-20' ) !== false );
+mt( 'payload holds only the task, approved text and language tags ' . $translation_debug, array_keys( $payload ) === array( 'task', 'text', 'from_locale', 'to_locale' ) );
+mt( 'payload carries the service name and date verbatim ' . $translation_debug, strpos( $payload['text'] ?? '', 'Deep Clean' ) !== false && strpos( $payload['text'] ?? '', '2026-11-20' ) !== false );
 mt( 'payload has no customer contact details', strpos( json_encode( $payload ), '@' ) === false );
 
 // ---- Hosted output that is unsafe or mistranslated is refused ------------------------------------------------------

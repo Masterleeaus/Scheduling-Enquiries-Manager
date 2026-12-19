@@ -43,20 +43,18 @@ function values(output, prefix) {
   return found;
 }
 
-async function activateDatepickerDay(locator) {
-  try {
-    await locator.click({ timeout: 5000 });
-  } catch (error) {
-    // The inline datepicker can replace its day anchor during the public form's redraw. Retry the
-    // rendered control's native click handler so a transient animation does not become a false failure.
-    const message = error instanceof Error ? error.message : String(error);
-    if (!/element is not stable|detached from the DOM/i.test(message)) throw error;
-    const activated = await locator.evaluate(node => {
-      if (!node.isConnected || node.getAttribute('aria-disabled') === 'true') return false;
-      node.click();
-      return true;
-    }).catch(() => false);
-    if (!activated) throw error;
+async function activateDatepickerDay(day, slot) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await day.click({ timeout: 10000 });
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/element is not stable|detached from the DOM|not attached to the DOM/i.test(message)) throw error;
+      // A real user gesture may already have selected the day before the datepicker redraws.
+      if (await slot.isVisible()) return;
+      if (attempt === 2) throw error;
+    }
   }
 }
 
@@ -108,10 +106,10 @@ async function main() {
       await calendar.locator('.ui-datepicker-next').click();
     }
     check('booking date is available in the public datepicker', (await dateCell.count()) === 1, booking.DATE);
-    await activateDatepickerDay(dateCell);
     const requestedSlot = form.locator(
       `.slotsCalendar .slots a[d="${booking.DATE}"][h1="9"][m1="0"][h2="10"][m2="0"]`,
     );
+    await activateDatepickerDay(dateCell, requestedSlot);
     await requestedSlot.waitFor({ state: 'visible', timeout: 30000 });
     await requestedSlot.click();
     check('booking slot is selected through the public controls',

@@ -63,6 +63,8 @@ jobs:
         run: php -d error_reporting=-1 tests/central-tenant/run-central-tenant-tests.php
       - name: Central plan check tests (tzfd-entitlements/1, offline)
         run: php -d error_reporting=-1 tests/central-tenant/run-central-entitlements-tests.php
+      - name: Free Smart Tasks zero-egress regression (#580/#588)
+        run: php -d error_reporting=-1 tests/smart-tasks/run-free-egress-tests.php
       - name: AI connector 100 / 1k / 10k tenant cost simulation (issue #43, offline, about 70 s)
         run: php -d error_reporting=-1 tests/ai-connector/cost-simulation-test.php
       - name: Reproducible package and no development files (issue #3)

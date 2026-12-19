@@ -447,7 +447,8 @@ jobs:
   clean-install-zip:
     # Issue #389: the built free ZIP is unpacked into an empty WordPress site, activated and checked.
     name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1's OS dependency installer does not support the current ubuntu-latest (26.04) image.
+    runs-on: ubuntu-24.04
     needs: php-lint
     services:
       mariadb:

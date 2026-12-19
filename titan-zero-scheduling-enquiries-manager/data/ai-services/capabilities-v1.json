@@ -21,7 +21,7 @@
       "remote_consent_required": true,
       "price": 29,
       "price_note": "A$ per month, incl. GST",
-      "usage_model": "fair use with published hosted budgets; not unlimited",
+      "usage_model": "owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK",
       "disclosure": "Conversations and drafts are processed by Titan-hosted AI. Owner approves customer-facing replies."
     },
     "agent_team": {
@@ -33,7 +33,7 @@
       "remote_consent_required": true,
       "price": 99,
       "price_note": "A$ per month, incl. GST",
-      "usage_model": "hosted budgets per company; SMS and voice are passed through at disclosed provider cost",
+      "usage_model": "owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK; supported non-voice communications are customer-funded",
       "disclosure": "Agents act only inside owner-set scopes and approval rules. Every action produces a signed receipt. Voice is not live unless a telephony provider is connected."
     }
   }

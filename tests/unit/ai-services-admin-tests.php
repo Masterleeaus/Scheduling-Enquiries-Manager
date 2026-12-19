@@ -90,15 +90,15 @@ check( 'event rows keep only redacted fields', array( 'at', 'feature', 'status',
 check( 'event latency is never negative', 0 === $rows[1]['latency_ms'] );
 
 // Usage and fair-use text comes from the descriptor (issue #372 item 3).
-$usage_assistant = $P::usage_text( array( 'usage_model' => 'fair use with published hosted budgets; not unlimited' ) );
-check( 'usage line keeps fair-use wording', 'Fair use with published hosted budgets; not unlimited.' === $usage_assistant, $usage_assistant );
-$usage_agent = $P::usage_text( array( 'usage_model' => 'hosted budgets per company; SMS and voice are passed through at disclosed provider cost' ) );
-check( 'usage line shows SMS and voice pass-through', false !== strpos( $usage_agent, 'SMS and voice are passed through' ) );
+$usage_assistant = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK' ) );
+check( 'usage line keeps the owner budget requirement', 'Owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK.' === $usage_assistant, $usage_assistant );
+$usage_agent = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK; supported non-voice communications are customer-funded' ) );
+check( 'usage line limits customer-funded communications to non-voice', false !== strpos( $usage_agent, 'non-voice communications are customer-funded' ) );
 check( 'free level without usage model says no hosted usage', false !== strpos( $P::usage_text( array() ), 'No hosted usage' ) );
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
-check( 'page renders usage and fair-use column', false !== strpos( $html, 'Usage and fair use' ) && false !== strpos( $html, 'Fair use with published hosted budgets' ) );
-check( 'page renders SMS and voice pass-through', false !== strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
+check( 'page renders usage and fair-use column', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'Owner-set monthly company AI budget' ) );
+check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
 check( 'intelligence omits an unregistered menu link', false === strpos( $html, 'FAQ gaps</a>' ) );
@@ -132,12 +132,12 @@ check( 'after revocation the screen shows no consent', false !== strpos( $html, 
 // Connector-side retention accepts the page's values.
 check( 'connector accepts retention set by the page', $P::normalise_retention( '45' ) === 45 && TZSEM_AI_Connector::set_retention_days( 45 ) && 45 === TZSEM_AI_Connector::retention_days() );
 
-// Usage and passthrough terms (#372 item 3): every usage model in the descriptor is rendered on the page.
+// Usage and funding terms (#372 item 3): every usage model in the descriptor is rendered on the page.
 $desc_levels = TZSEM_AI_Services::descriptors()['levels'];
 $html        = render_page();
-check( 'usage section heading renders', false !== strpos( $html, 'Usage and passthrough terms' ) );
+check( 'usage section heading renders', false !== strpos( $html, 'Usage and funding terms' ) );
 check( 'assistant usage model renders', false !== strpos( $html, htmlspecialchars( $desc_levels['assistant']['usage_model'], ENT_QUOTES ) ) );
-check( 'agent team usage model renders SMS and voice passthrough', false !== strpos( $html, htmlspecialchars( $desc_levels['agent_team']['usage_model'], ENT_QUOTES ) ) && false !== strpos( $html, 'SMS and voice are passed through' ) );
+check( 'agent team usage model renders funding terms without a voice offer', false !== strpos( $html, htmlspecialchars( $desc_levels['agent_team']['usage_model'], ENT_QUOTES ) ) && false !== strpos( $html, 'non-voice communications are customer-funded' ) && false === strpos( $html, 'SMS and voice' ) );
 check( 'free level shows no hosted usage model', false !== strpos( $html, 'No hosted usage model for this level.' ) );
 // Agent Team panel: this standalone run does not load the gateway, so the panel must degrade, not fatal.
 $html = render_page();

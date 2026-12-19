@@ -521,7 +521,6 @@ jobs:
       DB_NAME: wp_pc_ci
       DB_USER: wppc
       DB_PASS: wppcpass
-      PLUGIN_SRC: ${{ github.workspace }}/titan-zero-scheduling-enquiries-manager
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -540,12 +539,15 @@ jobs:
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD PC CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
-      - name: Install plugin under test and the Plugin Check tool
+      - name: Build and install the release ZIP for Plugin Check
         run: |
-          cp -r "$PLUGIN_SRC" "$WP_DIR/wp-content/plugins/titan-zero-scheduling-enquiries-manager"
-          cd "$WP_DIR"
+          ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          mkdir -p "$(dirname "$ZIP")"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
+          printf 'source_commit=%s\n' "$(git rev-parse HEAD)" > "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
+          (cd "$(dirname "$ZIP")" && sha256sum "$(basename "$ZIP")") >> "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
           php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install plugin-check --activate
-          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin activate titan-zero-scheduling-enquiries-manager
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install "$ZIP" --activate
       - name: Run Plugin Check and write the report
         run: |
           set -o pipefail
@@ -560,5 +562,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: plugin-check-report
-          path: plugin-check.csv
+          path: |
+            plugin-check.csv
+            plugin-check-provenance.txt
           if-no-files-found: warn

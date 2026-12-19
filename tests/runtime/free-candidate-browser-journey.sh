@@ -118,7 +118,12 @@ sudo chmod o+x "$(dirname "$(dirname "$WP_ROOT")")"
 PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
 if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
   chmod -R a+rX "$PLUGIN_TARGET"
-  chmod a+rx "$(dirname "$PLUGIN_TARGET")" "$(dirname "$(dirname "$PLUGIN_TARGET")")"
+fi
+PLUGIN_MAIN="$PLUGIN_TARGET/titan-zero-scheduling-enquiries-manager.php"
+if ! sudo -u nobody test -r "$WP_ROOT/wp-config.php" || ! sudo -u nobody test -r "$PLUGIN_MAIN"; then
+  echo "FAIL [$STAGE] restricted user cannot read the installed site or plugin"
+  command -v namei >/dev/null 2>&1 && { namei -l "$WP_ROOT/wp-config.php"; namei -l "$PLUGIN_MAIN"; } || true
+  exit 1
 fi
 wp_cli option update home "$BROWSER_URL" >/dev/null
 wp_cli option update siteurl "$BROWSER_URL" >/dev/null

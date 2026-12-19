@@ -5,6 +5,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WP_ROOT="${WP_ROOT:?set WP_ROOT to the disposable WordPress root}"
+SOURCE_WP_ROOT="$WP_ROOT"
 WP_CLI="${WP_CLI:-wp}"
 ZIP="${CANDIDATE_ZIP:?set CANDIDATE_ZIP to the built candidate ZIP}"
 EXPECTED_SHA="${CANDIDATE_ZIP_SHA:?set CANDIDATE_ZIP_SHA from the candidate build step}"
@@ -25,7 +26,7 @@ fi
 NOBODY_UID="$(id -u nobody)"
 NOBODY_GROUP="$(id -gn nobody)"
 RESOLVER_UID="$(id -u systemd-resolve 2>/dev/null || true)"
-RUNTIME_TMP="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tzsem-candidate.XXXXXX")"
+RUNTIME_TMP="$(mktemp -d /tmp/tzsem-candidate.XXXXXX)"
 chmod 755 "$RUNTIME_TMP"
 trap 'rm -rf "$RUNTIME_TMP"' EXIT
 NOBODY_HOME="$RUNTIME_TMP/home"
@@ -33,8 +34,6 @@ mkdir -p "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
 chmod 700 "$NOBODY_HOME" "$NOBODY_HOME/.wp-cli" "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
 sudo chown -R nobody:"$NOBODY_GROUP" "$NOBODY_HOME" "$RUNTIME_TMP/tmp"
 
-MU_DIR="$WP_ROOT/wp-content/mu-plugins"
-MU_FILE="$MU_DIR/zz-tzsem-free-candidate-egress-$$.php"
 OBSERVER_LOG="$RUNTIME_TMP/outbound-attempts.log"
 
 wp_cli() { $WP_CLI --allow-root --path="$WP_ROOT" "$@"; }
@@ -43,6 +42,17 @@ OLD_SITEURL="$(wp_cli option get siteurl)"
 OLD_CRON=""
 HAD_CRON=0
 if OLD_CRON="$(wp_cli config get DISABLE_WP_CRON --type=constant 2>/dev/null)"; then HAD_CRON=1; fi
+
+# Run the browser-facing site and helper scripts under /tmp so nobody does not need access to /home/runner.
+RUNTIME_WP_ROOT="$RUNTIME_TMP/wp-site"
+cp -a "$SOURCE_WP_ROOT" "$RUNTIME_WP_ROOT"
+WP_ROOT="$RUNTIME_WP_ROOT"
+RUNTIME_HELPERS="$RUNTIME_TMP/runtime"
+mkdir -p "$RUNTIME_HELPERS"
+cp "$HERE/free-candidate-browser-journey.cjs" "$HERE/oversell-state.php" "$HERE/customer-reschedule-state.php" "$RUNTIME_HELPERS/"
+chmod -R a+rX "$WP_ROOT" "$RUNTIME_HELPERS"
+MU_DIR="$WP_ROOT/wp-content/mu-plugins"
+MU_FILE="$MU_DIR/zz-tzsem-free-candidate-egress-$$.php"
 
 CHAIN4="TZC4$$"
 CHAIN6="TZC6$$"
@@ -112,14 +122,6 @@ wp_cli config set DISABLE_WP_CRON true --raw >/dev/null
 
 # Keep the temporary site and its local code/config readable by the restricted browser/PHP account.
 chmod -R a+rX "$WP_ROOT"
-chmod a+rx "$(dirname "$WP_ROOT")"
-# GitHub Actions places GITHUB_WORKSPACE under a per-repository parent; allow the restricted uid to traverse it.
-sudo chmod o+x "$(dirname "$(dirname "$WP_ROOT")")"
-RUNNER_HOME_DIR="$(getent passwd "$(id -un)" | cut -d: -f6)"
-if [ -n "$RUNNER_HOME_DIR" ] && [[ "$WP_ROOT/" == "$RUNNER_HOME_DIR/"* ]]; then
-  # The hosted runner home is private by default; expose traversal only, not directory contents.
-  sudo chmod o+x "$RUNNER_HOME_DIR"
-fi
 PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
 if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
   chmod -R a+rX "$PLUGIN_TARGET"
@@ -182,7 +184,7 @@ sudo -u nobody env \
   NODE_PATH="$NODE_PATH" \
   PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
   PATH="$PATH" \
-  node "$HERE/free-candidate-browser-journey.cjs"
+  node "$RUNTIME_HELPERS/free-candidate-browser-journey.cjs"
 
 HTTP_ATTEMPTS="$(grep -c '^wp_http$' "$OBSERVER_LOG" || true)"
 CONNECTOR_ATTEMPTS="$(grep -c '^ai_connector$' "$OBSERVER_LOG" || true)"

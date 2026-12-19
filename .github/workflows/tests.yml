@@ -501,22 +501,24 @@ jobs:
           test "$code" = "200"
       - name: Install Playwright runtime for the denied-egress candidate journey
         env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
         run: |
-          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          npm install --prefix /tmp/tzsem-playwright --no-save --no-audit --no-fund playwright@1.56.1
+          /tmp/tzsem-playwright/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-playwright /tmp/tzsem-ms-playwright
+          sudo -u nobody env NODE_PATH=/tmp/tzsem-playwright/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-ms-playwright node -e "require('playwright').chromium.executablePath()"
       - name: Clean install from the built ZIP (unpack, activate, AI and browser journeys)
         env:
           RUN_CANDIDATE_BROWSER_E2E: "1"
           CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
-          NODE_PATH: ${{ runner.temp }}/playwright/node_modules
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+          NODE_PATH: /tmp/tzsem-playwright/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
         run: WP_CLI="php $WP_CLI" WP_URL="$WP_URL" bash tests/runtime/clean-install-zip.sh "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" "$WP_DIR"
       - name: Upgrade to the same ZIP and run browser journeys with outbound egress denied
         env:
           CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
-          NODE_PATH: ${{ runner.temp }}/playwright/node_modules
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+          NODE_PATH: /tmp/tzsem-playwright/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
         run: |
           LOG="$RUNNER_TEMP/free-candidate-upgrade.log"
           set -o pipefail

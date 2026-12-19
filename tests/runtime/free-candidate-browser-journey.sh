@@ -135,6 +135,24 @@ fi
 wp_cli option update home "$BROWSER_URL" >/dev/null
 wp_cli option update siteurl "$BROWSER_URL" >/dev/null
 
+# Activation seeds the default calendar return URL from the site's original siteurl. This isolated browser site
+# switches both WordPress URLs to its loopback-only origin after activation; keep that default return target aligned
+# with the temporary origin so the browser exercises the normal confirmation outcome instead of WordPress rejecting
+# a cross-host safe redirect and falling back to the admin login page. Only rebase rows that still point to the
+# original site root, preserving any calendar-specific custom return page.
+TZSEM_CANDIDATE_OLD_SITEURL="$OLD_SITEURL" wp_cli eval '
+$tzsem_candidate_old_siteurl = getenv( "TZSEM_CANDIDATE_OLD_SITEURL" );
+$tzsem_candidate_forms_table = $wpdb->prefix . TZSEM_Tables::FORMS;
+$tzsem_candidate_rebased = $wpdb->update(
+    $tzsem_candidate_forms_table,
+    array( "fp_return_page" => home_url( "/" ) ),
+    array( "fp_return_page" => $tzsem_candidate_old_siteurl )
+);
+if ( false === $tzsem_candidate_rebased ) {
+    WP_CLI::error( "Could not rebase the disposable WordPress default booking return URL." );
+}
+' >/dev/null
+
 sudo iptables -N "$CHAIN4"
 CHAIN4_CREATED=1
 sudo iptables -A "$CHAIN4" -o lo -j RETURN

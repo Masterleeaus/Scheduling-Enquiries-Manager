@@ -92,7 +92,19 @@ async function main() {
     const name = form.locator(`[name="name${sequence}"]`);
     const email = form.locator(`[name="email${sequence}"]`);
     const slotField = form.locator(`[name="fieldname1${sequence}"]`);
-    check('public booking form renders required controls', (await name.count()) === 1 && (await email.count()) === 1 && (await slotField.count()) === 1);
+    try {
+      await Promise.all([name, email, slotField].map(control =>
+        control.waitFor({ state: 'attached', timeout: 10000 })));
+      check('public booking form renders required controls', (await name.count()) === 1 && (await email.count()) === 1 && (await slotField.count()) === 1);
+    } catch (error) {
+      const controls = await form.locator('input, select, textarea').evaluateAll(nodes =>
+        nodes.slice(0, 40).map(node => ({
+          name: (node.getAttribute('name') || '').replace(/[^a-z0-9_:[\]-]/gi, '?').slice(0, 80),
+          type: (node.getAttribute('type') || node.tagName).replace(/[^a-z0-9_-]/gi, '?').slice(0, 24),
+        })));
+      process.stderr.write(`[${stage}] booking control shape (no values): ${JSON.stringify(controls)}\n`);
+      throw error;
+    }
     await name.fill('Free browser booking');
     await email.fill(`booking-${process.pid}-${Date.now()}@example.test`);
     await form.locator('.tz_sem_field_service').selectOption({ label: 'Oversell visit' });

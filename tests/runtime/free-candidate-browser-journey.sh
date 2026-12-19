@@ -113,6 +113,8 @@ wp_cli config set DISABLE_WP_CRON true --raw >/dev/null
 # Keep the temporary site and its local code/config readable by the restricted browser/PHP account.
 chmod -R a+rX "$WP_ROOT"
 chmod a+rx "$(dirname "$WP_ROOT")"
+# GitHub Actions places GITHUB_WORKSPACE under a per-repository parent; allow the restricted uid to traverse it.
+sudo chmod o+x "$(dirname "$(dirname "$WP_ROOT")")"
 PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
 if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
   chmod -R a+rX "$PLUGIN_TARGET"

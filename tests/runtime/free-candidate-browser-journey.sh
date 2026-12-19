@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Drive the installed candidate through a real browser under per-process OS egress denial.
+# The restricted uid runs both PHP and Chromium; loopback stays available for WordPress and its local database.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WP_ROOT="${WP_ROOT:?set WP_ROOT to the disposable WordPress root}"
+WP_CLI="${WP_CLI:-wp}"
+ZIP="${CANDIDATE_ZIP:?set CANDIDATE_ZIP to the built candidate ZIP}"
+EXPECTED_SHA="${CANDIDATE_ZIP_SHA:?set CANDIDATE_ZIP_SHA from the candidate build step}"
+STAGE="${CANDIDATE_STAGE:-candidate}"
+NODE_PATH="${NODE_PATH:?set NODE_PATH to the installed Playwright module}"
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:?set the installed Playwright browser path}"
+PORT="${FREE_CANDIDATE_BROWSER_PORT:-8091}"
+PHP_BIN="${PHP_BIN:-php}"
+ZIP_SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+
+if [ "$ZIP_SHA" != "$EXPECTED_SHA" ]; then
+  echo "FAIL [$STAGE] candidate ZIP digest mismatch: expected $EXPECTED_SHA, got $ZIP_SHA"
+  exit 1
+fi
+[ -r "$WP_ROOT/wp-config.php" ] || { echo "FAIL [$STAGE] WordPress config is unreadable"; exit 1; }
+[ -r "$PLAYWRIGHT_BROWSERS_PATH" ] || { echo "FAIL [$STAGE] Playwright browser cache is missing"; exit 1; }
+
+NOBODY_UID="$(id -u nobody)"
+NOBODY_GROUP="$(id -gn nobody)"
+RESOLVER_UID="$(id -u systemd-resolve 2>/dev/null || true)"
+RUNTIME_TMP="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tzsem-candidate.XXXXXX")"
+chmod 755 "$RUNTIME_TMP"
+trap 'rm -rf "$RUNTIME_TMP"' EXIT
+NOBODY_HOME="$RUNTIME_TMP/home"
+mkdir -p "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
+chown -R nobody:"$NOBODY_GROUP" "$NOBODY_HOME" "$RUNTIME_TMP/tmp"
+chmod 700 "$NOBODY_HOME" "$NOBODY_HOME/.wp-cli" "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
+
+MU_DIR="$WP_ROOT/wp-content/mu-plugins"
+MU_FILE="$MU_DIR/zz-tzsem-free-candidate-egress-$$.php"
+OBSERVER_LOG="$RUNTIME_TMP/outbound-attempts.log"
+
+wp_cli() { $WP_CLI --allow-root --path="$WP_ROOT" "$@"; }
+OLD_HOME="$(wp_cli option get home)"
+OLD_SITEURL="$(wp_cli option get siteurl)"
+OLD_CRON=""
+HAD_CRON=0
+if OLD_CRON="$(wp_cli config get DISABLE_WP_CRON --type=constant 2>/dev/null)"; then HAD_CRON=1; fi
+
+CHAIN4="TZC4$$"
+CHAIN6="TZC6$$"
+CHAIN4_CREATED=0
+CHAIN6_CREATED=0
+SERVER_PID=""
+BROWSER_URL="http://127.0.0.1:$PORT"
+
+cleanup() {
+  set +e
+  if [ -n "$SERVER_PID" ]; then
+    sudo pkill -TERM -u nobody -f "php -S 127\\.0\\.0\\.1:$PORT" 2>/dev/null
+    kill "$SERVER_PID" 2>/dev/null
+    wait "$SERVER_PID" 2>/dev/null
+    SERVER_PID=""
+  fi
+  if [ "$CHAIN4_CREATED" -eq 1 ]; then
+    sudo iptables -D OUTPUT -j "$CHAIN4" 2>/dev/null
+    sudo iptables -F "$CHAIN4" 2>/dev/null
+    sudo iptables -X "$CHAIN4" 2>/dev/null
+  fi
+  if [ "$CHAIN6_CREATED" -eq 1 ]; then
+    sudo ip6tables -D OUTPUT -j "$CHAIN6" 2>/dev/null
+    sudo ip6tables -F "$CHAIN6" 2>/dev/null
+    sudo ip6tables -X "$CHAIN6" 2>/dev/null
+  fi
+  wp_cli option update home "$OLD_HOME" >/dev/null 2>&1
+  wp_cli option update siteurl "$OLD_SITEURL" >/dev/null 2>&1
+  if [ "$HAD_CRON" -eq 1 ]; then
+    wp_cli config set DISABLE_WP_CRON "$OLD_CRON" --raw >/dev/null 2>&1
+  else
+    wp_cli config delete DISABLE_WP_CRON >/dev/null 2>&1
+  fi
+  rm -f "$MU_FILE"
+  rm -rf "$RUNTIME_TMP"
+}
+trap cleanup EXIT
+
+: > "$OBSERVER_LOG"
+chown nobody:"$NOBODY_GROUP" "$OBSERVER_LOG"
+chmod 600 "$OBSERVER_LOG"
+mkdir -p "$MU_DIR"
+cat > "$MU_FILE" <<'PHP'
+<?php
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+$tzsem_candidate_log = getenv( 'TZSEM_CANDIDATE_OBSERVER_LOG' );
+$tzsem_candidate_record = static function ( $kind ) use ( $tzsem_candidate_log ) {
+	if ( is_string( $tzsem_candidate_log ) && '' !== $tzsem_candidate_log ) {
+		file_put_contents( $tzsem_candidate_log, $kind . "\n", FILE_APPEND | LOCK_EX );
+	}
+};
+add_filter( 'pre_http_request', static function ( $pre, $args, $url ) use ( $tzsem_candidate_record ) {
+	$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+	if ( '' !== $host && ! in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true ) ) {
+		$tzsem_candidate_record( 'wp_http' );
+		return new WP_Error( 'tzsem_candidate_egress_denied', 'External HTTP is denied by the Free candidate acceptance harness.' );
+	}
+	return $pre;
+}, PHP_INT_MAX, 3 );
+add_filter( 'tzsem_ai_connector_transport', static function ( $pre, $request ) use ( $tzsem_candidate_record ) {
+	$tzsem_candidate_record( 'ai_connector' );
+	return array( 'error' => 'offline' );
+}, PHP_INT_MAX, 2 );
+PHP
+chmod 644 "$MU_FILE"
+wp_cli config set DISABLE_WP_CRON true --raw >/dev/null
+
+# Keep the temporary site and its local code/config readable by the restricted browser/PHP account.
+chmod -R a+rX "$WP_ROOT"
+chmod a+rx "$(dirname "$WP_ROOT")"
+PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
+if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
+  chmod -R a+rX "$PLUGIN_TARGET"
+  chmod a+rx "$(dirname "$PLUGIN_TARGET")" "$(dirname "$(dirname "$PLUGIN_TARGET")")"
+fi
+wp_cli option update home "$BROWSER_URL" >/dev/null
+wp_cli option update siteurl "$BROWSER_URL" >/dev/null
+
+sudo iptables -N "$CHAIN4"
+CHAIN4_CREATED=1
+sudo iptables -A "$CHAIN4" -o lo -j RETURN
+sudo iptables -A "$CHAIN4" -m owner --uid-owner "$NOBODY_UID" -j REJECT
+if [ -n "$RESOLVER_UID" ]; then sudo iptables -A "$CHAIN4" -m owner --uid-owner "$RESOLVER_UID" -j REJECT; fi
+sudo iptables -A "$CHAIN4" -j RETURN
+sudo iptables -I OUTPUT 1 -j "$CHAIN4"
+
+sudo ip6tables -N "$CHAIN6"
+CHAIN6_CREATED=1
+sudo ip6tables -A "$CHAIN6" -o lo -j RETURN
+sudo ip6tables -A "$CHAIN6" -m owner --uid-owner "$NOBODY_UID" -j REJECT
+if [ -n "$RESOLVER_UID" ]; then sudo ip6tables -A "$CHAIN6" -m owner --uid-owner "$RESOLVER_UID" -j REJECT; fi
+sudo ip6tables -A "$CHAIN6" -j RETURN
+sudo ip6tables -I OUTPUT 1 -j "$CHAIN6"
+
+sudo -u nobody env \
+  HOME="$NOBODY_HOME" \
+  TMPDIR="$RUNTIME_TMP/tmp" \
+  WP_CLI="$WP_CLI" \
+  TZSEM_CANDIDATE_OBSERVER_LOG="$OBSERVER_LOG" \
+  PHP_CLI_SERVER_WORKERS=4 \
+  "$PHP_BIN" -S "127.0.0.1:$PORT" -t "$WP_ROOT" > "$RUNTIME_TMP/php-server.log" 2>&1 &
+SERVER_PID=$!
+
+HTTP_CODE=""
+for _ in $(seq 1 30); do
+  HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BROWSER_URL/" || true)"
+  [ "$HTTP_CODE" = "200" ] && break
+  sleep 1
+done
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL [$STAGE] restricted PHP server returned ${HTTP_CODE:-none}"
+  cat "$RUNTIME_TMP/php-server.log"
+  exit 1
+fi
+
+sudo -u nobody env \
+  HOME="$NOBODY_HOME" \
+  TMPDIR="$RUNTIME_TMP/tmp" \
+  WP_CLI="$WP_CLI" \
+  WP_ROOT="$WP_ROOT" \
+  FREE_CANDIDATE_BROWSER_URL="$BROWSER_URL" \
+  CANDIDATE_STAGE="$STAGE" \
+  CANDIDATE_ZIP_SHA="$ZIP_SHA" \
+  TZSEM_CANDIDATE_OBSERVER_LOG="$OBSERVER_LOG" \
+  NODE_PATH="$NODE_PATH" \
+  PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
+  PATH="$PATH" \
+  node "$HERE/free-candidate-browser-journey.cjs"
+
+HTTP_ATTEMPTS="$(grep -c '^wp_http$' "$OBSERVER_LOG" || true)"
+CONNECTOR_ATTEMPTS="$(grep -c '^ai_connector$' "$OBSERVER_LOG" || true)"
+DROP4="$(sudo iptables -nvxL "$CHAIN4" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }')"
+DROP6="$(sudo ip6tables -nvxL "$CHAIN6" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }')"
+DROP4="${DROP4:-0}"
+DROP6="${DROP6:-0}"
+echo "[$STAGE] ZIP sha256: $ZIP_SHA"
+echo "[$STAGE] external WordPress HTTP attempts: $HTTP_ATTEMPTS"
+echo "[$STAGE] Titan connector transport attempts: $CONNECTOR_ATTEMPTS"
+echo "[$STAGE] denied outbound packets (IPv4/IPv6): $DROP4/$DROP6"
+if [ "$HTTP_ATTEMPTS" -ne 0 ] || [ "$CONNECTOR_ATTEMPTS" -ne 0 ] || [ "$DROP4" -ne 0 ] || [ "$DROP6" -ne 0 ]; then
+  echo "FAIL [$STAGE] outbound activity was attempted while external egress was denied"
+  exit 1
+fi
+echo "PASS [$STAGE] WordPress HTTP, Titan connector and OS egress attempts are zero"

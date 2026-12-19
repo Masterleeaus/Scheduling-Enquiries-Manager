@@ -79,4 +79,12 @@ CODE="$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true)"
 if [ "$CODE" = "200" ]; then pass "front page answers 200 with the plugin active"; else fail "front page answered $CODE"; fi
 
 echo "Summary: $FAILS failed"
-[ "$FAILS" -eq 0 ]
+[ "$FAILS" -eq 0 ] || exit 1
+
+# The release workflow enables this after all browser dependencies have been installed. It exercises the exact ZIP
+# already unpacked above, using a separate restricted PHP/Chromium uid and a real browser form journey.
+if [ "${RUN_CANDIDATE_BROWSER_E2E:-0}" = 1 ]; then
+  : "${CANDIDATE_ZIP_SHA:?set CANDIDATE_ZIP_SHA from the candidate ZIP build}"
+  CANDIDATE_ZIP="$ZIP" CANDIDATE_STAGE=fresh WP_ROOT="$WP" WP_URL="$WP_URL" WP_CLI="$WP_CLI" \
+    bash "$HERE/free-candidate-browser-journey.sh"
+fi

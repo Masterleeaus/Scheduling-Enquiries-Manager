@@ -481,7 +481,7 @@ final class TZSEM_AI_Services_Page {
                 <thead><tr>
                     <th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                     <th scope="col"><?php esc_html_e( 'What it adds', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
-                    <th scope="col"><?php esc_html_e( 'Usage and fair use', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
+                    <th scope="col"><?php esc_html_e( 'Usage requirements', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ( $levels as $key => $level ) : ?>
@@ -494,11 +494,11 @@ final class TZSEM_AI_Services_Page {
                 </tbody>
             </table>
 
-            <h2><?php esc_html_e( 'Usage and passthrough terms', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
+            <h2><?php esc_html_e( 'Usage and funding terms', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <table class="widefat striped" style="max-width:52em">
                 <thead><tr>
                     <th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
-                    <th scope="col"><?php esc_html_e( 'Usage model, SMS and voice passthrough, fair use', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
+                    <th scope="col"><?php esc_html_e( 'Usage and funding requirements', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ( $levels as $key => $level ) : ?>

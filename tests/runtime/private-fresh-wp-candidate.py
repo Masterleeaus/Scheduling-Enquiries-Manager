@@ -6,6 +6,7 @@ import pwd
 import socket
 import socketserver
 import signal
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -311,7 +312,8 @@ const { chromium } = require('playwright');
             mu_observer = mu_dir / "zz-tzsem-http-source-observer.php"
             assert not mu_observer.exists()
             php_observer = "<?php\n// Temporary comparative fixture observer. Never change or short-circuit an outbound request.\nadd_filter('http_request_args', static function ($args) {\n    $plugin = $core_update = $cli = false;\n    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 32) as $frame) {\n        $file = $frame['file'] ?? '';\n        $name = $frame['function'] ?? '';\n        $plugin = $plugin || false !== strpos($file, '/plugins/titan-zero-scheduling-enquiries-manager/');\n        $cli = $cli || 0 === strpos($file, 'phar://');\n        $core_update = $core_update || in_array($name, array('wp_version_check', 'wp_update_plugins', 'wp_update_themes', '_maybe_update_core', '_maybe_update_plugins', '_maybe_update_themes'), true);\n    }\n    $bucket = $plugin ? ($core_update ? 'plugin-update' : 'plugin-other') :\n        ($core_update ? 'core-update' : ($cli ? 'cli-other' : 'core-other'));\n    if (false === file_put_contents('__FIXTURE_LOG__', $bucket . \"\\n\", FILE_APPEND | LOCK_EX)) {\n        throw new RuntimeException('private fixture HTTP source counter not writable');\n    }\n    return $args;\n}, PHP_INT_MIN, 1);\n"
-            mu_observer.write_text(php_observer.replace("__FIXTURE_LOG__", str(http_observer_path)))
+            update_pause = "\n// Scheduling housekeeping is outside this disposable plugin behavior fixture.\n// Remove only the exact WP core update callbacks. Do not filter HTTP destinations or requests.\n$tzsem_fixture_pause_core_updates = static function () {\n    $callbacks = array(\n        'init' => array('wp_schedule_update_checks'),\n        'admin_init' => array('_maybe_update_core', '_maybe_update_plugins', '_maybe_update_themes'),\n        'load-plugins.php' => array('wp_update_plugins'),\n        'load-themes.php' => array('wp_update_themes'),\n        'load-update.php' => array('wp_update_plugins', 'wp_update_themes'),\n        'load-update-core.php' => array('wp_update_plugins', 'wp_update_themes'),\n        'wp_version_check' => array('wp_version_check'),\n        'wp_update_plugins' => array('wp_update_plugins'),\n        'wp_update_themes' => array('wp_update_themes'),\n        'wp_maybe_auto_update' => array('wp_maybe_auto_update'),\n    );\n    foreach ($callbacks as $hook => $functions) {\n        foreach ($functions as $function) {\n            $priority = has_action($hook, $function);\n            if (false !== $priority) {\n                remove_action($hook, $function, $priority);\n            }\n        }\n    }\n};\n$tzsem_fixture_pause_core_updates();\nforeach (array('muplugins_loaded', 'plugins_loaded', 'init', 'admin_init') as $tzsem_fixture_update_phase) {\n    add_action($tzsem_fixture_update_phase, $tzsem_fixture_pause_core_updates, PHP_INT_MIN);\n}\n"
+            mu_observer.write_text(php_observer.replace("__FIXTURE_LOG__", str(http_observer_path)) + update_pause)
             os.chmod(mu_observer, 0o644)
             with subprocess.Popen(("php", "-S", "127.0.0.1:8080", "-t", str(wp_root))) as wp_server:
                 try:
@@ -327,14 +329,18 @@ const { chromium } = require('playwright');
                     snapshot("wp-healthcheck")
                     php_cli("option", "get", "home")
                     snapshot("no-plugin-wp-cli-home-read")
-                    env = os.environ | {"WP_URL": wp_url, "WP_CLI": f"php {wp_cli}", "RUN_CANDIDATE_BROWSER_E2E": "1"}
+                    cli_adapter = pathlib.Path(tmp) / "offline-wp-cli"
+                    cli_wrapper = "#!/bin/bash\nset -euo pipefail\npositional=()\nfor arg in \"$@\"; do\n  [[ \"$arg\" == -* ]] || positional+=(\"$arg\")\ndone\nif [[ \"${positional[0]:-}\" == plugin && \"${positional[1]:-}\" == list ]]; then\n  set -- \"$@\" --skip-update-check\nfi\nexec php __FIXTURE_WPCLI__ \"$@\"\n"
+                    cli_adapter.write_text(cli_wrapper.replace("__FIXTURE_WPCLI__", shlex.quote(str(wp_cli))))
+                    cli_adapter.chmod(0o755)
+                    env = os.environ | {"WP_URL": wp_url, "WP_CLI": str(cli_adapter), "RUN_CANDIDATE_BROWSER_E2E": "1"}
                     exit_code = run_zip_gate(zip_path, wp_root, env)
                 finally:
                     wp_server.terminate()
                     wp_server.wait(timeout=10)
             snapshot("after-unchanged-zip-gate")
             # Comparative WP-CLI control runs after measurement so it cannot prime the real fixture's cache.
-            php_cli("plugin", "list", "--skip-plugins", "--status=active", "--field=name")
+            php_cli("plugin", "list", "--skip-plugins", "--status=active", "--field=name", "--skip-update-check")
             snapshot("after-core-only-plugin-list-control")
             counters = {}
             for tool in ("iptables", "ip6tables"):

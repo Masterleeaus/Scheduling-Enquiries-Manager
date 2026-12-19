@@ -186,8 +186,19 @@ sudo -u nobody env \
   PATH="$PATH" \
   node "$RUNTIME_HELPERS/free-candidate-browser-journey.cjs"
 
-HTTP_ATTEMPTS="$(grep -c '^wp_http$' "$OBSERVER_LOG" || true)"
-CONNECTOR_ATTEMPTS="$(grep -c '^ai_connector$' "$OBSERVER_LOG" || true)"
+if ! OBSERVER_COUNTS="$(sudo awk '
+  $0 == "wp_http" { http++ }
+  $0 == "ai_connector" { connector++ }
+  END { printf "%d %d\\n", http + 0, connector + 0 }
+' "$OBSERVER_LOG")"; then
+  echo "FAIL [$STAGE] could not read the complete outbound attempt log"
+  exit 1
+fi
+if [[ ! "$OBSERVER_COUNTS" =~ ^[0-9]+[[:space:]][0-9]+$ ]]; then
+  echo "FAIL [$STAGE] outbound attempt log returned an invalid count: $OBSERVER_COUNTS"
+  exit 1
+fi
+read -r HTTP_ATTEMPTS CONNECTOR_ATTEMPTS <<< "$OBSERVER_COUNTS"
 DROP4="$(sudo iptables -nvxL "$CHAIN4" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }')"
 DROP6="$(sudo ip6tables -nvxL "$CHAIN6" | awk '$3 == "REJECT" { total += $1 } END { print total + 0 }')"
 DROP4="${DROP4:-0}"

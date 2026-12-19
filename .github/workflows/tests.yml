@@ -522,6 +522,10 @@ jobs:
         run: |
           LOG="$RUNNER_TEMP/free-candidate-upgrade.log"
           set -o pipefail
+          # The disposable upgrade helper uses mysql -u root; route it to the CI service, not a local socket.
+          umask 077
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          mysql -uroot -e 'SELECT 1' >/dev/null
           NEW_PLUGIN_ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" \
             CANDIDATE_ZIP_SHA="$CANDIDATE_ZIP_SHA" \
             UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 UPGRADE_CANDIDATE_BROWSER=1 \

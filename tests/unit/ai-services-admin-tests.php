@@ -97,7 +97,7 @@ check( 'usage line limits customer-funded communications to non-voice', false !=
 check( 'free level without usage model says no hosted usage', false !== strpos( $P::usage_text( array() ), 'No hosted usage' ) );
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
-check( 'page renders usage and fair-use column', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'Owner-set monthly company AI budget' ) );
+check( 'page renders usage requirements and owner budget policy', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'owner-set monthly company AI budget' ) );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
 check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false !== strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false !== strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
 check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'included managed allowances are pending approval' ) );

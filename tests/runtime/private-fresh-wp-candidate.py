@@ -42,40 +42,77 @@ assert not any(pathlib.Path(path).is_socket() for path in
 command("ip", "link", "set", "lo", "up")
 # Both veth ends are in this same private namespace. The sink routes never reach a host uplink.
 command("ip", "link", "add", "tzsink", "type", "veth", "peer", "name", "tzpeer")
+# Set link-local maintenance policy before bringing up either private sink end.
+for interface in ("tzsink", "tzpeer"):
+    command("ip", "link", "set", "dev", interface, "addrgenmode", "none")
+    for option in ("accept_ra", "autoconf", "router_solicitations", "accept_dad"):
+        path = pathlib.Path(f"/proc/sys/net/ipv6/conf/{interface}/{option}")
+        path.write_text("0\n")
+        assert path.read_text().strip() == "0"
+
+fixture_uid = str(pwd.getpwnam("nobody").pw_uid)
+families = ((socket.AF_INET, "192.0.2.99", "iptables"),
+            (socket.AF_INET6, "2001:db8::99", "ip6tables"))
+for family, address, tool in families:
+    command(tool, "-N", "TZSEM_SCOPE")
+    if family == socket.AF_INET6:
+        command(tool, "-A", "TZSEM_SCOPE", "-p", "ipv6-icmp", "-m", "comment", "--comment", "fixture-icmp6")
+        for kind in (128, 130, 131, 132, 133, 134, 135, 136, 143):
+            command(tool, "-A", "TZSEM_SCOPE", "-o", "tzsink", "-p", "ipv6-icmp",
+                    "--icmpv6-type", str(kind), "-m", "comment", "--comment", f"fixture-icmp6-type-{kind}")
+    command(tool, "-A", "TZSEM_SCOPE", "-m", "owner", "--uid-owner", fixture_uid,
+            "-m", "comment", "--comment", "fixture-uid")
+    command(tool, "-A", "TZSEM_SCOPE", "-j", "REJECT")
+    command(tool, "-I", "OUTPUT", "1", "!", "-o", "lo", "-j", "TZSEM_SCOPE")
+
 command("ip", "link", "set", "tzsink", "up")
 command("ip", "link", "set", "tzpeer", "up")
 command("ip", "addr", "add", "192.0.2.1/24", "dev", "tzsink")
-command("ip", "-6", "addr", "add", "2001:db8::1/64", "dev", "tzsink", "nodad")
-for family, address, tool in (
-    (socket.AF_INET, "192.0.2.99", "iptables"),
-    (socket.AF_INET6, "2001:db8::99", "ip6tables"),
-):
-    command(tool, "-N", "TZSEM_SCOPE")
-    if family == socket.AF_INET6:
-        command(tool, "-A", "TZSEM_SCOPE", "-p", "ipv6-icmp", "-m", "comment",
-                "--comment", "fixture-icmp6")
-        for kind in (128, 130, 131, 132, 133, 134, 135, 136, 143):
-            command(tool, "-A", "TZSEM_SCOPE", "-o", "tzsink", "-p", "ipv6-icmp",
-                    "--icmpv6-type", str(kind), "-m", "comment", "--comment",
-                    f"fixture-icmp6-type-{kind}")
-    command(tool, "-A", "TZSEM_SCOPE", "-j", "REJECT")
-    command(tool, "-I", "OUTPUT", "1", "!", "-o", "lo", "-j", "TZSEM_SCOPE")
-    # Install the sink route only after the namespace-wide rejection exists.
+# Preserve a routed IPv6 source without joining address-related multicast groups on the sink.
+command("ip", "-6", "addr", "add", "2001:db8::1/128", "dev", "lo", "nodad")
+command("ip", "-4", "route", "add", "default", "dev", "tzsink")
+command("ip", "-6", "route", "add", "default", "dev", "tzsink", "src", "2001:db8::1")
+loopback_code = 'import socket,sys; s=socket.create_connection(("::1",int(sys.argv[1])),2); s.sendall(b"x"); s.close()'
+with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as local_v6:
+    local_v6.bind(("::1", 0))
+    local_v6.listen(1)
+    local_v6.settimeout(2)
+    command("runuser", "-u", "nobody", "--", sys.executable, "-I", "-c",
+            loopback_code, str(local_v6.getsockname()[1]))
+    client, _ = local_v6.accept()
+    with client:
+        client.settimeout(2)
+        assert client.recv(1) == b"x"
+print("PASS restricted IPv6 loopback remains available", flush=True)
+
+
+def calibration_counts(tool):
+    rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
+    return ([int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]],
+            [int(row.split()[0]) for row in rows if "/* fixture-uid */" in row])
+
+
+time.sleep(3)
+for _, _, tool in families:
+    assert calibration_counts(tool) == ([0], [0]), "packet before calibration in private namespace"
+
+probe_code = """import errno, socket, sys
+with socket.socket(int(sys.argv[1]), socket.SOCK_DGRAM) as probe:
+    try:
+        probe.sendto(b'isolated-sentinel', (sys.argv[2], 15353))
+    except OSError as error:
+        if error.errno not in (errno.EPERM, errno.ECONNREFUSED):
+            raise
+"""
+for family, address, tool in families:
     ip_family = "-4" if family == socket.AF_INET else "-6"
-    command("ip", ip_family, "route", "add", "default", "dev", "tzsink")
     assert "dev tzsink" in command("ip", ip_family, "route", "get", address)
-    with socket.socket(family, socket.SOCK_DGRAM) as probe:
-        try:
-            probe.sendto(b"isolated-sentinel", (address, 15353))
-        except OSError as error:
-            if error.errno not in (errno.EPERM, errno.ECONNREFUSED):
-                raise
-    rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
-    assert [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]] == [1], rows
+    command("runuser", "-u", "nobody", "--", sys.executable, "-I", "-c", probe_code,
+            str(int(family)), address)
+    assert calibration_counts(tool) == ([1], [1]), "expected exactly one fixture-UID deny"
     command(tool, "-Z", "TZSEM_SCOPE")
-    rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
-    assert [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]] == [0], rows
-    print(f"PASS {tool} isolated non-loopback denial sentinel and counter reset", flush=True)
+    assert calibration_counts(tool) == ([0], [0]), "calibration counters did not reset"
+    print(f"PASS {tool} restricted-UID non-loopback denial sentinel and counter reset", flush=True)
 assert {line.split(": ")[1].split("@")[0] for line in command("ip", "-o", "link", "show").splitlines()} == {"lo", "tzsink", "tzpeer"}
 
 http_observer_path = None

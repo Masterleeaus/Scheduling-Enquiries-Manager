@@ -118,14 +118,15 @@ $r = TZSEM_Hosted_AI_Connector::request( 'assistant', array( 'text' => 'hi' ) );
 check( 'connector: request refused without consent', is_wp_error( $r ) && 'tzsem_hosted_ai_no_consent' === $r->code );
 $GLOBALS['OPTS']['tzsem_hosted_ai_consent'] = 'granted';
 $r = TZSEM_Hosted_AI_Connector::request( 'assistant', array() );
-check( 'connector: consent alone is not a connection', is_wp_error( $r ) && 'tzsem_hosted_ai_not_connected' === $r->code );
+check( 'connector: consent alone cannot pass the paid-plan gate', is_wp_error( $r ) && 'tzsem_hosted_ai_plan_required' === $r->get_error_code() );
 $r = TZSEM_Hosted_AI_Connector::request( 'rogue_capability', array() );
 check( 'connector: unknown capability rejected', is_wp_error( $r ) && 'tzsem_hosted_ai_unknown_capability' === $r->code );
 $GLOBALS['FILTERS']['tzsem_hosted_ai_connector'] = function ( $c ) {
-    return new class() { public $calls = 0; public function send( $cap, $payload ) { return array( 'ok' => true, 'capability' => $cap ); } };
+    return new class() { public function send( $cap, $payload ) { ++$GLOBALS['hosted_calls']; return array( 'ok' => true, 'capability' => $cap ); } };
 };
+$GLOBALS['hosted_calls'] = 0;
 $r = TZSEM_Hosted_AI_Connector::request( 'free_ai', array() );
-check( 'connector: registered connector with consent gets the request', is_array( $r ) && true === $r['ok'] && 'free_ai' === $r['capability'] );
+check( 'connector: Free consent and a registered connector do not bypass the paid-plan gate', is_wp_error( $r ) && 'tzsem_hosted_ai_plan_required' === $r->get_error_code() && 0 === $GLOBALS['hosted_calls'] );
 unset( $GLOBALS['OPTS']['tzsem_hosted_ai_consent'] );
 check( 'connector: revoking consent blocks again', is_wp_error( TZSEM_Hosted_AI_Connector::request( 'free_ai', array() ) ) );
 

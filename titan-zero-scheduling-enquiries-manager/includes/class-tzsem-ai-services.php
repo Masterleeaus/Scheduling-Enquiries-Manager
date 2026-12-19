@@ -166,8 +166,8 @@ final class TZSEM_AI_Services {
 
     /**
      * Whether a remote service may be requested, by the remote service matrix in
-     * docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md: basic AI at every level, the Assistant from the AI Assistant
-     * plan up, the Agent Team only on the AI Agent Team plan. The plan comes from Central (TZSEM_Central_Entitlements).
+     * docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md: basic hosted AI from the AI Assistant plan up, and the Agent
+     * Team only on the AI Agent Team plan. Free remains local-only. The plan comes from Central (TZSEM_Central_Entitlements).
      * Each hosted request still needs its own consent, scopes and budget in TZSEM_AI_Connector. Local features are
      * never affected.
      *
@@ -178,7 +178,7 @@ final class TZSEM_AI_Services {
         $resolved = is_array( $resolved ) ? $resolved : array();
         switch ( (string) $service ) {
             case self::SERVICE_BASIC_AI:
-                return true;
+                return ! empty( $resolved['assistant'] );
             case self::SERVICE_ASSISTANT:
                 return ! empty( $resolved['assistant'] );
             case self::SERVICE_AGENT_TEAM:

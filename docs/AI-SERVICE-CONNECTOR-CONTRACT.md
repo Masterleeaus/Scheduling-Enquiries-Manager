@@ -2,7 +2,7 @@
 
 Status: implemented for the plugin side (`includes/class-tzsem-ai-connector.php`). The hosted service is not built or deployed; every test uses a fake transport (`tests/ai-connector/run-ai-connector-tests.php`).
 
-One connector serves all hosted AI levels in the single Scheduling & Enquiries Manager plugin: `free_ai`, `assistant`, `agent_team`. Local booking never depends on it. Every failure returns a structured result with `use_local => true`.
+One connector serves hosted requests in the single Scheduling & Enquiries Manager plugin. The legacy `free_ai` capability is accepted only as a compatibility wire label on a paid Assistant or Agent Team plan; Free is local-only. Local booking never depends on the connector. Every failure returns a structured result with `use_local => true`.
 
 This document covers the `tzsem-ai/1` connector and the pairing flow only. The signed service-contract route (`POST /titan-zero-scheduling-enquiries-manager/v1/service-contract`, contract v1, used by the hosted Assistant and Agent Team) is a separate contract. Its operation status is in `docs/CONTRACT-V1-READINESS.md`.
 
@@ -16,7 +16,7 @@ $result = TZSEM_AI_Connector::request( 'faq.answer', array( 'question' => '...' 
 if ( $result['ok'] ) { /* use $result['data'] */ } else { /* use local rules; $result['status'] says why */ }
 ```
 
-Result keys: `ok`, `status`, `use_local` (always true unless ok), `contract`, `data`; plus `missing_scopes` (scope_not_granted). Consent, scopes and budget gate every feature. `assistant.turn` and `agent.run` are also gated by the site's plan from Titan Central (see "Plan from Titan Central" below): without the plan the result is `plan_required` and nothing is sent. The free hosted features have no plan gate. The hosted service still enforces the plan on its side; the local gate only saves a refused call.
+Result keys: `ok`, `status`, `use_local` (always true unless ok), `contract`, `data`; plus `missing_scopes` (scope_not_granted). Consent, scopes, budget and plan gate every feature. `faq.answer`, `faq.embed_query`, `faq.suggest_batch`, `insight.monthly` and `assistant.turn` require the site's current Assistant or Agent Team plan from Titan Central (see "Plan from Titan Central" below); `agent.run` requires Agent Team. Without the required plan the result is `plan_required` and nothing is enqueued or sent. The hosted service enforces the same plan at its side.
 
 Statuses: `ok`, `feature_not_allowed`, `invalid_request`, `consent_required`, `not_configured`, `scope_not_granted`, `plan_required`, `allowance_exhausted`, `busy`, `offline`, `service_error`, `invalid_response`, `contract_unsupported`.
 
@@ -32,23 +32,23 @@ Other methods: `status()` (never returns the secret), `usage( $period )`, `confi
 
 ## Feature registry
 
-| Feature | Scopes required | Monthly budget (pilot) | Plan from Central |
+| Feature | Scopes required | Monthly safety meter | Plan from Central |
 |---|---|---|---|
-| `faq.answer` | faq.read | model_fallback 200 | any (free) |
-| `faq.embed_query` | faq.read | embedding 800 | any (free) |
-| `faq.suggest_batch` | faq.read | faq_batch 16 | any (free) |
-| `insight.monthly` | reports.read | insight 4 | any (free) |
+| `faq.answer` | faq.read | model_fallback 200 | `assistant` or `agent_team` |
+| `faq.embed_query` | faq.read | embedding 800 | `assistant` or `agent_team` |
+| `faq.suggest_batch` | faq.read | faq_batch 16 | `assistant` or `agent_team` |
+| `insight.monthly` | reports.read | insight 4 | `assistant` or `agent_team` |
 | `assistant.turn` | faq.read, customer.read | none (server meters) | `assistant` or `agent_team` |
 | `agent.run` | booking.read, booking.write, customer.read | none (server meters) | `agent_team` |
 
-Budgets are the standing per-site monthly contract figures (200 / 800 / 16 / 4). The hosted service stays authoritative. The local check only prevents needless calls.
+The existing per-site counters are safety meters for paid work; they are not included Free credits or a Free fallback. The canonical paid budget and token-cap policy lives in Titan Zero #1089 and plugin #584.
 
 ## Consent and permissions
 
 - Consent is off by default. `grant_consent()` must be called by a site administrator, with the scopes they accept. Unknown scopes are dropped.
 - The model never grants itself a scope. Write scopes (`booking.write`) need an explicit admin grant.
 - `revoke_consent()` takes effect on the next call. No transport call is made after revocation.
-- Entitlements (`free_ai`, `assistant`, `agent_team`) shown by `status()` are set from Titan Central's plan level by `TZSEM_Central_Entitlements`. The plan gate reads the cached entitlement through `TZSEM_AI_Services::resolve()`.
+- Entitlements (`free_ai`, `assistant`, `agent_team`) shown by `status()` are set from Titan Central's plan level by `TZSEM_Central_Entitlements`. `free_ai` is a compatibility identifier, not remote permission. The plan gate reads the signed, paired and current cached entitlement through `TZSEM_AI_Services::resolve()`.
 
 ## Wire format
 
@@ -91,7 +91,7 @@ Response headers `X-TZFD-Timestamp`, `X-TZFD-Nonce` (must echo the request nonce
 
 - Reservation happens before any transport call. Each reservation is a read-modify-write under an atomic `add_option` lock (`tzsem_ai_budget_lock`, stale after 10 seconds). A request that cannot take the lock returns `busy` without a call.
 - A reservation is released on `offline`, `invalid_response` or a signed `allowance_exhausted`, when nothing reached the model. Other outcomes keep it, which is conservative.
-- The hosted service also keeps a monthly Free AI spending cap per site, per company and for the whole service (issue #542). At a cap it answers a signed `allowance_exhausted` with `data.reason` set to `site_cap`, `company_cap`, `service_cap`, `site_requests`, `paused` or `rate_limited`. The plugin passes the reason on in `data` and stores a hold (`tzsem_ai_server_hold`): budgeted features then answer `allowance_exhausted` locally, with no request, until the hold ends. `site_cap`, `company_cap` and `site_requests` hold until the service's next month (midnight on the 1st, Australia/Melbourne); `service_cap` one hour; `paused` and a missing reason 15 minutes; `rate_limited` one minute. Plan-level features are not held. `status()` shows the hold as `server_hold`; `clear_server_hold()`, `configure()` and `disconnect()` clear it.
+- No Free hosted allowance exists (issue #542). Paid requests retain metering, receipts, durable accounting and the server emergency stop. If the service answers a paid request with signed `allowance_exhausted`, `data.reason` may be `site_cap`, `company_cap`, `service_cap`, `site_requests`, `paused` or `rate_limited`. The plugin passes the reason on in `data` and stores a hold (`tzsem_ai_server_hold`): budgeted features then answer `allowance_exhausted` locally, with no request, until the hold ends. `site_cap`, `company_cap` and `site_requests` hold until the service's next month (midnight on the 1st, Australia/Melbourne); `service_cap` one hour; `paused` and a missing reason 15 minutes; `rate_limited` one minute. Plan-level features are not held. `status()` shows the hold as `server_hold`; `clear_server_hold()`, `configure()` and `disconnect()` clear it.
 - Usage counters are kept per month in `tzsem_ai_usage_YYYY-MM` (autoload off). Counters are best effort and skipped when the lock is busy. The month 13 back is removed on write.
 
 ## Fail-safe rules
@@ -124,7 +124,7 @@ Class `TZSEM_Central_Entitlements` (`includes/class-tzsem-central-entitlements.p
 - Address: the pairing endpoint with `/pair` replaced by `/entitlements` (`https://titanzero.pro/api/tzfd/entitlements`), so the secret only goes to the Central the site paired with.
 - Request: `GET`, no body, headers `Authorization: Bearer <per-site secret>` (64 lower-case hex), `X-TZFD-Contract: tzfd-entitlements/1`, `X-TZFD-Site`, `X-TZFD-Timestamp`, `X-TZFD-Nonce` (fresh). Timeout 8 seconds, no redirects. Sent only while the site holds a Central pairing. The secret is the secret store's (after a rotation the operator puts the new one there), else the one stored at pairing.
 - Response 200: `{"contract":"tzfd-entitlements/1","site":"<site id>","plan_level":"free|assistant|agent_team"}`, at most 4096 bytes. Another contract, another site or an unknown level is `invalid_response`. Extra fields are ignored.
-- Effect: the level is cached in `tzsem_ai_services_entitlement` for 12 hours (filter `tzsem_central_entitlements_ttl`, 1 to 48 hours): `free` gives no hosted level, `assistant` the AI Assistant, `agent_team` the AI Agent Team (which includes the Assistant).
+- Effect: the level is cached in `tzsem_ai_services_entitlement` for 12 hours (filter `tzsem_central_entitlements_ttl`, 1 to 48 hours): `free` gives local-only Free (and no hosted permission), `assistant` the AI Assistant, `agent_team` the AI Agent Team (which includes the Assistant).
 - Failures: offline, 429, 503, 409, 400 or an invalid answer leave the cache as it is, so the site keeps its last confirmed plan until the cache expires and then falls back to Free. 401 (site revoked, or a secret Central no longer accepts) removes the cached plan at once. Disconnect removes it too.
 - When: right after pairing, hourly by WP-Cron (`tzsem_central_entitlements_refresh`, scheduled on `admin_init` while paired and cleared on deactivation and uninstall), and on the Check plan now button.
 - Results: `ok` (with `plan_level`), `not_paired`, `central_off`, `secret_missing`, `offline`, `unauthenticated`, `rate_limited`, `unavailable`, `replayed`, `rejected`, `invalid_response`. No result, option or log holds the secret or the response body.

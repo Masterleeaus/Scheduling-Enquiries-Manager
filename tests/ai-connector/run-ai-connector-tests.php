@@ -30,6 +30,12 @@ function apply_filters( $tag, $value, ...$args ) {
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function __( $text, $domain = '' ) { return $text; } // translation shim for the pure audit_rows() helper
+class WP_Error {
+    private $code;
+    public function __construct( $code = '', $message = '' ) { $this->code = $code; }
+    public function get_error_code() { return $this->code; }
+}
+function is_wp_error( $value ) { return $value instanceof WP_Error; }
 
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-connector.php';
@@ -103,12 +109,13 @@ function connect_all( $paid = true ) {
 require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-local-business.php';
 require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-scoped-store.php';
 require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-entitlements.php';
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-hosted-ai-connector.php';
 function absint( $value ) { return abs( (int) $value ); }
 /** Synthetic verified cache; signed response ingestion is tested in the entitlement harness. */
 function native_embedding_grant( $site = SITE, $company = 1, $state = 'active', $expires = null, $consent = true, array $tiers = array( 'assistant' ) ) {
     update_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $site );
     update_option( TZSEM_AI_Services::OPTION, array( 'schema_version' => 1, 'company_id' => $company, 'state' => $state, 'entitlements' => $tiers,
-        'expires_at' => $expires ?? time() + 3600, 'source' => 'central' ) );
+        'expires_at' => $expires ?? time() + 3600, 'source' => 'central', 'contract' => TZSEM_Central_Entitlements::CONTRACT ) );
     TZSEM_Scoped_Store::update( 'tz_sem_faq_embedding_consent', $consent, 1 );
 }
 function calls() { return count( $GLOBALS['tz_calls'] ); }
@@ -680,8 +687,8 @@ $rows =TZSEM_AI_Services_Page::audit_rows( array( array( 'at' => 5, 'action' => 
 check( 'audit page rows map known actions only, with scope detail', 2 === count( $rows ) && '' === $rows[0]['detail'] && 'faq.read, booking.write' === $rows[1]['detail'] );
 check( 'audit page rows carry no secret text', false === strpos( json_encode( $rows ), SECRET ) );
 
-// 16. Issue #542: the hosted service's monthly Free AI cap. A signed allowance_exhausted with a reason gives the
-// local unit back and holds further budgeted calls without a round trip until the hold ends.
+// 16. Issue #542: a signed paid-service cap/emergency stop gives the local unit back and holds further budgeted
+// calls without a round trip until the hold ends. Free has no hosted request allowance.
 reset_state();
 connect_all();
 with_limits( array( 'model_fallback' => 5 ) );
@@ -734,10 +741,68 @@ check( 'server cap: reconnecting clears the hold', null === $C::server_hold() );
 $GLOBALS['tz_opts'][ $C::SERVER_HOLD_OPTION ] = array( 'reason' => 'site_cap', 'until' => time() + 900 );
 $GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
 update_option( TZSEM_AI_Services::OPTION, array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active',
-    'entitlements' => array( 'assistant' ), 'expires_at' => time() + 3600, 'source' => 'central' ) );
+    'entitlements' => array( 'assistant' ), 'expires_at' => time() + 3600, 'source' => 'central', 'contract' => TZSEM_Central_Entitlements::CONTRACT ) );
 $before = calls();
 $r = $C::request( 'assistant.turn', array( 'message' => 'hi' ) );
 check( 'server cap: hosted assistant on a paid plan still sends', $before + 1 === calls() );
+
+// Legacy compatibility capability: no installed connector can send from standalone, Free or stale entitlement state.
+$GLOBALS['tz_hosted_sends'] = 0;
+add_filter( 'tzsem_hosted_ai_connector', function ( $connector ) {
+    return new class() {
+        public function send( $capability, $payload ) {
+            ++$GLOBALS['tz_hosted_sends'];
+            return array( 'ok' => true, 'capability' => $capability );
+        }
+    };
+} );
+$GLOBALS['tz_opts'] = array( 'tzsem_hosted_ai_consent' => 'granted' );
+$before = $GLOBALS['tz_hosted_sends'];
+$blocked = TZSEM_Hosted_AI_Connector::request( 'free_ai' );
+check( 'legacy hosted connector: standalone Free is refused before send', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
+
+pair_site();
+native_embedding_grant( SITE, 1, 'active', null, true, array() ); // paired but Free
+$before = $GLOBALS['tz_hosted_sends'];
+$blocked = TZSEM_Hosted_AI_Connector::request( 'free_ai' );
+check( 'legacy hosted connector: paired Free is refused before send', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
+
+$invalid_grants = array(
+    'revoked' => array( SITE, 1, 'revoked' ),
+    'expired' => array( SITE, 1, 'active', time() - 1 ),
+    'wrong company' => array( SITE, 2 ),
+    'wrong paired site pin' => array( 'other-site' ),
+);
+foreach ( $invalid_grants as $label => $grant ) {
+    native_embedding_grant( ...$grant );
+    $before = $GLOBALS['tz_hosted_sends'];
+    $blocked = TZSEM_Hosted_AI_Connector::request( 'assistant' );
+    check( 'legacy hosted connector: ' . $label . ' is refused before send', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
+}
+native_embedding_grant();
+delete_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION );
+$before = $GLOBALS['tz_hosted_sends'];
+$blocked = TZSEM_Hosted_AI_Connector::request( 'assistant' );
+check( 'legacy hosted connector: unsigned cache pin is refused before send', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
+
+native_embedding_grant( SITE, 1, 'active', null, true, array( 'assistant' ) );
+foreach ( array( 'free_ai', 'assistant' ) as $capability ) {
+    $before = $GLOBALS['tz_hosted_sends'];
+    $result = TZSEM_Hosted_AI_Connector::request( $capability );
+    check( 'legacy hosted connector: paid Assistant permits ' . $capability, is_array( $result ) && true === $result['ok'] && $before + 1 === $GLOBALS['tz_hosted_sends'] );
+}
+$before = $GLOBALS['tz_hosted_sends'];
+$blocked = TZSEM_Hosted_AI_Connector::request( 'agent_team' );
+check( 'legacy hosted connector: Assistant cannot request Agent Team', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
+
+native_embedding_grant( SITE, 1, 'active', null, true, array( 'agent_team' ) );
+$before = $GLOBALS['tz_hosted_sends'];
+$result = TZSEM_Hosted_AI_Connector::request( 'agent_team' );
+check( 'legacy hosted connector: paid Agent Team permits Team capability', is_array( $result ) && true === $result['ok'] && $before + 1 === $GLOBALS['tz_hosted_sends'] );
+native_embedding_grant( SITE, 1, 'revoked' ); // downgrade/revocation is effective on the next retry too.
+$before = $GLOBALS['tz_hosted_sends'];
+$blocked = TZSEM_Hosted_AI_Connector::request( 'free_ai' );
+check( 'legacy hosted connector: repeated request after downgrade remains blocked', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

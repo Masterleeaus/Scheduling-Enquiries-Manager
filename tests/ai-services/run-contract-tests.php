@@ -43,14 +43,16 @@ foreach ( $fixtures as $file ) {
 $free  = S::resolve( null );
 $asst  = S::resolve( array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'assistant' ), 'expires_at' => 1900003600 ), null, 1900000000 );
 $agent = S::resolve( array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'agent_team' ), 'expires_at' => 1900003600 ), null, 1900000000 );
-tzsem_ai_check( 'free: basic AI allowed only as opt-in service', S::remote_service_allowed( S::SERVICE_BASIC_AI, $free ) === true );
+tzsem_ai_check( 'free: basic hosted AI is not allowed', S::remote_service_allowed( S::SERVICE_BASIC_AI, $free ) === false );
 tzsem_ai_check( 'free: assistant not allowed (plan from Central)', S::remote_service_allowed( S::SERVICE_ASSISTANT, $free ) === false );
 tzsem_ai_check( 'free: agent team not allowed (plan from Central)', S::remote_service_allowed( S::SERVICE_AGENT_TEAM, $free ) === false );
 tzsem_ai_check( 'assistant: assistant allowed', S::remote_service_allowed( S::SERVICE_ASSISTANT, $asst ) === true );
+tzsem_ai_check( 'assistant: basic hosted AI allowed', S::remote_service_allowed( S::SERVICE_BASIC_AI, $asst ) === true );
 tzsem_ai_check( 'assistant: agent team not allowed (needs the AI Agent Team plan)', S::remote_service_allowed( S::SERVICE_AGENT_TEAM, $asst ) === false );
 tzsem_ai_check( 'unknown service not allowed', S::remote_service_allowed( 'shell', $agent ) === false );
 tzsem_ai_check( 'agent team includes assistant service', S::remote_service_allowed( S::SERVICE_ASSISTANT, $agent ) === true );
 tzsem_ai_check( 'agent team: agent team allowed', S::remote_service_allowed( S::SERVICE_AGENT_TEAM, $agent ) === true );
+tzsem_ai_check( 'agent team: basic hosted AI allowed', S::remote_service_allowed( S::SERVICE_BASIC_AI, $agent ) === true );
 
 // 3. Downgrade is data-only for local features.
 $down = S::downgrade_actions( S::LEVEL_AGENT_TEAM, S::LEVEL_FREE );
@@ -109,6 +111,7 @@ $desc   = S::descriptors();
 $levels = isset( $desc['levels'] ) ? $desc['levels'] : array();
 tzsem_ai_check( 'descriptor: three levels', count( $levels ) === 3, 'count=' . count( $levels ) );
 tzsem_ai_check( 'descriptor: single plugin, no separate licence', ( $desc['single_plugin'] ?? false ) === true && ( $desc['separate_plugin_or_licence'] ?? true ) === false );
+tzsem_ai_check( 'descriptor: Free has no remote services or hosted consent requirement', array() === ( $levels['free_ai']['remote_services'] ?? null ) && false === ( $levels['free_ai']['remote_consent_required'] ?? true ) );
 tzsem_ai_check( 'descriptor: agent team includes assistant', in_array( 'assistant', $levels['agent_team']['includes'] ?? array(), true ) );
 tzsem_ai_check( 'descriptor: agent team is the only billing entitlement', ( $levels['agent_team']['billing_entitlement'] ?? '' ) === 'agent_team' && ! isset( $levels['assistant']['billing_entitlement'] ) );
 $prices_ok = true;

@@ -2,7 +2,6 @@
 'use strict';
 
 const { spawnSync } = require('node:child_process');
-const { chromium } = require('playwright');
 const path = require('node:path');
 
 const root = process.env.WP_ROOT;
@@ -11,10 +10,6 @@ const stage = process.env.CANDIDATE_STAGE || 'candidate';
 const runtimeDir = __dirname;
 const cliCommand = (process.env.WP_CLI || 'wp').trim().split(/\s+/);
 const wpBin = cliCommand.shift();
-
-if (!root || !baseUrl || !process.env.CANDIDATE_ZIP_SHA) {
-  throw new Error('Set WP_ROOT, FREE_CANDIDATE_BROWSER_URL and CANDIDATE_ZIP_SHA');
-}
 
 function wp(args, extraEnv = {}) {
   const flags = process.getuid?.() === 0 ? ['--allow-root'] : [];
@@ -43,22 +38,56 @@ function values(output, prefix) {
   return found;
 }
 
-async function activateDatepickerDay(day, slot) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      await day.click({ timeout: 10000 });
-      return;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!/element is not stable|detached from the DOM|not attached to the DOM/i.test(message)) throw error;
-      // A real user gesture may already have selected the day before the datepicker redraws.
-      if (await slot.isVisible()) return;
-      if (attempt === 2) throw error;
+async function restoreOfferedDate(calendar, targetMonth, day) {
+  for (let step = 0; step < 3; step++) {
+    const months = await calendar.locator('td[data-month][data-year]:not(.ui-datepicker-other-month)').evaluateAll(cells =>
+      [...new Set(cells.map(cell => Number(cell.dataset.year) * 12 + Number(cell.dataset.month)))]);
+    if (months.length !== 1 || !Number.isSafeInteger(months[0])) {
+      throw new Error('cannot identify one rendered datepicker month');
     }
+    if (months[0] === targetMonth) {
+      await day.waitFor({ state: 'visible', timeout: 3000 });
+      return;
+    }
+    if (step === 2) break;
+    const delta = months[0] < targetMonth ? 1 : -1;
+    const adjacent = months[0] + delta;
+    const month = adjacent % 12;
+    const year = Math.floor(adjacent / 12);
+    await calendar.locator(delta === 1 ? '.ui-datepicker-next' : '.ui-datepicker-prev').click({ timeout: 3000 });
+    await calendar.locator(`td[data-month="${month}"][data-year="${year}"]:not(.ui-datepicker-other-month)`)
+      .first().waitFor({ state: 'attached', timeout: 3000 });
+  }
+  throw new Error('could not restore the original offered datepicker month');
+}
+
+async function activateDatepickerDay(calendar, day, slot, targetMonth) {
+  const clickExactDay = async () => {
+    if ((await day.count()) !== 1 || !(await day.isEnabled({ timeout: 3000 }))) {
+      throw new Error('expected one enabled original offered day');
+    }
+    await day.click({ timeout: 10000 });
+  };
+  try {
+    await clickExactDay();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const afterCount = await day.count();
+    const redrawn = /element is not stable|detached from the DOM|not attached to the DOM/i.test(message);
+    const vanished = afterCount === 0 && /timeout|expected one enabled original offered day/i.test(message);
+    if ((!redrawn && !vanished) || afterCount > 1) throw error;
+    // A real click may have already selected the exact day just before the redraw.
+    if (await slot.isVisible()) return;
+    await restoreOfferedDate(calendar, targetMonth, day);
+    await clickExactDay();
   }
 }
 
 async function main() {
+  if (!root || !baseUrl || !process.env.CANDIDATE_ZIP_SHA) {
+    throw new Error('Set WP_ROOT, FREE_CANDIDATE_BROWSER_URL and CANDIDATE_ZIP_SHA');
+  }
+  const { chromium } = require('playwright');
   const browser = await chromium.launch({
     headless: true,
     args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-first-run'],
@@ -133,7 +162,7 @@ async function main() {
     const requestedSlot = form.locator(
       `.slotsCalendar .slots a[d="${booking.DATE}"][h1="9"][m1="0"][h2="10"][m2="0"]`,
     );
-    await activateDatepickerDay(dateCell, requestedSlot);
+    await activateDatepickerDay(calendar, dateCell, requestedSlot, year * 12 + month - 1);
     await requestedSlot.waitFor({ state: 'visible', timeout: 30000 });
     await requestedSlot.click();
     check('booking slot is selected through the public controls',
@@ -315,7 +344,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
   process.stderr.write(`FAIL [${stage}] ${error.stack || error.message}\n`);
   process.exitCode = 1;
 });
+
+module.exports = { activateDatepickerDay };

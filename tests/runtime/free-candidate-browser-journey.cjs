@@ -121,6 +121,15 @@ async function main() {
     });
     const submitButton = form.locator('.pbSubmit');
     await submitButton.waitFor({ state: 'visible', timeout: 30000 });
+    await page.evaluate(() => {
+      window.__tzsemBookingEvents = { click: false, submit: false };
+      document.addEventListener('click', event => {
+        if (event.target?.closest?.('.pbSubmit')) window.__tzsemBookingEvents.click = true;
+      }, true);
+      document.addEventListener('submit', event => {
+        if (event.target?.matches?.('form.tz_sem_p_form')) window.__tzsemBookingEvents.submit = true;
+      }, true);
+    });
     const bookingResponse = page.waitForResponse(response =>
       response.request().method() === 'POST' && new URL(response.url()).origin === bookingOrigin,
     { timeout: 45000 });
@@ -129,6 +138,10 @@ async function main() {
       const formState = await form.evaluate(node => ({
         action: node.action,
         method: node.method,
+        events: window.__tzsemBookingEvents,
+        jqueryAvailable: typeof window.jQuery === 'function',
+        jqueryValidatorAttached: typeof window.jQuery === 'function' && Boolean(window.jQuery(node).data('validator')),
+        inlineSubmitHandler: node.getAttribute('onsubmit'),
         nativeValid: node.checkValidity(),
         invalidFields: Array.from(node.elements)
           .filter(field => field.willValidate && !field.checkValidity())

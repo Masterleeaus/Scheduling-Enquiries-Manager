@@ -15,7 +15,8 @@ import time
 import urllib.request
 
 repo = pathlib.Path.cwd()
-zip_path, wp_root, wp_cli = map(pathlib.Path, sys.argv[1:4])
+zip_path, wp_root, wp_cli, core_seed = map(pathlib.Path, sys.argv[1:5])
+assert core_seed != wp_root and (core_seed / "wp-settings.php").is_file() and not (core_seed / "wp-config.php").exists()
 wp_url = "http://127.0.0.1:8080"
 fixture_hostname = "tzsem-fixture.test"
 outer_hostname = os.environ["TZSEM_OUTER_HOSTNAME"].lower().rstrip(".")
@@ -387,6 +388,76 @@ const { chromium } = require('playwright');
             assert counts == {"UDP": 0, "TCP": 0}, counts
             assert counters == {"iptables": [0], "ip6tables": [0]}, counters
             assert exit_code == 0, "unchanged clean-install/browser gate failed"
+            # Use unchanged old-version provision/upgrade/downgrade/browser gates on the very same ZIP.
+            # Only substitute pre-fetched core for the fixture's "core download" and reuse the private observer.
+            upgrade_home = pathlib.Path(tmp) / "upgrade-home"
+            upgrade_home.mkdir(mode=0o700)
+            config = upgrade_home / ".my.cnf"
+            config.write_text("[client]\nprotocol=socket\nsocket=" + str(socket_path) +
+                              "\nuser=root\npassword=diagnostic-disposable-root\n")
+            config.chmod(0o600)
+            upgrade_cli = pathlib.Path(tmp) / "offline-upgrade-cli"
+            upgrade_adapter = r"""#!/bin/bash
+set -euo pipefail
+positional=()
+wp_path=""
+for arg in "$@"; do
+  case "$arg" in
+    --path=*) wp_path="${arg#--path=}" ;;
+    -*) ;;
+    *) positional+=("$arg") ;;
+  esac
+done
+command_name="${positional[0]:-} ${positional[1]:-}"
+if [[ "$command_name" == "core download" ]]; then
+  [[ "$wp_path" =~ ^/tmp/tzsem-upg\.[[:alnum:]]+/wp/\.tzsem-core\.[[:alnum:]]+$ ]] || exit 2
+  [[ "$(realpath -e "$wp_path")" == "$wp_path" && -z "$(ls -A "$wp_path")" ]] || exit 2
+  cp -a -- __CORE_SEED__/. "$wp_path/"
+  exit
+fi
+if [[ "$command_name" == "config create" && "$wp_path" =~ ^/tmp/tzsem-upg\.[[:alnum:]]+/wp$ ]]; then
+  [[ "$(realpath -e "$wp_path")" == "$wp_path" ]] || exit 2
+  __FRESH_CLI__ "$@"
+  mkdir -p "$wp_path/wp-content/mu-plugins"
+  observer="$wp_path/wp-content/mu-plugins/zz-tzsem-http-source-observer.php"
+  [[ ! -e "$observer" ]] || exit 2
+  cp -- __MU_OBSERVER__ "$observer"
+  exit
+fi
+exec __FRESH_CLI__ "$@"
+"""
+            replacements = {
+                "__CORE_SEED__": core_seed, "__FRESH_CLI__": cli_adapter, "__MU_OBSERVER__": mu_observer,
+            }
+            for marker, path in replacements.items():
+                upgrade_adapter = upgrade_adapter.replace(marker, shlex.quote(str(path)))
+            upgrade_cli.write_text(upgrade_adapter)
+            upgrade_cli.chmod(0o755)
+            upgrade_env = env | {
+                "HOME": str(upgrade_home), "WP_CLI": str(upgrade_cli), "NEW_PLUGIN_ZIP": str(zip_path),
+                "UPGRADE_E2E": "1", "UPGRADE_E2E_PORT": "8090", "UPGRADE_CANDIDATE_BROWSER": "1",
+                "TZSEM_RT_DB_HOST": f"localhost:{socket_path}", "TZSEM_RT_DB_GRANT_HOST": "localhost",
+            }
+            upgrade_result = subprocess.run(
+                ("bash", str(repo / "tests/runtime/upgrade-from-3.0.128.sh")),
+                env=upgrade_env, timeout=900, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            )
+            print(upgrade_result.stdout, end="", flush=True)
+            assert upgrade_result.returncode == 0 and not any(
+                line.startswith("FAIL ") for line in upgrade_result.stdout.splitlines()
+            ), "unchanged upgrade/browser gate failed"
+            for marker in (
+                f"Candidate ZIP sha256: {os.environ['CANDIDATE_ZIP_SHA']}",
+                "PASS [upgraded] browser receives the booking mode outcome",
+                "PASS [upgraded] enquiry and consent receipt are stored locally",
+                "PASS [upgraded] reschedule is stored locally with one receipt",
+                "PASS [upgraded] WordPress HTTP, Titan connector and OS egress attempts are zero",
+            ):
+                assert marker in upgrade_result.stdout, marker
+            snapshot("after-unchanged-upgrade-gate")
+            for tool in ("iptables", "ip6tables"):
+                assert calibration_counts(tool) == ([0], [0]), tool
+            assert counts == {"UDP": 0, "TCP": 0}, counts
             for dns in (udp, tcp):
                 dns.shutdown()
     finally:

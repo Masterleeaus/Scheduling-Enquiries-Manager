@@ -33,7 +33,7 @@ jobs:
 
   private-fresh-zip:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     needs: loopback-isolation
     services:
       mariadb:
@@ -52,6 +52,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
@@ -63,10 +64,11 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 --max-time 45 -o /tmp/tzsem-private-assets/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
           curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
           unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
+          cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
           npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
           PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
           chmod -R a+rX /tmp/tzsem-private-assets
-      - name: Run unchanged fresh ZIP and browser assertions inside private egress-denied scope
+      - name: Run unchanged fresh and upgraded ZIP assertions inside private egress-denied scope
         run: |
           ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
@@ -77,4 +79,4 @@ jobs:
             TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
             CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
             PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
-            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar
+            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"

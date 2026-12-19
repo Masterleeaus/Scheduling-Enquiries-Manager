@@ -30,7 +30,7 @@ chmod 755 "$RUNTIME_TMP"
 trap 'rm -rf "$RUNTIME_TMP"' EXIT
 NOBODY_HOME="$RUNTIME_TMP/home"
 mkdir -p "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
-chown -R nobody:"$NOBODY_GROUP" "$NOBODY_HOME" "$RUNTIME_TMP/tmp"
+sudo chown -R nobody:"$NOBODY_GROUP" "$NOBODY_HOME" "$RUNTIME_TMP/tmp"
 chmod 700 "$NOBODY_HOME" "$NOBODY_HOME/.wp-cli" "$NOBODY_HOME/.wp-cli/cache" "$RUNTIME_TMP/tmp"
 
 MU_DIR="$WP_ROOT/wp-content/mu-plugins"
@@ -82,7 +82,7 @@ cleanup() {
 trap cleanup EXIT
 
 : > "$OBSERVER_LOG"
-chown nobody:"$NOBODY_GROUP" "$OBSERVER_LOG"
+sudo chown nobody:"$NOBODY_GROUP" "$OBSERVER_LOG"
 chmod 600 "$OBSERVER_LOG"
 mkdir -p "$MU_DIR"
 cat > "$MU_FILE" <<'PHP'

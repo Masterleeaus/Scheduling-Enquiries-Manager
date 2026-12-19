@@ -77,10 +77,18 @@ for family, address, tool in (
     print(f"PASS {tool} isolated non-loopback denial sentinel and counter reset", flush=True)
 assert {line.split(": ")[1].split("@")[0] for line in command("ip", "-o", "link", "show").splitlines()} == {"lo", "tzsink", "tzpeer"}
 
+http_observer_path = None
+
+
 def snapshot(label):
     with counter_lock:
         dns_count = dict(counts)
         category_count = dict(categories)
+    sources = {}
+    if http_observer_path is not None:
+        for bucket in http_observer_path.read_text().splitlines():
+            assert bucket in {"plugin-update", "plugin-other", "core-update", "cli-other", "core-other"}, bucket
+            sources[bucket] = sources.get(bucket, 0) + 1
     reject_counts = {}
     for tool in ("iptables", "ip6tables"):
         rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
@@ -91,7 +99,7 @@ def snapshot(label):
                 row.split("fixture-icmp6-type-")[1].split()[0]: int(row.split()[0])
                 for row in rows if "fixture-icmp6-type-" in row
             }
-    print(f"private phase {label}: DNS={dns_count}; DNS categories={category_count}; rule counts={reject_counts}", flush=True)
+    print(f"private phase {label}: DNS={dns_count}; DNS categories={category_count}; PHP HTTP caller buckets={sources}; rule counts={reject_counts}", flush=True)
 
 
 def run_zip_gate(zip_path, wp_root, env):
@@ -212,6 +220,7 @@ class DenyTCP(socketserver.StreamRequestHandler):
 
 with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
     mounted = []
+    mu_observer = None
     try:
         resolver_target = pathlib.Path("/etc/resolv.conf").resolve(strict=True)
         # Hide privileged runner resolver, D-Bus, Docker and other /run sockets in this mount namespace.
@@ -294,6 +303,16 @@ const { chromium } = require('playwright');
                     "--admin_user=fixture-admin", "--admin_password=fixture-only-test-pass",
                     "--admin_email=fixture@example.test", "--skip-email")
             snapshot("wp-install")
+            http_observer_path = pathlib.Path(tmp) / "http-source-counts"
+            http_observer_path.touch(mode=0o622, exist_ok=False)
+            os.chmod(http_observer_path, 0o622)
+            mu_dir = wp_root / "wp-content" / "mu-plugins"
+            mu_dir.mkdir(exist_ok=True)
+            mu_observer = mu_dir / "zz-tzsem-http-source-observer.php"
+            assert not mu_observer.exists()
+            php_observer = "<?php\n// Temporary comparative fixture observer. Never change or short-circuit an outbound request.\nadd_filter('http_request_args', static function ($args) {\n    $plugin = $core_update = $cli = false;\n    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 32) as $frame) {\n        $file = $frame['file'] ?? '';\n        $name = $frame['function'] ?? '';\n        $plugin = $plugin || false !== strpos($file, '/plugins/titan-zero-scheduling-enquiries-manager/');\n        $cli = $cli || 0 === strpos($file, 'phar://');\n        $core_update = $core_update || in_array($name, array('wp_version_check', 'wp_update_plugins', 'wp_update_themes', '_maybe_update_core', '_maybe_update_plugins', '_maybe_update_themes'), true);\n    }\n    $bucket = $plugin ? ($core_update ? 'plugin-update' : 'plugin-other') :\n        ($core_update ? 'core-update' : ($cli ? 'cli-other' : 'core-other'));\n    if (false === file_put_contents('__FIXTURE_LOG__', $bucket . \"\\n\", FILE_APPEND | LOCK_EX)) {\n        throw new RuntimeException('private fixture HTTP source counter not writable');\n    }\n    return $args;\n}, PHP_INT_MIN, 1);\n"
+            mu_observer.write_text(php_observer.replace("__FIXTURE_LOG__", str(http_observer_path)))
+            os.chmod(mu_observer, 0o644)
             with subprocess.Popen(("php", "-S", "127.0.0.1:8080", "-t", str(wp_root))) as wp_server:
                 try:
                     for _ in range(30):
@@ -314,6 +333,9 @@ const { chromium } = require('playwright');
                     wp_server.terminate()
                     wp_server.wait(timeout=10)
             snapshot("after-unchanged-zip-gate")
+            # Comparative WP-CLI control runs after measurement so it cannot prime the real fixture's cache.
+            php_cli("plugin", "list", "--skip-plugins", "--status=active", "--field=name")
+            snapshot("after-core-only-plugin-list-control")
             counters = {}
             for tool in ("iptables", "ip6tables"):
                 rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
@@ -325,5 +347,7 @@ const { chromium } = require('playwright');
             for dns in (udp, tcp):
                 dns.shutdown()
     finally:
+        if mu_observer is not None:
+            mu_observer.unlink(missing_ok=True)
         for target in reversed(mounted):
             command("umount", target)

@@ -248,7 +248,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: the Titan Zero hosted AI service (titanzero.pro), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The paid target uses a customer-owned provider account configured on Titan Zero; the plugin holds no model provider key and contacts no model provider itself.
 
-   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Pattern screening can miss identifiers: do not enter personal or customer information. Text is capped at 2,000 characters, requests at 16 KB and paid requests at 30 per minute.
 
    Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 
@@ -270,9 +270,21 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    Purpose: letting the paid hosted services read your services, opening details and bookings.
 
+9. Titan Zero connected booking forms (optional, off unless set in wp-config.php)
+
+   What it is: Titan Zero (titanzero.pro) stores bookings for forms mapped to a Titan Zero calendar in TZSEM_CONNECTED_BOOKING_FORMS (wp-config.php). The site must be paired and have a separate Titan Zero connected-booking grant. Other forms stay local.
+
+   Sent: when a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name and the email address and/or phone number when supplied, signed with this site's key. This site keeps no booking for that form.
+
+   How to stop it: remove the form from that constant, or disconnect. Mention it in your privacy policy first.
+
+   Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
+
+   Purpose: taking bookings into a Titan Zero calendar.
+
 == Privacy ==
 
-Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services (External services, items 6 to 8) send data only after an administrator pairs the site and ticks the data types they may receive. The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
+Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services (External services, items 6 to 8) send data only after an administrator pairs the site and ticks the data types they may receive. Connected booking forms (item 9) also require form mapping and a separate connected-booking grant. The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 

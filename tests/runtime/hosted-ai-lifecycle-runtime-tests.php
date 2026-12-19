@@ -168,9 +168,35 @@ try {
 	remove_filter( 'tzsem_ai_connector_rate_limit', $two );
 	tzsem_hal_ok( 'rate: past the per-minute ceiling nothing is sent', 'rate_limited' === $r['status'] && $before === $tzsem_hal_sent(), $r['status'] );
 
-	// 5. Downgrade to Free on the hourly check.
+	// 5. Dispatch the installed hourly hook, then simulate a stale event left by an older install.
+	$hourly = TZSEM_Central_Entitlements::CRON;
+	tzsem_hal_ok( 'downgrade: installed WordPress registered the entitlement cron callback',
+		false !== has_action( $hourly, array( 'TZSEM_Central_Entitlements', 'run_scheduled' ) ) );
 	$GLOBALS['tzsem_hal_central']['plan'] = 'free';
-	TZSEM_Central_Entitlements::refresh();
+	$plan_calls = $GLOBALS['tzsem_hal_central']['gets'];
+	do_action( $hourly );
+	tzsem_hal_ok( 'downgrade: signed hourly reply switches to Free and clears the schedule',
+		'free_ai' === $tzsem_hal_level() && $plan_calls + 1 === $GLOBALS['tzsem_hal_central']['gets'] && ! wp_next_scheduled( $hourly ) );
+	$http_calls = 0;
+	$deny_http = static function () use ( &$http_calls ) {
+		++$http_calls;
+		return new WP_Error( 'tzsem_fixture_http_denied', 'Network is disabled for this installed cron fixture.' );
+	};
+	add_filter( 'pre_http_request', $deny_http, PHP_INT_MAX );
+	try {
+		$plan_calls = $GLOBALS['tzsem_hal_central']['gets'];
+		$connector_calls = $tzsem_hal_sent();
+		wp_schedule_event( time() + 60, 'hourly', $hourly );
+		tzsem_hal_ok( 'paired Free cron: fixture installed a stale event', (bool) wp_next_scheduled( $hourly ) );
+		do_action( $hourly );
+		tzsem_hal_ok( 'paired Free cron: stale event cleared, local Free retained, and no outbound attempt',
+			'free_ai' === $tzsem_hal_level() && ! wp_next_scheduled( $hourly ) &&
+			$plan_calls === $GLOBALS['tzsem_hal_central']['gets'] && $connector_calls === $tzsem_hal_sent() && 0 === $http_calls,
+			'http=' . $http_calls . ' entitlement=' . ( $GLOBALS['tzsem_hal_central']['gets'] - $plan_calls ) .
+			' connector=' . ( $tzsem_hal_sent() - $connector_calls ) );
+	} finally {
+		remove_filter( 'pre_http_request', $deny_http, PHP_INT_MAX );
+	}
 	$before = $tzsem_hal_sent();
 	tzsem_hal_ok( 'downgrade: Agent Team calls stop once Central says Free', 'plan_required' === $tzsem_hal_ask( 'agent.run' )['status'] && $before === $tzsem_hal_sent() );
 	foreach ( array( 'faq.answer', 'faq.embed_query', 'faq.suggest_batch', 'insight.monthly' ) as $feature ) {

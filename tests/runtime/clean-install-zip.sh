@@ -74,6 +74,18 @@ else
 fi
 rm -f "$AI_LOG"
 
+# Run the existing signed synthetic lifecycle against the installed archive, including real WP hook dispatch.
+CRON_LOG="$(mktemp)"
+wpc eval-file "$HERE/hosted-ai-lifecycle-runtime-tests.php" >"$CRON_LOG" 2>&1; CRON_RC=$?
+cat "$CRON_LOG"
+if [ "$CRON_RC" -eq 0 ] && ! grep -q '^FAIL ' "$CRON_LOG" &&
+  grep -q '^PASS hosted-ai-lifecycle: paired Free cron: stale event cleared' "$CRON_LOG"; then
+  pass "paired Free stale cron has no outbound attempt on the archive install"
+else
+  fail "installed paired Free cron check failed (exit $CRON_RC)"
+fi
+rm -f "$CRON_LOG"
+
 # 5. The front end answers on the clean install (the server is started by the workflow).
 CODE="$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true)"
 if [ "$CODE" = "200" ]; then pass "front page answers 200 with the plugin active"; else fail "front page answered $CODE"; fi

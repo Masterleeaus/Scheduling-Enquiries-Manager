@@ -46,35 +46,63 @@ except socket.gaierror as error:
 print("unexpected-resolution")
 sys.exit(4)
 """
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
-            dns.bind(("127.0.0.53", 53))
-            dns.settimeout(4)
-            with subprocess.Popen(
-                (sys.executable, "-I", "-c", query_code),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ) as lookup:
-                try:
-                    request, peer = dns.recvfrom(1024)
-                except TimeoutError:
-                    if lookup.poll() is None:
-                        lookup.kill()
-                        lookup.wait(timeout=4)
-                        raise AssertionError("private DNS saw no UDP packet; NSS child still running") from None
-                    message = lookup.stdout.read().strip()
-                    raise AssertionError(
-                        f"private DNS saw no UDP packet; NSS child exit={lookup.returncode} status={message}"
-                    ) from None
-                qname = b"\x08sentinel\x05tzsem\x04test\x00"
-                assert request[12:].startswith(qname)
-                dns.sendto(
-                    request[:2] + bytes.fromhex("81830001000000000000") + request[12:],
-                    peer,
-                )
-                status, _ = lookup.communicate(timeout=4)
-                assert lookup.returncode == 2 and status.strip() == "expected-nxdomain"
-        print("PASS private NSS DNS query observed on loopback and answered NXDOMAIN")
+        def read_exact(sock, count):
+            data = b""
+            while len(data) < count:
+                chunk = sock.recv(count - len(data))
+                if not chunk:
+                    raise AssertionError("local DNS test stream ended early")
+                data += chunk
+            return data
+
+        observed = {"UDP": 0, "TCP": 0}
+        for transport, sock_type in (("UDP", socket.SOCK_DGRAM), ("TCP", socket.SOCK_STREAM)):
+            # Reconfigure only the private fixture's bound resolv.conf inode between child runs.
+            path = pathlib.Path(tmp) / "resolv.conf"
+            path.write_text(configs["/etc/resolv.conf"] +
+                            ("options use-vc\n" if transport == "TCP" else ""))
+            assert ("use-vc" in pathlib.Path("/etc/resolv.conf").read_text()) == (transport == "TCP")
+            with socket.socket(socket.AF_INET, sock_type) as dns:
+                dns.bind(("127.0.0.53", 53))
+                dns.settimeout(4)
+                if transport == "TCP":
+                    dns.listen(1)
+                with subprocess.Popen(
+                    (sys.executable, "-I", "-c", query_code),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                ) as lookup:
+                    try:
+                        if transport == "UDP":
+                            request, peer = dns.recvfrom(1024)
+                        else:
+                            conn, _ = dns.accept()
+                    except TimeoutError:
+                        if lookup.poll() is None:
+                            lookup.kill()
+                            lookup.wait(timeout=4)
+                        message = lookup.stdout.read().strip()
+                        raise AssertionError(
+                            f"private DNS saw no {transport} query; NSS child exit={lookup.returncode} status={message}"
+                        ) from None
+                    if transport == "TCP":
+                        with conn:
+                            conn.settimeout(4)
+                            length = int.from_bytes(read_exact(conn, 2), "big")
+                            assert 12 < length <= 1024
+                            request = read_exact(conn, length)
+                            assert request[12:].startswith(b"\x08sentinel\x05tzsem\x04test\x00")
+                            reply = request[:2] + bytes.fromhex("81830001000000000000") + request[12:]
+                            conn.sendall(len(reply).to_bytes(2, "big") + reply)
+                    else:
+                        assert request[12:].startswith(b"\x08sentinel\x05tzsem\x04test\x00")
+                        dns.sendto(request[:2] + bytes.fromhex("81830001000000000000") + request[12:], peer)
+                    observed[transport] += 1
+                    status, _ = lookup.communicate(timeout=4)
+                    assert lookup.returncode == 2 and status.strip() == "expected-nxdomain"
+            print(f"PASS private NSS {transport} DNS query observed on loopback and answered NXDOMAIN")
+        assert observed == {"UDP": 1, "TCP": 1}
 
         # Distinct synthetic loopback port. Check that both family counters really see a deny.
         for family, addr, tool in (
@@ -95,7 +123,10 @@ sys.exit(4)
             rows = command(tool, "-nvxL", "TZSEM_SENTINEL").splitlines()
             rejects = [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]]
             assert rejects == [1], rows
-            print(f"PASS {tool} counted exactly one rejected loopback sentinel")
+            command(tool, "-Z", "TZSEM_SENTINEL")
+            reset = command(tool, "-nvxL", "TZSEM_SENTINEL").splitlines()
+            assert [int(row.split()[0]) for row in reset if row.split()[2:3] == ["REJECT"]] == [0], reset
+            print(f"PASS {tool} counted one rejected loopback sentinel and reset its private counter")
     finally:
         for dest in reversed(mounted):
             command("umount", dest)

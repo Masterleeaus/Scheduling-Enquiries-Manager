@@ -447,7 +447,8 @@ jobs:
   clean-install-zip:
     # Issue #389: the built free ZIP is unpacked into an empty WordPress site, activated and checked.
     name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1's OS dependency installer does not support the current ubuntu-latest (26.04) image.
+    runs-on: ubuntu-24.04
     needs: php-lint
     services:
       mariadb:
@@ -468,14 +469,19 @@ jobs:
       DB_PASS: wpzipass
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The upgrade helper loads the committed v3.0.128 ZIP from 22dc106^.
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
       - name: Build the free ZIP (the same builder as the reproducible-build gate)
+        id: build-free-zip
         run: |
           mkdir -p "$RUNNER_TEMP/zip"
           bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          echo "sha=$(sha256sum "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
@@ -493,8 +499,39 @@ jobs:
           (PHP_CLI_SERVER_WORKERS=4 nohup php -S localhost:$WP_PORT -t "$WP_DIR" > server.log 2>&1 &)
           for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w "%{http_code}" $WP_URL/ || true); [ "$code" = "200" ] && break; sleep 1; done
           test "$code" = "200"
-      - name: Clean install from the built ZIP (unpack, activate, AI check, front page)
+      - name: Install Playwright runtime for the denied-egress candidate journey
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
+        run: |
+          npm install --prefix /tmp/tzsem-playwright --no-save --no-audit --no-fund playwright@1.56.1
+          /tmp/tzsem-playwright/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-playwright /tmp/tzsem-ms-playwright
+          sudo -u nobody env NODE_PATH=/tmp/tzsem-playwright/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-ms-playwright node -e "require('playwright').chromium.executablePath()"
+      - name: Clean install from the built ZIP (unpack, activate, AI and browser journeys)
+        env:
+          RUN_CANDIDATE_BROWSER_E2E: "1"
+          CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
+          NODE_PATH: /tmp/tzsem-playwright/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
         run: WP_CLI="php $WP_CLI" WP_URL="$WP_URL" bash tests/runtime/clean-install-zip.sh "$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" "$WP_DIR"
+      - name: Upgrade to the same ZIP and run browser journeys with outbound egress denied
+        env:
+          CANDIDATE_ZIP_SHA: ${{ steps.build-free-zip.outputs.sha }}
+          NODE_PATH: /tmp/tzsem-playwright/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/tzsem-ms-playwright
+        run: |
+          LOG="$RUNNER_TEMP/free-candidate-upgrade.log"
+          set -o pipefail
+          # The disposable upgrade helper uses mysql -u root; route it to the CI service, not a local socket.
+          umask 077
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          mysql -uroot -e 'SELECT 1' >/dev/null
+          NEW_PLUGIN_ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip" \
+            CANDIDATE_ZIP_SHA="$CANDIDATE_ZIP_SHA" \
+            UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 UPGRADE_CANDIDATE_BROWSER=1 \
+            TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" \
+            bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          if grep -q '^FAIL ' "$LOG"; then echo "Candidate upgrade acceptance failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true

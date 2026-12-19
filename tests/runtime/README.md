@@ -31,11 +31,22 @@ not counted as a pass).
 | `http-auth-tests.sh` | Unauthenticated refusals, plus logged-in admin and subscriber checks for REST nonce and capability. A route that is not registered is reported as FAIL, since a 404 there exercises no authorization. Set `SECRET` to the stored missed-call inbound secret to also check that a valid signature is accepted once and its replay refused. |
 | `public-booking-name-http-tests.sh` | Public POST with name and email only (no phone) through the form handler, then the stored row and the bookings list (issue #420). Reports a GAP, and sends nothing, when the calendar's CAPTCHA is on. |
 | `public-booking-name-state.php` | Helper for the script above: fixture setup, lookup and restore. Never turns the CAPTCHA off. |
+| `free-candidate-browser-journey.sh` / `free-candidate-browser-journey.cjs` | Release-gate journey for the exact built ZIP: submits a public booking, a consented public enquiry and a customer reschedule in Chromium, then verifies local rows and receipts. A dedicated `nobody` PHP/browser uid is allowed to reach loopback only by IPv4 and IPv6 firewall rules; WordPress HTTP, connector hooks and firewall counters must report zero external attempts. |
 | `onboarding-import-outage-tests.php` | Setup wizard imports (web page fetch and CSV upload, issue #447): a failed, refused or oversized page and a bad upload give a user-facing error, leave the draft unchanged, and normal booking still works. Failures are simulated with `pre_http_request`. Not yet run on a MariaDB site. |
 | `uninstall-wipe-check.php` | Destructive: opt-in uninstall (`TZ_DELETE_DATA_ON_UNINSTALL`), run in its own process. |
 | `upgrade-from-3.0.128.sh` | Installs the base release (default: release 2.0.1, the release ZIP committed at `4e0c3b3`, read with `git show`), swaps in this checkout, reactivates, checks the header version and the 3.x tables, then downgrades and checks again. Seeds and verifies bookings only when the base has the 3.x booking schema. Also checks that the base holds no location registry, writes one on the 3.x side after the upgrade (issue #369), and checks it reads back byte-identical after the downgrade. |
-| `upgrade-from-3.0.128.sh` | Installs the base release (default: release 3.0.128 r16, the release ZIP committed at `22dc106^`, read with `git show`; set `BASE_SHA` and `BASE_ZIP` to use another base), swaps in this checkout, reactivates, checks the header version and the 3.x tables, then downgrades and checks again. See `docs/RELEASE-3.1.0-ROLLBACK-AND-MIGRATIONS.md`. Seeds and verifies bookings only when the base has the 3.x booking schema. With `UPGRADE_E2E=1` (single site; port `UPGRADE_E2E_PORT`, default 8090) it serves the upgraded site and runs `oversell-http-tests.sh`, `customer-cancel-http-tests.sh` and `customer-reschedule-http-tests.sh` against it before the downgrade (issue #462). `TZSEM_RT_WP_VERSION` picks the WordPress core (the 3.0.128 base needs 7.0 or later). |
+| `upgrade-from-3.0.128.sh` | Installs the base release (default: release 3.0.128 r16, the release ZIP committed at `22dc106^`, read with `git show`; set `BASE_SHA` and `BASE_ZIP` to use another base), swaps in this checkout or `NEW_PLUGIN_ZIP`, reactivates, checks the header version and 3.x tables, then downgrades and checks again. With `UPGRADE_E2E=1`, it serves the upgraded site and runs the HTTP customer journeys. With `UPGRADE_CANDIDATE_BROWSER=1` and `NEW_PLUGIN_ZIP`, it runs the Playwright journey against that same ZIP before downgrade. |
 | `upgrade-seed-verify.php` | The seed and verify steps used by the upgrade script. |
+
+## Built Free candidate acceptance
+
+The CI `clean-install-zip` job builds one ZIP and records its SHA-256. It installs that artifact on a fresh site, then
+reuses the same file for the upgrade from the committed v3.0.128 package. Both sites run the browser journey using the
+same Playwright build. The workflow installs Playwright outside the repository; the test helper requires
+`CANDIDATE_ZIP`, `CANDIDATE_ZIP_SHA`, `NODE_PATH`, and `PLAYWRIGHT_BROWSERS_PATH`, plus a disposable WordPress site,
+WP-CLI and passwordless `sudo` for the per-uid IPv4/IPv6 egress rules. This CI evidence covers the combined
+fresh/upgrade local journeys at PHP 8.3 and latest WordPress; it does not establish staging, paid activation or the
+other release gates in issue #543.
 
 ## Results on main with the #370 harness, 2026-11-23 (issue #370; PHP 8.3.6, MariaDB 10.11.14, WP-CLI 2.12.0)
 
@@ -104,8 +115,8 @@ Run recorded on `main` (same date; kept alongside the branch run so both records
   latest WordPress, PHP 8.3 on WordPress 6.6 (the minimum), and MySQL 8.0 next to MariaDB 10.11 (issue #370). Locally only
   PHP 8.3.6 and WordPress 7.1.x are provisioned, so the matrix is verified by CI, not by these notes.
 - Refunds and deposits: not in this lane's runtime surface; no check exists.
-- The upgrade is a folder swap plus deactivate and reactivate, not a ZIP install. A clean install from the built ZIP was
-  checked once by hand (see results above) but is not in a script yet.
+- The upgrade harness still models a WordPress plugin update as a folder swap plus deactivate/reactivate. It unpacks the
+  exact candidate ZIP as the upgraded plugin, but does not exercise the wp-admin ZIP uploader UI.
 
 ## Weak checks, labelled as such
 

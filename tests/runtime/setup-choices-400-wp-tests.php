@@ -107,7 +107,10 @@ function s400w_submit( $email, array $overrides = array() ) {
 	// A new address each time, so the one-per-minute limit of the form never decides a check here.
 	static $n = 0;
 	static $base = null;
-	if ( null === $base ) { $base = wp_rand( 1, 200 ); }
+	// The clean-install AI check uses 198.51.100.42 for its local enquiry. Keep this suite's
+	// per-request addresses out of that range so its independent rate-limit fixture cannot
+	// block a contact test if the random sequence reaches the same address.
+	if ( null === $base ) { $base = wp_rand( 50, 200 ); }
 	$n++;
 	$_SERVER['REMOTE_ADDR']    = '198.51.100.' . ( $base + $n );
 	$out = 'none';

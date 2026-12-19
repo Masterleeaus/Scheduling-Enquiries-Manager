@@ -33,6 +33,12 @@ $backup   = 'tzsem_oversell_test_backup';
 $form_id  = 1;
 
 if ( 'setup' === $mode ) {
+	$fixture_days = getenv( 'TZSEM_OS_FIXTURE_DAYS' );
+	$fixture_days = false === $fixture_days ? '30' : $fixture_days;
+	if ( ! in_array( $fixture_days, array( '30', '37' ), true ) ) {
+		echo "FAIL oversell setup -- unsupported fixture date offset\n";
+		exit( 1 );
+	}
 	$row = $wpdb->get_row( $wpdb->prepare( 'SELECT form_structure, cv_enable_captcha FROM %i WHERE id=%d', $forms, $form_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test setup read
 	if ( ! is_array( $row ) ) {
 		echo "FAIL oversell setup -- calendar 1 does not exist\n";
@@ -42,8 +48,15 @@ if ( 'setup' === $mode ) {
 
 	$decoded = json_decode( (string) $row['form_structure'] );
 	$seeded  = false;
+	$name_fields = 0;
 	if ( is_array( $decoded ) && isset( $decoded[0] ) && is_array( $decoded[0] ) ) {
 		foreach ( $decoded[0] as $field ) {
+			if ( is_object( $field ) && 'name' === ( $field->name ?? null ) ) {
+				if ( 'ftext' !== ( $field->ftype ?? null ) || ++$name_fields > 1 ) {
+					echo "FAIL oversell setup -- malformed or duplicate name field\n";
+					exit( 1 );
+				}
+			}
 			if ( is_object( $field ) && isset( $field->ftype ) && 'fapp' === $field->ftype ) {
 				$field->services = array( (object) array(
 					'name' => 'Oversell visit', 'price' => 0, 'duration' => 60, 'capacity' => 1, 'pb' => 0, 'pa' => 0, 'ohindex' => 0,
@@ -70,8 +83,9 @@ if ( 'setup' === $mode ) {
 	}
 	update_option( $backup . '_page', $page_id, false );
 
+	echo 'TZSEM_OS_HAS_NAME=' . $name_fields . "\n";
 	echo 'TZSEM_OS_PAGE=' . $page_id . "\n";
-	echo 'TZSEM_OS_DATE=' . gmdate( 'Y-m-d', strtotime( '+30 days' ) ) . "\n";
+	echo 'TZSEM_OS_DATE=' . gmdate( 'Y-m-d', strtotime( '+' . $fixture_days . ' days' ) ) . "\n";
 	exit( 0 );
 }
 

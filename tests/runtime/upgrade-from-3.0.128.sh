@@ -12,7 +12,7 @@
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NEW_PLUGIN="$(cd "$HERE/../../titan-zero-scheduling-enquiries-manager" && pwd)"
+NEW_PLUGIN_SOURCE="$(cd "$HERE/../../titan-zero-scheduling-enquiries-manager" && pwd)"
 REPO_DIR="$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null)"
 # The base is a real earlier release, read from git history. The default is the v3.0.128 release ZIP, read from the
 # commit before its extraction (22dc106^). This checkout is also 3.0.128, so SAME_VERSION_OK defaults to 1 and the
@@ -28,6 +28,9 @@ mkdir -p "$OLD_DIR" "$WORK/wp"
 LOG="$WORK/upgrade.log"
 PLUGIN_LINK=""
 SERVER_PID=""
+NEW_PLUGIN="$NEW_PLUGIN_SOURCE"
+EXPECTED_CANDIDATE_ZIP_SHA="${CANDIDATE_ZIP_SHA:-}"
+CANDIDATE_ZIP_SHA=""
 
 say() { echo "$*" | tee -a "$LOG"; }
 cleanup() {
@@ -40,6 +43,22 @@ trap cleanup EXIT
 $WP_CLI --allow-root --version >/dev/null 2>&1 || { say "SKIP upgrade -- WP-CLI not runnable"; exit 3; }
 command -v mysql >/dev/null 2>&1 && mysql -u"${TZSEM_RT_DB_ADMIN:-root}" -e 'SELECT 1' >/dev/null 2>&1 || { say "SKIP upgrade -- no reachable MySQL"; exit 3; }
 [ -n "$REPO_DIR" ] || { say "SKIP upgrade -- not inside a git checkout"; exit 3; }
+
+# Release acceptance can upgrade to the exact package built earlier in the same job. Ordinary source-upgrade
+# coverage keeps using the checkout as before.
+if [ -n "${NEW_PLUGIN_ZIP:-}" ]; then
+  [ -f "$NEW_PLUGIN_ZIP" ] || { say "FAIL upgrade -- candidate ZIP not found: $NEW_PLUGIN_ZIP"; exit 1; }
+  CANDIDATE_ZIP_SHA="$(sha256sum "$NEW_PLUGIN_ZIP" | cut -d' ' -f1)"
+  if [ -n "$EXPECTED_CANDIDATE_ZIP_SHA" ] && [ "$CANDIDATE_ZIP_SHA" != "$EXPECTED_CANDIDATE_ZIP_SHA" ]; then
+    say "FAIL upgrade -- candidate ZIP digest differs from the candidate build"
+    exit 1
+  fi
+  mkdir -p "$WORK/candidate"
+  unzip -q "$NEW_PLUGIN_ZIP" -d "$WORK/candidate" || { say "FAIL upgrade -- candidate ZIP could not be unpacked"; exit 1; }
+  NEW_PLUGIN="$WORK/candidate/titan-zero-scheduling-enquiries-manager"
+  [ -f "$NEW_PLUGIN/titan-zero-scheduling-enquiries-manager.php" ] || { say "FAIL upgrade -- candidate ZIP has no plugin main file"; exit 1; }
+  say "Candidate ZIP sha256: $CANDIDATE_ZIP_SHA"
+fi
 
 # 1. Earlier release from git history, extracted into a new empty folder. BASE_ZIP is a release archive committed at
 #    BASE_SHA; without it the folder is read from the commit with git archive.
@@ -178,6 +197,21 @@ if [ "$E2E" = 1 ]; then
       tee -a "$LOG" < "$WORK/e2e.out"
       if [ "$rc" -ne 0 ] && ! grep -q '^FAIL ' "$WORK/e2e.out"; then say "FAIL [upgraded] $script -- exit status $rc with no FAIL line"; fi
     done
+    if [ "${UPGRADE_CANDIDATE_BROWSER:-0}" = 1 ]; then
+      if [ -z "$CANDIDATE_ZIP_SHA" ] || [ -z "${NEW_PLUGIN_ZIP:-}" ]; then
+        say "FAIL [upgraded] candidate browser journey requires NEW_PLUGIN_ZIP"
+      else
+        say "--- same candidate ZIP browser journey with operating-system egress denied"
+        CANDIDATE_ZIP="$NEW_PLUGIN_ZIP" CANDIDATE_ZIP_SHA="$CANDIDATE_ZIP_SHA" CANDIDATE_STAGE=upgraded \
+          WP_ROOT="$WORK/wp" WP_URL="$TZSEM_RT_URL" WP_CLI="$WP_CLI" \
+          bash "$HERE/free-candidate-browser-journey.sh" > "$WORK/e2e-browser.out" 2>&1
+        rc=$?
+        tee -a "$LOG" < "$WORK/e2e-browser.out"
+        if [ "$rc" -ne 0 ] && ! grep -q '^FAIL ' "$WORK/e2e-browser.out"; then
+          say "FAIL [upgraded] candidate browser journey -- exit status $rc with no FAIL line"
+        fi
+      fi
+    fi
   fi
   if [ -n "$SERVER_PID" ]; then pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""; fi
 fi

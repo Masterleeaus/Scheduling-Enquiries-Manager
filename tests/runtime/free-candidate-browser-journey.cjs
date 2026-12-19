@@ -106,11 +106,18 @@ async function main() {
 
     const bookingOrigin = new URL(baseUrl).origin;
     const bookingRequests = [];
+    const browserErrors = [];
     page.on('request', request => {
-      if (request.method() === 'POST') bookingRequests.push(request.url());
+      const url = new URL(request.url());
+      if (url.origin === bookingOrigin) bookingRequests.push(`${request.method()} ${url.pathname}`);
     });
     page.on('requestfailed', request => {
-      if (request.method() === 'POST') bookingRequests.push(`${request.url()} (${request.failure()?.errorText || 'request failed'})`);
+      const url = new URL(request.url());
+      if (url.origin === bookingOrigin) bookingRequests.push(`${request.method()} ${url.pathname} (${request.failure()?.errorText || 'request failed'})`);
+    });
+    page.on('pageerror', error => browserErrors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') browserErrors.push(message.text());
     });
     const submitButton = form.locator('.pbSubmit');
     await submitButton.waitFor({ state: 'visible', timeout: 30000 });
@@ -118,8 +125,27 @@ async function main() {
       response.request().method() === 'POST' && new URL(response.url()).origin === bookingOrigin,
     { timeout: 45000 });
     await submitButton.click();
-    const booked = await bookingResponse.catch(error => {
-      throw new Error(`${error.message}; browser POST requests: ${bookingRequests.join(', ') || 'none'}`);
+    const booked = await bookingResponse.catch(async error => {
+      const formState = await form.evaluate(node => ({
+        action: node.action,
+        method: node.method,
+        nativeValid: node.checkValidity(),
+        invalidFields: Array.from(node.elements)
+          .filter(field => field.willValidate && !field.checkValidity())
+          .map(field => ({ name: field.name, type: field.type, message: field.validationMessage })),
+        visibleErrors: Array.from(node.querySelectorAll('.tz_sem_efb_error'))
+          .filter(message => getComputedStyle(message).display !== 'none')
+          .map(message => message.textContent.trim()),
+        submitControls: Array.from(node.querySelectorAll('.pbSubmit')).map(button => ({
+          visible: !!(button.offsetWidth || button.offsetHeight || button.getClientRects().length),
+          disabled: button.disabled,
+          text: button.textContent.trim(),
+        })),
+        visibleValues: Array.from(node.querySelectorAll('input:not([type="hidden"]), select, textarea'))
+          .filter(field => !!(field.offsetWidth || field.offsetHeight || field.getClientRects().length))
+          .map(field => ({ name: field.name, type: field.type, value: field.value, required: field.required })),
+      }));
+      throw new Error(`${error.message}; browser requests: ${bookingRequests.join(', ') || 'none'}; browser errors: ${browserErrors.join(' | ') || 'none'}; form state: ${JSON.stringify(formState)}`);
     });
     check('public booking is accepted by the installed ZIP', booked.ok(), `HTTP ${booked.status()}`);
     const bookingBody = await booked.text();

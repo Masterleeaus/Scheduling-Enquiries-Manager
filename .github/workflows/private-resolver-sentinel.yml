@@ -1,0 +1,18 @@
+name: Private resolver sentinel
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/private-resolver-sentinel.yml'
+      - 'tests/runtime/private-resolver-sentinel.py'
+permissions:
+  contents: read
+jobs:
+  loopback-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify private resolver attribution and dual-stack reject counters
+        run: sudo unshare --net --mount --propagation private -- /usr/bin/python3 tests/runtime/private-resolver-sentinel.py

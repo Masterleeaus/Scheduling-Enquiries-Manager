@@ -248,7 +248,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: the Titan Zero hosted AI service (titanzero.pro), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The paid target uses a customer-owned provider account configured on Titan Zero; the plugin holds no model provider key and contacts no model provider itself.
 
-   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Screening for common email, web address and phone patterns can miss identifiers: do not enter personal or customer information. Text values are limited to 2,000 characters, requests to 16 KB, and paid requests to 30 a minute.
+   Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Pattern screening can miss identifiers: do not enter personal or customer information. Text is capped at 2,000 characters, requests at 16 KB and paid requests at 30 per minute.
 
    Kept on this site: a log of each request's feature, result and time (never its content) for 30 days by default (1 to 365 days can be set, or the log cleared), and monthly usage counts.
 

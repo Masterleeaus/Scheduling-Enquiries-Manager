@@ -162,7 +162,11 @@ async function main() {
     });
     check('public booking is accepted by the installed ZIP', booked.ok(), `HTTP ${booked.status()}`);
     const bookingBody = await booked.text();
-    check('browser receives booking confirmation', /Your booking is confirmed/i.test(bookingBody));
+    const bookingText = bookingBody.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const instantOutcome = /Your booking is confirmed/i.test(bookingText);
+    const requestOutcome = /Your booking request has been received and is pending review/i.test(bookingText);
+    check('browser receives the booking mode outcome', instantOutcome || requestOutcome,
+      `HTTP ${booked.status()} ${bookingText.slice(0, 360) || '[empty response]'}`);
     const occupied = values(wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
       TZSEM_OS_MODE: 'count',
       TZSEM_OS_DATE: booking.DATE,

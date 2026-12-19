@@ -3,6 +3,7 @@ import pathlib
 import socket
 import subprocess
 import tempfile
+import sys
 
 
 def command(*args):
@@ -25,25 +26,52 @@ with tempfile.TemporaryDirectory(prefix="tzsem-dns-") as tmp:
         for dest, content in configs.items():
             path = pathlib.Path(tmp) / pathlib.Path(dest).name
             path.write_text(content)
-            command("mount", "--bind", str(path), dest)
-            mounted.append(dest)
+            target = pathlib.Path(dest).resolve(strict=True)
+            command("mount", "--bind", str(path), str(target))
+            mounted.append(str(target))
             assert pathlib.Path(dest).read_text() == content
 
+        assert not any(pathlib.Path(path).is_socket() for path in
+                       ("/run/nscd/socket", "/var/run/nscd/socket")), "unexpected shared NSS cache socket"
+        # getent ahostsv4 may use AI_ADDRCONFIG, which suppresses lookups in a loopback-only namespace.
+        # An explicit IPv4 getaddrinfo request without that flag exercises the same NSS hosts policy.
+        query_code = """import socket, sys
+try:
+    socket.getaddrinfo("sentinel.tzsem.test", None, socket.AF_INET, socket.SOCK_STREAM, 0, 0)
+except socket.gaierror as error:
+    print("expected-nxdomain" if error.errno == socket.EAI_NONAME else f"gai-status-{error.errno}")
+    sys.exit(2 if error.errno == socket.EAI_NONAME else 3)
+print("unexpected-resolution")
+sys.exit(4)
+"""
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
             dns.bind(("127.0.0.53", 53))
             dns.settimeout(4)
             with subprocess.Popen(
-                ("getent", "ahostsv4", "sentinel.tzsem.test"),
-                stdout=subprocess.DEVNULL,
+                (sys.executable, "-I", "-c", query_code),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
             ) as lookup:
-                request, peer = dns.recvfrom(1024)
+                try:
+                    request, peer = dns.recvfrom(1024)
+                except TimeoutError:
+                    if lookup.poll() is None:
+                        lookup.kill()
+                        lookup.wait(timeout=4)
+                        raise AssertionError("private DNS saw no UDP packet; NSS child still running") from None
+                    message = lookup.stdout.read().strip()
+                    raise AssertionError(
+                        f"private DNS saw no UDP packet; NSS child exit={lookup.returncode} status={message}"
+                    ) from None
                 qname = b"\x08sentinel\x05tzsem\x04test\x00"
                 assert request[12:].startswith(qname)
                 dns.sendto(
                     request[:2] + bytes.fromhex("81830001000000000000") + request[12:],
                     peer,
                 )
-                assert lookup.wait(timeout=4) == 2
+                status, _ = lookup.communicate(timeout=4)
+                assert lookup.returncode == 2 and status.strip() == "expected-nxdomain"
         print("PASS private NSS DNS query observed on loopback and answered NXDOMAIN")
 
         # Distinct synthetic loopback port. Check that both family counters really see a deny.

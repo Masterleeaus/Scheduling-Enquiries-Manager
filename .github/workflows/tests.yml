@@ -469,6 +469,9 @@ jobs:
       DB_PASS: wpzipass
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The upgrade helper loads the committed v3.0.128 ZIP from 22dc106^.
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"

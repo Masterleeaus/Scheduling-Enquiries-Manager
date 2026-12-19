@@ -191,9 +191,10 @@ async function main() {
       }));
       throw new Error(`${error.message}; browser requests: ${bookingRequests.join(', ') || 'none'}; browser errors: ${browserErrors.join(' | ') || 'none'}; form state: ${JSON.stringify(formState)}`);
     });
-    check('public booking is accepted by the installed ZIP', booked.ok(), `HTTP ${booked.status()}`);
-    const bookingBody = await booked.text();
-    const bookingText = bookingBody.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const acceptedBookingStatus = [200, 201, 202, 204, 301, 302, 303].includes(booked.status());
+    check('public booking is accepted by the installed ZIP', acceptedBookingStatus, `HTTP ${booked.status()}`);
+    await page.waitForLoadState('domcontentloaded');
+    const bookingText = (await page.locator('body').innerText()).replace(/\s+/g, ' ').trim();
     const instantOutcome = /Your booking is confirmed/i.test(bookingText);
     const requestOutcome = /Your booking request has been received and is pending review/i.test(bookingText);
     const occupied = values(wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
@@ -203,7 +204,7 @@ async function main() {
     }), 'TZSEM_OS_').OCCUPIED;
     const bookingResponseType = (await booked.allHeaders())['content-type'] || 'unknown';
     check('browser receives the booking mode outcome', instantOutcome || requestOutcome,
-      `HTTP ${booked.status()} ${booked.url()} content-type=${bookingResponseType} occupied=${occupied} POSTs=${bookingRequests.join(', ') || 'none'} body=${bookingText.slice(0, 360) || '[empty response]'}`);
+      `HTTP ${booked.status()} ${booked.url()} -> ${page.url()} content-type=${bookingResponseType} occupied=${occupied} POSTs=${bookingRequests.join(', ') || 'none'} page=${bookingText.slice(0, 360) || '[empty page]'}`);
     check('booking is stored locally', occupied === '1', `occupied=${occupied}`);
 
     // Public enquiry: use the rendered consent-gated form and verify its local row and consent timestamp.

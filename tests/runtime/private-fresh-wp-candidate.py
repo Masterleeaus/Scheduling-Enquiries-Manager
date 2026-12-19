@@ -1,0 +1,186 @@
+"""Comparative fresh WP acceptance. Must run inside a disposable private net/mount namespace."""
+import errno
+import os
+import pathlib
+import socket
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+repo = pathlib.Path.cwd()
+zip_path, wp_root, wp_cli = map(pathlib.Path, sys.argv[1:4])
+wp_url = "http://127.0.0.1:8080"
+socket_path = pathlib.Path("/tmp/tzsem-sentinel-mariadb/mysqld.sock")
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True, timeout=10).strip()
+
+
+def php_cli(*args):
+    subprocess.run(("php", str(wp_cli), "--allow-root", f"--path={wp_root}", *args),
+                   check=True, timeout=60)
+
+
+assert command("ip", "-o", "link", "show").count("\n") == 0
+assert ": lo:" in command("ip", "-o", "link", "show")
+assert socket_path.resolve(strict=True) == socket_path and socket_path.is_socket()
+assert not any(pathlib.Path(path).is_socket() for path in
+               ("/run/nscd/socket", "/var/run/nscd/socket")), "shared NSS cache socket"
+command("ip", "link", "set", "lo", "up")
+# Both veth ends are in this same private namespace. The sink routes never reach a host uplink.
+command("ip", "link", "add", "tzsink", "type", "veth", "peer", "name", "tzpeer")
+command("ip", "link", "set", "tzsink", "up")
+command("ip", "link", "set", "tzpeer", "up")
+command("ip", "addr", "add", "192.0.2.1/24", "dev", "tzsink")
+command("ip", "-6", "addr", "add", "2001:db8::1/64", "dev", "tzsink", "nodad")
+for family, address, tool in (
+    (socket.AF_INET, "192.0.2.99", "iptables"),
+    (socket.AF_INET6, "2001:db8::99", "ip6tables"),
+):
+    command(tool, "-N", "TZSEM_SCOPE")
+    command(tool, "-A", "TZSEM_SCOPE", "-j", "REJECT")
+    command(tool, "-I", "OUTPUT", "1", "!", "-o", "lo", "-j", "TZSEM_SCOPE")
+    # Install the sink route only after the namespace-wide rejection exists.
+    ip_family = "-4" if family == socket.AF_INET else "-6"
+    command("ip", ip_family, "route", "add", "default", "dev", "tzsink")
+    assert "dev tzsink" in command("ip", ip_family, "route", "get", address)
+    with socket.socket(family, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.sendto(b"isolated-sentinel", (address, 15353))
+        except OSError as error:
+            if error.errno not in (errno.EPERM, errno.ECONNREFUSED):
+                raise
+    rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
+    assert [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]] == [1], rows
+    command(tool, "-Z", "TZSEM_SCOPE")
+    rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
+    assert [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]] == [0], rows
+    print(f"PASS {tool} isolated non-loopback denial sentinel and counter reset", flush=True)
+assert {line.split(": ")[1].split("@")[0] for line in command("ip", "-o", "link", "show").splitlines()} == {"lo", "tzsink", "tzpeer"}
+
+counts = {"UDP": 0, "TCP": 0}
+counter_lock = threading.Lock()
+
+
+def deny(request, transport):
+    with counter_lock:
+        counts[transport] += 1
+    if len(request) < 12:
+        return b""
+    # Refuse any request without forwarding or recording query content.
+    return request[:2] + bytes.fromhex("81850000000000000000")
+
+
+class DenyUDP(socketserver.BaseRequestHandler):
+    def handle(self):
+        request, channel = self.request
+        response = deny(request, "UDP")
+        if response:
+            channel.sendto(response, self.client_address)
+
+
+class DenyTCP(socketserver.StreamRequestHandler):
+    def handle(self):
+        # Count every connection even where a client never sends a valid question.
+        with counter_lock:
+            counts["TCP"] += 1
+        self.connection.settimeout(2)
+        try:
+            prefix = self.rfile.read(2)
+            if len(prefix) == 2:
+                length = int.from_bytes(prefix, "big")
+                data = self.rfile.read(length) if length <= 4096 else b""
+                if len(data) >= 12:
+                    reply = data[:2] + bytes.fromhex("81850000000000000000")
+                    self.wfile.write(len(reply).to_bytes(2, "big") + reply)
+        except (TimeoutError, BrokenPipeError, ConnectionResetError):
+            pass
+
+
+with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
+    mounted = []
+    try:
+        resolver_target = pathlib.Path("/etc/resolv.conf").resolve(strict=True)
+        # Hide privileged runner resolver, D-Bus, Docker and other /run sockets in this mount namespace.
+        command("mount", "-t", "tmpfs", "-o", "mode=755,nosuid,nodev", "tmpfs", "/run")
+        mounted.append("/run")
+        if resolver_target.is_relative_to("/run"):
+            resolver_target.parent.mkdir(parents=True, exist_ok=True)
+            resolver_target.touch()
+        assert not pathlib.Path("/run/systemd/resolve/io.systemd.Resolve").is_socket()
+        assert not pathlib.Path("/run/dbus/system_bus_socket").is_socket()
+        assert not pathlib.Path("/run/docker.sock").is_socket()
+        for destination, content in {
+            "/etc/nsswitch.conf": "hosts: files dns\n",
+            "/etc/resolv.conf": "nameserver 127.0.0.53\noptions attempts:1 timeout:1\n",
+        }.items():
+            source = pathlib.Path(tmp) / pathlib.Path(destination).name
+            source.write_text(content)
+            target = pathlib.Path(destination).resolve(strict=True)
+            command("mount", "--bind", str(source), str(target))
+            mounted.append(str(target))
+            assert pathlib.Path(destination).read_text() == content
+        with socketserver.ThreadingUDPServer(("127.0.0.53", 53), DenyUDP) as udp, \
+             socketserver.ThreadingTCPServer(("127.0.0.53", 53), DenyTCP) as tcp:
+            for dns in (udp, tcp):
+                dns.daemon_threads = True
+                threading.Thread(target=dns.serve_forever, daemon=True).start()
+            probe_query = bytes.fromhex("545a01000001000000000000") + b"\x08sentinel\x05tzsem\x04test\x00\x00\x01\x00\x01"
+            for sock_type in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
+                with socket.socket(socket.AF_INET, sock_type) as probe:
+                    probe.settimeout(4)
+                    probe.connect(("127.0.0.53", 53))
+                    probe.sendall((len(probe_query).to_bytes(2, "big") if sock_type == socket.SOCK_STREAM else b"") + probe_query)
+                    if sock_type == socket.SOCK_STREAM:
+                        with probe.makefile("rb") as reply:
+                            assert reply.read(2) == b"\x00\x0c"
+                            response = reply.read(12)
+                    else:
+                        response = probe.recv(1024)
+                    assert response[:4] == bytes.fromhex("545a8185")
+            with counter_lock:
+                assert counts == {"UDP": 1, "TCP": 1}, counts
+                counts.update(UDP=0, TCP=0)
+            # These calls operate only on the disposable DB via its dedicated Unix socket.
+            php_cli("config", "create", "--dbname=tzsem_sentinel", "--dbuser=fixture",
+                    "--dbpass=tzsem-fixture-only", f"--dbhost=localhost:{socket_path}", "--skip-check")
+            php_cli("core", "install", f"--url={wp_url}", "--title=Private ZIP CI",
+                    "--admin_user=fixture-admin", "--admin_password=fixture-only-test-pass",
+                    "--admin_email=fixture@example.test", "--skip-email")
+            with subprocess.Popen(("php", "-S", "127.0.0.1:8080", "-t", str(wp_root))) as wp_server:
+                try:
+                    for _ in range(30):
+                        try:
+                            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(wp_url, timeout=2) as res:
+                                assert res.status == 200
+                                break
+                        except OSError:
+                            time.sleep(.3)
+                    else:
+                        raise AssertionError("private WordPress fixture did not become ready")
+                    env = os.environ | {"WP_URL": wp_url, "WP_CLI": f"php {wp_cli}", "RUN_CANDIDATE_BROWSER_E2E": "1"}
+                    result = subprocess.run(
+                        ("bash", str(repo / "tests/runtime/clean-install-zip.sh"), str(zip_path), str(wp_root)),
+                        env=env, timeout=900,
+                    )
+                finally:
+                    wp_server.terminate()
+                    wp_server.wait(timeout=10)
+            counters = {}
+            for tool in ("iptables", "ip6tables"):
+                rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
+                counters[tool] = [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]]
+            print(f"private scoped DNS attempts: {counts}; non-loopback rejects: {counters}", flush=True)
+            assert counts == {"UDP": 0, "TCP": 0}, counts
+            assert counters == {"iptables": [0], "ip6tables": [0]}, counters
+            assert result.returncode == 0, "unchanged clean-install/browser gate failed"
+            for dns in (udp, tcp):
+                dns.shutdown()
+    finally:
+        for target in reversed(mounted):
+            command("umount", target)

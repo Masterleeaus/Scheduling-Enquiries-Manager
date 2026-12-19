@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/private-resolver-sentinel.yml'
       - 'tests/runtime/private-resolver-sentinel.py'
+      - 'tests/runtime/private-fresh-wp-candidate.py'
 permissions:
   contents: read
 jobs:
@@ -29,3 +30,48 @@ jobs:
           persist-credentials: false
       - name: Verify private DNS, dual-stack reject counters and the disposable database socket
         run: sudo unshare --net --mount --propagation private -- /usr/bin/python3 tests/runtime/private-resolver-sentinel.py
+
+  private-fresh-zip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: loopback-isolation
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: diagnostic-disposable-root
+          MARIADB_DATABASE: tzsem_sentinel
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: tzsem-fixture-only
+        volumes:
+          - /tmp/tzsem-sentinel-mariadb:/run/mysqld
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
+        run: |
+          mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o /tmp/tzsem-private-assets/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
+          unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
+          npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-private-assets
+      - name: Run unchanged fresh ZIP and browser assertions inside private egress-denied scope
+        run: |
+          ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+          test "${#SHA}" = 64
+          sudo unshare --net --mount --propagation private -- env -i PATH="$PATH" HOME=/root \
+            CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
+            PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
+            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar

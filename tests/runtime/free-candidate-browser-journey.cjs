@@ -82,6 +82,9 @@ async function main() {
     // Public booking: render the installed form in Chromium, complete its real fields and CAPTCHA, and submit it.
     const setup = wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], { TZSEM_OS_MODE: 'setup' });
     const booking = values(setup, 'TZSEM_OS_');
+    check('stored booking fixture declares a valid name-field shape',
+      /^(0|1)$/.test(booking.HAS_NAME ?? '') && (stage !== 'fresh' || booking.HAS_NAME === '1'));
+    const expectedNames = Number(booking.HAS_NAME);
     bookingPageId = booking.PAGE;
     check('booking fixture exists', Boolean(bookingPageId && booking.DATE), setup.replace(/\s+/g, ' '));
 
@@ -93,9 +96,9 @@ async function main() {
     const email = form.locator(`[name="email${sequence}"]`);
     const slotField = form.locator(`[name="fieldname1${sequence}"]`);
     try {
-      await Promise.all([name, email, slotField].map(control =>
+      await Promise.all([...(expectedNames ? [name] : []), email, slotField].map(control =>
         control.waitFor({ state: 'attached', timeout: 10000 })));
-      check('public booking form renders required controls', (await name.count()) === 1 && (await email.count()) === 1 && (await slotField.count()) === 1);
+      check('public booking form renders required controls', (await name.count()) === expectedNames && (await email.count()) === 1 && (await slotField.count()) === 1);
     } catch (error) {
       const controls = await form.locator('input, select, textarea').evaluateAll(nodes =>
         nodes.slice(0, 40).map(node => ({
@@ -105,7 +108,7 @@ async function main() {
       process.stderr.write(`[${stage}] booking control shape (no values): ${JSON.stringify(controls)}\n`);
       throw error;
     }
-    await name.fill('Free browser booking');
+    if (expectedNames) await name.fill('Free browser booking');
     await email.fill(`booking-${process.pid}-${Date.now()}@example.test`);
     await form.locator('.tz_sem_field_service').selectOption({ label: 'Oversell visit' });
     const calendar = form.locator('.ui-datepicker-inline');

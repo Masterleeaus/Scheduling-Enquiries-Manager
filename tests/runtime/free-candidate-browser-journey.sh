@@ -189,7 +189,7 @@ sudo -u nobody env \
 if ! OBSERVER_COUNTS="$(sudo awk '
   $0 == "wp_http" { http++ }
   $0 == "ai_connector" { connector++ }
-  END { printf "%d %d\\n", http + 0, connector + 0 }
+  END { printf "%d %d", http + 0, connector + 0 }
 ' "$OBSERVER_LOG")"; then
   echo "FAIL [$STAGE] could not read the complete outbound attempt log"
   exit 1

@@ -27,3 +27,15 @@ if [ -n "$leaks" ]; then
 	exit 1
 fi
 echo "PASS no development files in package"
+
+# A reproducible omission is still a broken package. Require the documented licensing
+# and provenance notices as nonempty, byte-identical archive entries.
+for notice in LICENSE.txt THIRD-PARTY-NOTICES.txt UPSTREAM.txt; do
+	entry="$(basename "$plugin")/$notice"
+	if ! unzip -p "$work/first.zip" "$entry" > "$work/notice" \
+		|| [ ! -s "$work/notice" ] || ! cmp -s "$plugin/$notice" "$work/notice"; then
+		echo "FAIL package notice missing, empty or changed: $entry"
+		exit 1
+	fi
+done
+echo "PASS package includes all licensing and provenance notices"

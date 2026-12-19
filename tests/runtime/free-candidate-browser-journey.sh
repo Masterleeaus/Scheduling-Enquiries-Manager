@@ -47,6 +47,30 @@ if OLD_CRON="$(wp_cli config get DISABLE_WP_CRON --type=constant 2>/dev/null)"; 
 RUNTIME_WP_ROOT="$RUNTIME_TMP/wp-site"
 cp -a "$SOURCE_WP_ROOT" "$RUNTIME_WP_ROOT"
 WP_ROOT="$RUNTIME_WP_ROOT"
+PLUGIN_SLUG=titan-zero-scheduling-enquiries-manager
+PLUGIN_LINK="$WP_ROOT/wp-content/plugins/$PLUGIN_SLUG"
+if [ "$STAGE" = upgraded ]; then
+  # Materialize only the verified ZIP's active plugin in the disposable clone.
+  # Keep the original site symlink and private extraction tree untouched.
+  SOURCE_SITE="$(realpath "$SOURCE_WP_ROOT")"
+  SOURCE_PLUGIN="$(readlink -f "$SOURCE_SITE/wp-content/plugins/$PLUGIN_SLUG")"
+  EXPECTED_PLUGIN="$(dirname "$SOURCE_SITE")/candidate/$PLUGIN_SLUG"
+  if [ ! -L "$PLUGIN_LINK" ] || [ "$SOURCE_PLUGIN" != "$EXPECTED_PLUGIN" ] ||
+     [ ! -f "$SOURCE_PLUGIN/$PLUGIN_SLUG.php" ]; then
+    echo "FAIL [$STAGE] active plugin is not the verified candidate ZIP extraction"
+    exit 1
+  fi
+  if ! CANDIDATE_LINK="$(find "$SOURCE_PLUGIN" -type l -print -quit)" || [ -n "$CANDIDATE_LINK" ]; then
+    echo "FAIL [$STAGE] candidate ZIP tree contains an unresolved link or cannot be inspected"
+    exit 1
+  fi
+  rm -- "$PLUGIN_LINK"
+  cp -a -- "$SOURCE_PLUGIN" "$PLUGIN_LINK"
+fi
+if [ -L "$PLUGIN_LINK" ]; then
+  echo "FAIL [$STAGE] browser plugin path must be contained in the disposable site"
+  exit 1
+fi
 RUNTIME_HELPERS="$RUNTIME_TMP/runtime"
 mkdir -p "$RUNTIME_HELPERS"
 cp "$HERE/free-candidate-browser-journey.cjs" "$HERE/oversell-state.php" "$HERE/customer-reschedule-state.php" "$RUNTIME_HELPERS/"
@@ -122,11 +146,7 @@ wp_cli config set DISABLE_WP_CRON true --raw >/dev/null
 
 # Keep the temporary site and its local code/config readable by the restricted browser/PHP account.
 chmod -R a+rX "$WP_ROOT"
-PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
-if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
-  chmod -R a+rX "$PLUGIN_TARGET"
-fi
-PLUGIN_MAIN="$PLUGIN_TARGET/titan-zero-scheduling-enquiries-manager.php"
+PLUGIN_MAIN="$PLUGIN_LINK/$PLUGIN_SLUG.php"
 if ! sudo -u nobody test -r "$WP_ROOT/wp-config.php" || ! sudo -u nobody test -r "$PLUGIN_MAIN"; then
   echo "FAIL [$STAGE] restricted user cannot read the installed site or plugin"
   command -v namei >/dev/null 2>&1 && { namei -l "$WP_ROOT/wp-config.php"; namei -l "$PLUGIN_MAIN"; } || true

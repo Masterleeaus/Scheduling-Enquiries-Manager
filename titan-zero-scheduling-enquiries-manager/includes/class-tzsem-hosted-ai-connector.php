@@ -60,12 +60,51 @@ final class TZSEM_Hosted_AI_Connector {
         if ( ! self::consent_granted() ) {
             return new WP_Error( 'tzsem_hosted_ai_no_consent', __( 'Hosted AI is off until you connect it and allow it.', 'titan-zero-scheduling-enquiries-manager' ) );
         }
+        $plan_error = self::entitlement_error( $capability );
+        if ( null !== $plan_error ) {
+            return $plan_error;
+        }
         $connector = self::connector();
         if ( null === $connector ) {
             return new WP_Error( 'tzsem_hosted_ai_not_connected', __( 'No hosted AI connection is set up in this version.', 'titan-zero-scheduling-enquiries-manager' ) );
         }
         $response = $connector->send( $capability, $payload );
         return is_wp_error( $response ) || is_array( $response ) ? $response : new WP_Error( 'tzsem_hosted_ai_bad_response', __( 'The hosted AI connection returned an unexpected response.', 'titan-zero-scheduling-enquiries-manager' ) );
+    }
+
+    /**
+     * Free is local-only. Require a currently paired site and a signed, current Central entitlement before even
+     * resolving the optional connector. The legacy free_ai capability name remains a wire compatibility label;
+     * it does not grant Free access.
+     *
+     * @param string $capability One of CAPABILITIES.
+     * @return WP_Error|null
+     */
+    private static function entitlement_error( $capability ) {
+        $message = __( 'A current paid hosted AI plan is required for this feature.', 'titan-zero-scheduling-enquiries-manager' );
+        if ( ! class_exists( 'TZSEM_Central_Entitlements' ) || ! class_exists( 'TZSEM_AI_Services' ) || ! class_exists( 'TZSEM_Local_Business' ) ) {
+            return new WP_Error( 'tzsem_hosted_ai_plan_required', $message );
+        }
+
+        $site = TZSEM_Central_Entitlements::paired_site_id();
+        $pin  = get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' );
+        if ( ! is_string( $site ) || '' === $site || ! is_string( $pin ) || '' === $pin || ! hash_equals( $site, $pin ) ) {
+            return new WP_Error( 'tzsem_hosted_ai_plan_required', $message );
+        }
+
+        $company = (int) TZSEM_Local_Business::id();
+        $cached  = get_option( TZSEM_AI_Services::OPTION, null );
+        if ( $company <= 0 || ! is_array( $cached ) || 'central' !== ( $cached['source'] ?? '' ) ||
+            TZSEM_Central_Entitlements::CONTRACT !== ( $cached['contract'] ?? '' ) ) {
+            return new WP_Error( 'tzsem_hosted_ai_plan_required', $message );
+        }
+
+        $resolved = TZSEM_AI_Services::resolve( $cached, $company );
+        $service  = 'agent_team' === $capability ? TZSEM_AI_Services::SERVICE_AGENT_TEAM : TZSEM_AI_Services::SERVICE_BASIC_AI;
+        if ( ! TZSEM_AI_Services::remote_service_allowed( $service, $resolved ) ) {
+            return new WP_Error( 'tzsem_hosted_ai_plan_required', $message );
+        }
+        return null;
     }
 
     /**

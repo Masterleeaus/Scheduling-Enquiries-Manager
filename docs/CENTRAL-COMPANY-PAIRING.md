@@ -61,7 +61,7 @@ After pairing, the plugin reads the site's plan from Central with `GET <Central 
 
 | Central says | Hosted AI on this site |
 | --- | --- |
-| `free` | Free level only (FAQ fallback and other free hosted features, after consent) |
+| `free` | Free local features only (including local FAQ fallback); no hosted AI or telemetry |
 | `assistant` | Titan Zero AI Assistant |
 | `agent_team` | Titan Zero AI Agent Team, which includes the Assistant |
 | no answer (offline, 429, 503, invalid) | the last confirmed plan, until the 12-hour cache expires, then Free |

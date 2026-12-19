@@ -32,6 +32,7 @@ if ( ! class_exists( 'WP_Error' ) ) {
 $GLOBALS['mt_options'] = array();
 $GLOBALS['mt_caps']    = array();
 $GLOBALS['mt_filters'] = array();
+$GLOBALS['mt_previous_options'] = array();
 if ( ! function_exists( 'get_option' ) ) {
     function get_option( $name, $default = false ) {
         return array_key_exists( $name, $GLOBALS['mt_options'] ) ? $GLOBALS['mt_options'][ $name ] : $default;
@@ -77,6 +78,18 @@ function mt_option( $name, $value = null ) {
     if ( null === $value ) { delete_option( $name ); } else { update_option( $name, $value ); }
 }
 
+/** Saves a test-only option while preserving any pre-existing value for the cleanup below. */
+function mt_test_option( $name, $value ) {
+    if ( ! array_key_exists( $name, $GLOBALS['mt_previous_options'] ) ) {
+        $missing = '__tzsem_multilingual_test_option_missing__';
+        $current = get_option( $name, $missing );
+        $GLOBALS['mt_previous_options'][ $name ] = $missing === $current
+            ? array( 'exists' => false )
+            : array( 'exists' => true, 'value' => $current );
+    }
+    update_option( $name, $value );
+}
+
 /** Sets or clears one company's reply-language list through the scoped store (null clears it). */
 function mt_locales( $company, $value = null ) {
     if ( null === $value ) { TZSEM_Scoped_Store::delete( TZSEM_AI_Multilingual::OPTION, $company ); } else { TZSEM_Scoped_Store::update( TZSEM_AI_Multilingual::OPTION, $value, $company ); }
@@ -96,6 +109,9 @@ $dir = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/include
 if ( ! class_exists( 'TZSEM_Hosted_AI_Connector' ) ) { require_once $dir . 'class-tzsem-hosted-ai-connector.php'; }
 if ( ! class_exists( 'TZSEM_AI_Multilingual' ) ) { require_once $dir . 'ai-assist/class-tzsem-ai-multilingual.php'; }
 if ( ! class_exists( 'TZSEM_Scoped_Store' ) ) { require_once $dir . 'class-tzsem-scoped-store.php'; }
+if ( ! class_exists( 'TZSEM_AI_Services' ) ) { require_once $dir . 'class-tzsem-ai-services.php'; }
+if ( ! class_exists( 'TZSEM_Central_Tenant' ) ) { require_once $dir . 'class-tzsem-central-tenant.php'; }
+if ( ! class_exists( 'TZSEM_Central_Entitlements' ) ) { require_once $dir . 'class-tzsem-central-entitlements.php'; }
 
 /** The request's company: standalone 2 (stand-in), inside WordPress the real company, which must be non-zero. */
 $co = (int) TZSEM_Scoped_Store::company_id();
@@ -117,6 +133,41 @@ function mt_connector( $response ) {
 function mt_set_connector( $connector ) {
     remove_all_filters( TZSEM_Hosted_AI_Connector::FILTER );
     add_filter( TZSEM_Hosted_AI_Connector::FILTER, function () use ( $connector ) { return $connector; } );
+}
+
+/** Synthetic, company-scoped plan used only when testing the hosted translation gate. */
+function mt_set_plan( $plan_level = 'assistant', $verified_site_pin = true ) {
+    $site_id = 'multilingual-test-site';
+    mt_test_option( TZSEM_Central_Tenant::OPTION, array(
+        'v' => TZSEM_Central_Tenant::RECORD_VERSION,
+        'site_id' => $site_id,
+        'company_uuid' => '11111111-1111-4111-8111-111111111111',
+        'expires_at' => time() + 3600,
+        'operations' => array( TZSEM_Central_Tenant::OPERATION_HOSTED ),
+    ) );
+    mt_test_option( TZSEM_Central_Tenant::SECRET_OPTION, str_repeat( 'a', 64 ) );
+    mt_test_option( TZSEM_AI_Services::OPTION, array(
+        'schema_version' => TZSEM_AI_Services::SCHEMA_VERSION,
+        'company_id' => (int) TZSEM_Local_Business::id(),
+        'state' => TZSEM_AI_Services::STATE_ACTIVE,
+        'entitlements' => 'assistant' === $plan_level ? array( TZSEM_AI_Services::LEVEL_ASSISTANT ) : array(),
+        'expires_at' => time() + 3600,
+        'source' => 'central',
+        'contract' => TZSEM_Central_Entitlements::CONTRACT,
+        'plan_level' => $plan_level,
+    ) );
+    if ( $verified_site_pin ) {
+        mt_test_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $site_id );
+    } else {
+        if ( ! array_key_exists( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $GLOBALS['mt_previous_options'] ) ) {
+            $missing = '__tzsem_multilingual_test_option_missing__';
+            $current = get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, $missing );
+            $GLOBALS['mt_previous_options'][ TZSEM_Central_Entitlements::SIGNATURE_OPTION ] = $missing === $current
+                ? array( 'exists' => false )
+                : array( 'exists' => true, 'value' => $current );
+        }
+        delete_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION );
+    }
 }
 
 // Start from a clean state.
@@ -191,11 +242,24 @@ mt( 'without consent English is returned with handoff', $r['action'] === 'handof
 
 // ---- With consent and a connector: accepted hosted translation, minimal payload ------------------------------------
 mt_option( TZSEM_Hosted_AI_Connector::CONSENT, 'granted' );
+$connector = mt_connector( array( 'ok' => true, 'text' => 'should not be used for Free' ) );
+mt_set_connector( $connector );
+mt_set_plan( 'free' );
+$r = TZSEM_AI_Multilingual::reply_configured( 'booking_confirm_request', 'ar', $vars );
+mt( 'paired Free translation remains local', count( $connector->calls ) === 0 && $r['source'] === 'english' && $r['action'] === 'handoff' );
+
+mt_set_plan( 'assistant', false );
+$r = TZSEM_AI_Multilingual::reply_configured( 'booking_confirm_request', 'ar', $vars );
+mt( 'paid translation without a verified site pin remains local', count( $connector->calls ) === 0 && $r['source'] === 'english' && $r['action'] === 'handoff' );
+
+mt_set_plan();
 $connector = mt_connector( array( 'ok' => true, 'text' => 'يرجى الرد لتأكيد موعد Deep Clean في 2026-11-20.' ) );
 mt_set_connector( $connector );
+$resolved_paid_plan = TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), (int) TZSEM_Local_Business::id() );
+mt( 'paid plan fixture resolves for the active business', ! empty( $resolved_paid_plan['assistant'] ) );
 $r = TZSEM_AI_Multilingual::reply_configured( 'booking_confirm_request', 'ar', $vars );
 mt( 'consented hosted translation accepted and RTL', $r['source'] === 'hosted' && $r['action'] === 'use' && $r['dir'] === 'rtl' );
-mt( 'hosted call goes through the single gateway capability free_ai with task translate', count( $connector->calls ) === 1 && $connector->calls[0]['capability'] === 'free_ai' && $connector->calls[0]['payload']['task'] === 'translate' );
+mt( 'paid hosted translation keeps the legacy free_ai wire label with task translate', count( $connector->calls ) === 1 && $connector->calls[0]['capability'] === 'free_ai' && $connector->calls[0]['payload']['task'] === 'translate' );
 $payload = count( $connector->calls ) ? $connector->calls[0]['payload'] : array();
 mt( 'payload holds only the task, approved text and language tags', array_keys( $payload ) === array( 'task', 'text', 'from_locale', 'to_locale' ) );
 mt( 'payload carries the service name and date verbatim', strpos( $payload['text'] ?? '', 'Deep Clean' ) !== false && strpos( $payload['text'] ?? '', '2026-11-20' ) !== false );
@@ -234,6 +298,13 @@ mt_locales( $co );
 mt_locales( 901 );
 mt_locales( 902 );
 mt_option( TZSEM_Hosted_AI_Connector::CONSENT );
+foreach ( $GLOBALS['mt_previous_options'] as $name => $previous ) {
+    if ( ! empty( $previous['exists'] ) ) {
+        update_option( $name, $previous['value'] );
+    } else {
+        delete_option( $name );
+    }
+}
 remove_all_filters( TZSEM_Hosted_AI_Connector::FILTER );
 if ( $inside_wp ) { wp_set_current_user( 0 ); }
 

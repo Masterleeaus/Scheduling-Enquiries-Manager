@@ -173,8 +173,8 @@ if ( ! function_exists( 'get_option' ) ) { function get_option( $k, $d = '' ) { 
 if ( ! function_exists( 'apply_filters' ) ) { function apply_filters( $hook, $value ) { return ( 'tzsem_hosted_ai_connector' === $hook && isset( $GLOBALS['t_connector'] ) ) ? $GLOBALS['t_connector'] : $value; } }
 require_once dirname( $dir ) . '/class-tzsem-hosted-ai-connector.php';
 
-class Fx_Connector_Good { public function send( $cap, array $p ) { $GLOBALS['t_last_payload'] = $p; return array( 'ok' => true, 'text' => 'Hello Sam, thank you for contacting Clean Smart. Hours: Mon-Fri 8am-5pm.' ); } }
-class Fx_Connector_Budget { public function send( $cap, array $p ) { return new WP_Error( 'tzsem_hosted_ai_budget_exhausted', 'x' ); } }
+class Fx_Connector_Good { public function send( $cap, array $p ) { ++$GLOBALS['t_hosted_sends']; $GLOBALS['t_last_payload'] = $p; return array( 'ok' => true, 'text' => 'Hello Sam, thank you for contacting Clean Smart. Hours: Mon-Fri 8am-5pm.' ); } }
+class Fx_Connector_Budget { public function send( $cap, array $p ) { ++$GLOBALS['t_hosted_sends']; return new WP_Error( 'tzsem_hosted_ai_budget_exhausted', 'x' ); } }
 class Fx_Spy implements TZSEM_AI_Hosted_Client {
     public function translate( $t, $f, $o ) { $GLOBALS['t_spy'] = true; return array( 'ok' => false, 'reason' => 'spy' ); }
     public function draft( $p, array $f, $q ) { $GLOBALS['t_spy'] = true; return array( 'ok' => false, 'reason' => 'spy' ); }
@@ -200,7 +200,8 @@ $q = TZSEM_AI_Smart_Reply::quote( 'Call 0412 345 678 or pat@example.org, job on 
 t( 'phone and email redacted in quote', strpos( $q, '[phone removed]' ) !== false && strpos( $q, '[email removed]' ) !== false && strpos( $q, '0412' ) === false && strpos( $q, 'pat@' ) === false );
 t( 'dates are not treated as phone numbers', strpos( $q, '2026-11-20' ) !== false );
 
-// Hosted gateway: consent and connector gate, no credentials or contact details in payload
+// Hosted gateway: Free consent cannot bypass the verified paid-plan gate.
+$GLOBALS['t_hosted_sends'] = 0;
 $GLOBALS['t_opts'] = array(); $GLOBALS['t_connector'] = new Fx_Connector_Good();
 $r = $gw->draft( 'acknowledge', $facts, 'q' );
 t( 'gateway refuses without recorded consent', $r['ok'] === false && $r['reason'] === 'no_consent' );
@@ -208,15 +209,13 @@ $d5 = TZSEM_AI_Smart_Reply::build( $enq, $facts, 'acknowledge', $gw );
 t( 'no consent keeps local draft, no network', $d5['source'] === 'local' && $d5['reason'] === 'local_fallback_no_consent' );
 $GLOBALS['t_opts'] = array( 'tzsem_hosted_ai_consent' => 'granted' );
 $d6 = TZSEM_AI_Smart_Reply::build( $enq, $facts, 'acknowledge', $gw );
-t( 'consented connector gives hosted draft', $d6['source'] === 'hosted' && $d6['reason'] === 'hosted_draft' );
-$p = json_encode( $GLOBALS['t_last_payload'] );
-t( 'hosted payload carries task and no customer email', $GLOBALS['t_last_payload']['task'] === 'draft' && $GLOBALS['t_last_payload']['purpose'] === 'acknowledge' && strpos( $p, 'sam@example.com' ) === false && strpos( $p, 'x@evil.test' ) === false );
+t( 'Free consent keeps local draft when no paid entitlement is verified', $d6['source'] === 'local' && $d6['reason'] === 'local_fallback_plan_required' && 0 === $GLOBALS['t_hosted_sends'] );
 $GLOBALS['t_connector'] = new Fx_Connector_Budget();
 $d7 = TZSEM_AI_Smart_Reply::build( $enq, $facts, 'acknowledge', $gw );
-t( 'exhausted allowance falls back to local with reason', $d7['source'] === 'local' && $d7['reason'] === 'local_fallback_budget_exhausted' );
+t( 'Free cannot use a budgeted connector either', $d7['source'] === 'local' && $d7['reason'] === 'local_fallback_plan_required' && 0 === $GLOBALS['t_hosted_sends'] );
 $GLOBALS['t_connector'] = null;
 $d8 = TZSEM_AI_Smart_Reply::build( $enq, $facts, 'acknowledge', $gw );
-t( 'no registered connector falls back to local', $d8['source'] === 'local' && $d8['reason'] === 'local_fallback_not_connected' );
+t( 'missing plan blocks before optional connector resolution', $d8['source'] === 'local' && $d8['reason'] === 'local_fallback_plan_required' && 0 === $GLOBALS['t_hosted_sends'] );
 $GLOBALS['t_opts'] = array();
 
 // ---- #38 summaries ----

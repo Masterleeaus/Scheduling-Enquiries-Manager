@@ -54,8 +54,8 @@ final class TZSEM_AI_Connector {
     const RATE_WINDOW      = 60;     // seconds
     const RATE_DEFAULT     = 30;     // hosted turns per site per window
     const RATE_MAX         = 600;
-    // Issue #542: when the hosted service says its monthly Free AI cap is used up, the site stops asking until it
-    // can succeed again, instead of sending a request (and holding a local budget unit) for every visitor.
+    // Issue #542: when the hosted service reports a paid usage cap or emergency stop, pause local retries instead
+    // of sending a request (and reserving another local budget unit) for every visitor.
     const SERVER_HOLD_OPTION = 'tzsem_ai_server_hold';
     const SERVER_MONTH_TZ    = 'Australia/Melbourne'; // the hosted service counts calendar months here
 
@@ -67,18 +67,18 @@ final class TZSEM_AI_Connector {
 
     /**
      * Feature registry. A feature needs every listed scope granted by the site administrator and,
-     * when budget is non-empty, budget left this month. A feature with a 'level' also needs that hosted plan on
-     * the cached entitlement (Central's plan_level, see TZSEM_Central_Entitlements): assistant.turn needs the AI
-     * Assistant, agent.run needs the AI Agent Team. The free hosted features have no level. This gate saves a
-     * refused call; the hosted service still enforces the plan on its side.
+     * when budget is non-empty, budget left this month. Every hosted feature has a paid level on the cached
+     * entitlement (Central's plan_level, see TZSEM_Central_Entitlements): FAQ, insights and assistant.turn require
+     * the AI Assistant or AI Agent Team, while agent.run needs the AI Agent Team. This gate saves a refused call;
+     * the hosted service still enforces the plan on its side.
      * Scopes are granted only through grant_consent(), never by model output.
      */
     public static function features() {
         return array(
-            'faq.answer'        => array( 'scopes' => array( 'faq.read' ), 'budget' => 'model_fallback' ),
-            'faq.embed_query'   => array( 'scopes' => array( 'faq.read' ), 'budget' => 'embedding' ),
-            'faq.suggest_batch' => array( 'scopes' => array( 'faq.read' ), 'budget' => 'faq_batch' ),
-            'insight.monthly'   => array( 'scopes' => array( 'reports.read' ), 'budget' => 'insight' ),
+            'faq.answer'        => array( 'scopes' => array( 'faq.read' ), 'budget' => 'model_fallback', 'level' => self::TIER_ASSIST ),
+            'faq.embed_query'   => array( 'scopes' => array( 'faq.read' ), 'budget' => 'embedding', 'level' => self::TIER_ASSIST ),
+            'faq.suggest_batch' => array( 'scopes' => array( 'faq.read' ), 'budget' => 'faq_batch', 'level' => self::TIER_ASSIST ),
+            'insight.monthly'   => array( 'scopes' => array( 'reports.read' ), 'budget' => 'insight', 'level' => self::TIER_ASSIST ),
             'assistant.turn'    => array( 'scopes' => array( 'faq.read', 'customer.read' ), 'budget' => '', 'level' => self::TIER_ASSIST ),
             'agent.run'         => array( 'scopes' => array( 'booking.read', 'booking.write', 'customer.read' ), 'budget' => '', 'level' => self::TIER_AGENT ),
         );
@@ -162,8 +162,7 @@ final class TZSEM_AI_Connector {
         if ( in_array( $feature, array( 'faq.answer', 'faq.embed_query', 'faq.suggest_batch', 'insight.monthly' ), true ) ) {
             $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 0;
             if ( $company < 1 || ! class_exists( 'TZSEM_Central_Entitlements' ) ||
-                 $cfg['site_id'] !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ||
-                 ! self::plan_allows( self::TIER_ASSIST ) ) { return self::result( 'plan_required' ); }
+                 $cfg['site_id'] !== get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ) { return self::result( 'plan_required' ); }
             if ( 'faq.embed_query' === $feature && ( ! class_exists( 'TZSEM_Scoped_Store' ) ||
                  true !== TZSEM_Scoped_Store::get( 'tz_sem_faq_embedding_consent', false, $company ) ) ) {
                 return self::result( 'consent_required' );

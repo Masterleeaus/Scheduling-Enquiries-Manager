@@ -98,7 +98,7 @@ check( 'free level without usage model says no hosted usage', false !== strpos( 
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
 check( 'page renders usage and fair-use column', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'Owner-set monthly company AI budget' ) );
-check( 'page renders SMS and voice pass-through', false !== strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
+check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
 check( 'intelligence omits an unregistered menu link', false === strpos( $html, 'FAQ gaps</a>' ) );

@@ -15,6 +15,9 @@ import urllib.request
 repo = pathlib.Path.cwd()
 zip_path, wp_root, wp_cli = map(pathlib.Path, sys.argv[1:4])
 wp_url = "http://127.0.0.1:8080"
+fixture_hostname = "tzsem-fixture.test"
+outer_hostname = os.environ["TZSEM_OUTER_HOSTNAME"].lower().rstrip(".")
+assert os.readlink("/proc/self/ns/uts") != os.environ["TZSEM_OUTER_UTS"]
 socket_path = pathlib.Path("/tmp/tzsem-sentinel-mariadb/mysqld.sock")
 
 
@@ -27,6 +30,8 @@ def php_cli(*args):
                    check=True, timeout=60)
 
 
+command("hostname", fixture_hostname)
+assert socket.gethostname() == fixture_hostname
 assert command("ip", "-o", "link", "show").count("\n") == 0
 assert ": lo:" in command("ip", "-o", "link", "show")
 assert socket_path.resolve(strict=True) == socket_path and socket_path.is_socket()
@@ -47,6 +52,10 @@ for family, address, tool in (
     if family == socket.AF_INET6:
         command(tool, "-A", "TZSEM_SCOPE", "-p", "ipv6-icmp", "-m", "comment",
                 "--comment", "fixture-icmp6")
+        for kind in (128, 130, 131, 132, 133, 134, 135, 136, 143):
+            command(tool, "-A", "TZSEM_SCOPE", "-o", "tzsink", "-p", "ipv6-icmp",
+                    "--icmpv6-type", str(kind), "-m", "comment", "--comment",
+                    f"fixture-icmp6-type-{kind}")
     command(tool, "-A", "TZSEM_SCOPE", "-j", "REJECT")
     command(tool, "-I", "OUTPUT", "1", "!", "-o", "lo", "-j", "TZSEM_SCOPE")
     # Install the sink route only after the namespace-wide rejection exists.
@@ -70,22 +79,54 @@ assert {line.split(": ")[1].split("@")[0] for line in command("ip", "-o", "link"
 def snapshot(label):
     with counter_lock:
         dns_count = dict(counts)
+        category_count = dict(categories)
     reject_counts = {}
     for tool in ("iptables", "ip6tables"):
         rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
         reject_counts[tool] = [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]]
         if tool == "ip6tables":
-            reject_counts["icmp6"] = [int(row.split()[0]) for row in rows if "fixture-icmp6" in row]
-    print(f"private phase {label}: DNS={dns_count}; rule counts={reject_counts}", flush=True)
+            reject_counts["icmp6"] = [int(row.split()[0]) for row in rows if "/* fixture-icmp6 */" in row]
+            reject_counts["icmp6-sink-types"] = {
+                row.split("fixture-icmp6-type-")[1].split()[0]: int(row.split()[0])
+                for row in rows if "fixture-icmp6-type-" in row
+            }
+    print(f"private phase {label}: DNS={dns_count}; DNS categories={category_count}; rule counts={reject_counts}", flush=True)
 
 
 counts = {"UDP": 0, "TCP": 0}
 counter_lock = threading.Lock()
+categories = {"fixture": 0, "runner": 0, "loopback": 0, "other": 0}
+
+
+def dns_category(packet):
+    # Parse only the bounded first question name for fixed bucket comparison; never emit names.
+    index, labels = 12, []
+    end = min(len(packet), 267)
+    while index < end:
+        size = packet[index]
+        index += 1
+        if size == 0:
+            break
+        if size > 63 or index + size > end:
+            return "other"
+        labels.append(packet[index:index + size])
+        index += size
+    else:
+        return "other"
+    name = b".".join(labels).lower()
+    if name in (fixture_hostname.encode(), fixture_hostname.split(".")[0].encode()):
+        return "fixture"
+    if name and name in (outer_hostname.encode(), outer_hostname.split(".")[0].encode()):
+        return "runner"
+    if name in (b"localhost", b"1.0.0.127.in-addr.arpa"):
+        return "loopback"
+    return "other"
 
 
 def deny(request, transport):
     with counter_lock:
         counts[transport] += 1
+        categories[dns_category(request)] += 1
     if len(request) < 12:
         return b""
     # Refuse any request without forwarding or recording query content.
@@ -111,6 +152,8 @@ class DenyTCP(socketserver.StreamRequestHandler):
             if len(prefix) == 2:
                 length = int.from_bytes(prefix, "big")
                 data = self.rfile.read(length) if length <= 4096 else b""
+                with counter_lock:
+                    categories[dns_category(data)] += 1
                 if len(data) >= 12:
                     reply = data[:2] + bytes.fromhex("81850000000000000000")
                     self.wfile.write(len(reply).to_bytes(2, "big") + reply)
@@ -133,6 +176,7 @@ with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
         assert not pathlib.Path("/run/docker.sock").is_socket()
         for destination, content in {
             "/etc/nsswitch.conf": "hosts: files dns\n",
+            "/etc/hosts": f"127.0.0.1 localhost {fixture_hostname} tzsem-fixture\n::1 localhost ip6-localhost {fixture_hostname}\n",
             "/etc/resolv.conf": "nameserver 127.0.0.53\noptions attempts:1 timeout:1\n",
         }.items():
             source = pathlib.Path(tmp) / pathlib.Path(destination).name
@@ -162,6 +206,10 @@ with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
             with counter_lock:
                 assert counts == {"UDP": 1, "TCP": 1}, counts
                 counts.update(UDP=0, TCP=0)
+                categories.update({key: 0 for key in categories})
+            resolved = {result[4][0] for result in socket.getaddrinfo(fixture_hostname, None)}
+            assert resolved and resolved <= {"127.0.0.1", "::1"}
+            assert counts == {"UDP": 0, "TCP": 0}, "private fixture hostname unexpectedly used DNS"
             snapshot("sentinels-reset")
             # An independent blank/data-only Chromium run uses a new disposable profile as the same restricted UID.
             nobody = pwd.getpwnam("nobody")

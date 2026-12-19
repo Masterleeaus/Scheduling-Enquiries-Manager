@@ -71,7 +71,10 @@ jobs:
           ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
-          sudo unshare --net --mount --propagation private -- env -i PATH="$PATH" HOME=/root \
+          OUTER_UTS="$(readlink /proc/self/ns/uts)"
+          OUTER_HOSTNAME="$(hostname)"
+          sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
+            TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
             CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
             PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
             /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar

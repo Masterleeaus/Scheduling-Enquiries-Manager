@@ -1,6 +1,7 @@
 """Loopback-only namespace capability check; never runs WordPress or changes its gate."""
 import errno
 import pathlib
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -98,3 +99,26 @@ sys.exit(4)
     finally:
         for dest in reversed(mounted):
             command("umount", dest)
+
+# The service exposes one filesystem Unix socket; there is no port published by the workflow.
+db_dir = pathlib.Path("/tmp/tzsem-sentinel-mariadb")
+db_socket = db_dir / "mysqld.sock"
+assert db_socket.resolve(strict=True) == db_socket and db_socket.is_socket()
+assert [entry.name for entry in db_dir.iterdir() if entry.is_socket()] == ["mysqld.sock"]
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+    tcp.settimeout(2)
+    assert tcp.connect_ex(("127.0.0.1", 3306)) == errno.ECONNREFUSED
+with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as tcp:
+    tcp.settimeout(2)
+    assert tcp.connect_ex(("::1", 3306)) == errno.ECONNREFUSED
+assert command("runuser", "-u", "nobody", "--", "id", "-un") == "nobody"
+client = shutil.which("mariadb") or shutil.which("mysql")
+assert client, "runner lacks a MariaDB-compatible client"
+query = command(
+    "runuser", "-u", "nobody", "--", "env", "-i", "MYSQL_PWD=tzsem-fixture-only",
+    client, "--no-defaults", "--protocol=SOCKET", f"--socket={db_socket}",
+    "--user=fixture", "--database=tzsem_sentinel", "--connect-timeout=3",
+    "--batch", "--skip-column-names", "-e", "SELECT DATABASE(), 42",
+)
+assert query == "tzsem_sentinel\t42"
+print("PASS unprivileged private-namespace fixture read via dedicated MariaDB Unix socket; no TCP listener")

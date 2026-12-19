@@ -10,9 +10,22 @@ jobs:
   loopback-isolation:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: diagnostic-disposable-root
+          MARIADB_DATABASE: tzsem_sentinel
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: tzsem-fixture-only
+        volumes:
+          - /tmp/tzsem-sentinel-mariadb:/run/mysqld
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify private resolver attribution and dual-stack reject counters
+      - name: Verify private DNS, dual-stack reject counters and the disposable database socket
         run: sudo unshare --net --mount --propagation private -- /usr/bin/python3 tests/runtime/private-resolver-sentinel.py

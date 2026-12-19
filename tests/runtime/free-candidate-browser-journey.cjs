@@ -80,11 +80,25 @@ async function main() {
     check('public booking form renders required controls', (await name.count()) === 1 && (await email.count()) === 1 && (await slotField.count()) === 1);
     await name.fill('Free browser booking');
     await email.fill(`booking-${process.pid}-${Date.now()}@example.test`);
-    await slotField.evaluate((field, value) => {
-      field.value = value;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      field.dispatchEvent(new Event('change', { bubbles: true }));
-    }, `${booking.DATE} 09:00/10:00 0 1`);
+    await form.locator('.tz_sem_field_service').selectOption({ label: 'Oversell visit' });
+    const calendar = form.locator('.ui-datepicker-inline');
+    await calendar.waitFor({ state: 'visible', timeout: 30000 });
+    const [year, month, day] = booking.DATE.split('-').map(Number);
+    const dateCell = calendar.locator(
+      `td[data-handler="selectDay"][data-month="${month - 1}"][data-year="${year}"] a[data-date="${day}"]`,
+    );
+    for (let attempt = 0; attempt < 18 && (await dateCell.count()) === 0; attempt++) {
+      await calendar.locator('.ui-datepicker-next').click();
+    }
+    check('booking date is available in the public datepicker', (await dateCell.count()) === 1, booking.DATE);
+    await dateCell.click();
+    const requestedSlot = form.locator(
+      `.slotsCalendar .slots a[d="${booking.DATE}"][h1="9"][m1="0"][h2="10"][m2="0"]`,
+    );
+    await requestedSlot.waitFor({ state: 'visible', timeout: 30000 });
+    await requestedSlot.click();
+    check('booking slot is selected through the public controls',
+      (await slotField.inputValue()).includes(`${booking.DATE} 09:00/10:00 0 1`), await slotField.inputValue());
 
     const captchaImage = form.locator('img[id^="captchaimg_"]');
     await captchaImage.waitFor({ state: 'attached', timeout: 30000 });

@@ -205,6 +205,35 @@ try {
 	$GLOBALS['tzsem_hal_central']['plan'] = 'agent_team';
 	TZSEM_Central_Entitlements::refresh();
 
+	// A verified paid cache can go stale while the installed site is still paired.
+	// Expiry is deterministic: mutate only the disposable cached deadline, not the clock or credential.
+	$cached_paid = get_option( TZSEM_AI_Services::OPTION, null );
+	$paid_site = TZSEM_AI_Pairing::site_id();
+	$paid_pin = get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' );
+	if ( ! is_array( $cached_paid ) || 'agent_team' !== $tzsem_hal_level() || '' === $paid_site || $paid_site !== $paid_pin ) {
+		throw new RuntimeException( 'expiry fixture requires an active verified paid cache' );
+	}
+	$http_calls = 0;
+	add_filter( 'pre_http_request', $deny_http, PHP_INT_MAX );
+	try {
+		update_option( TZSEM_AI_Services::OPTION, array_replace( $cached_paid, array( 'expires_at' => time() - 1 ) ) );
+		$plan_calls = $GLOBALS['tzsem_hal_central']['gets'];
+		$connector_calls = $tzsem_hal_sent();
+		if ( ! wp_next_scheduled( $hourly ) ) { wp_schedule_event( time() + 60, 'hourly', $hourly ); }
+		tzsem_hal_ok( 'expiry: installed fixture has a scheduled paid-era event', (bool) wp_next_scheduled( $hourly ) );
+		do_action( $hourly );
+		$expired = $tzsem_hal_ask( 'assistant.turn' );
+		tzsem_hal_ok( 'expiry: paired stale plan stays local and clears cron without outbound attempts',
+			'free_ai' === $tzsem_hal_level() && $paid_site === TZSEM_AI_Pairing::site_id() &&
+			$paid_pin === get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) && ! wp_next_scheduled( $hourly ) &&
+			'plan_required' === $expired['status'] && true === $expired['use_local'] &&
+			$plan_calls === $GLOBALS['tzsem_hal_central']['gets'] && $connector_calls === $tzsem_hal_sent() && 0 === $http_calls );
+	} finally {
+		remove_filter( 'pre_http_request', $deny_http, PHP_INT_MAX );
+		update_option( TZSEM_AI_Services::OPTION, $cached_paid );
+		wp_clear_scheduled_hook( $hourly );
+	}
+
 	// 6. Revocation by Titan Central (401 on the plan check).
 	$GLOBALS['tzsem_hal_central']['plan_http'] = 401;
 	$r = TZSEM_Central_Entitlements::refresh();

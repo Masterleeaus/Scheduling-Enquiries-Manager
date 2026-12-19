@@ -115,6 +115,11 @@ chmod -R a+rX "$WP_ROOT"
 chmod a+rx "$(dirname "$WP_ROOT")"
 # GitHub Actions places GITHUB_WORKSPACE under a per-repository parent; allow the restricted uid to traverse it.
 sudo chmod o+x "$(dirname "$(dirname "$WP_ROOT")")"
+RUNNER_HOME_DIR="$(getent passwd "$(id -un)" | cut -d: -f6)"
+if [ -n "$RUNNER_HOME_DIR" ] && [[ "$WP_ROOT/" == "$RUNNER_HOME_DIR/"* ]]; then
+  # The hosted runner home is private by default; expose traversal only, not directory contents.
+  sudo chmod o+x "$RUNNER_HOME_DIR"
+fi
 PLUGIN_TARGET="$(readlink -f "$WP_ROOT/wp-content/plugins/titan-zero-scheduling-enquiries-manager")"
 if [ -n "$PLUGIN_TARGET" ] && [ -d "$PLUGIN_TARGET" ]; then
   chmod -R a+rX "$PLUGIN_TARGET"

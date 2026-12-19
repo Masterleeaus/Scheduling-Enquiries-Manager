@@ -105,11 +105,22 @@ async function main() {
     }, captchaAnswer);
 
     const bookingOrigin = new URL(baseUrl).origin;
+    const bookingRequests = [];
+    page.on('request', request => {
+      if (request.method() === 'POST') bookingRequests.push(request.url());
+    });
+    page.on('requestfailed', request => {
+      if (request.method() === 'POST') bookingRequests.push(`${request.url()} (${request.failure()?.errorText || 'request failed'})`);
+    });
+    const submitButton = form.locator('.pbSubmit');
+    await submitButton.waitFor({ state: 'visible', timeout: 30000 });
     const bookingResponse = page.waitForResponse(response =>
       response.request().method() === 'POST' && new URL(response.url()).origin === bookingOrigin,
     { timeout: 45000 });
-    await form.evaluate(node => node.requestSubmit());
-    const booked = await bookingResponse;
+    await submitButton.click();
+    const booked = await bookingResponse.catch(error => {
+      throw new Error(`${error.message}; browser POST requests: ${bookingRequests.join(', ') || 'none'}`);
+    });
     check('public booking is accepted by the installed ZIP', booked.ok(), `HTTP ${booked.status()}`);
     const bookingBody = await booked.text();
     check('browser receives booking confirmation', /Your booking is confirmed/i.test(bookingBody));

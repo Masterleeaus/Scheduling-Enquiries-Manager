@@ -89,7 +89,8 @@ async function main() {
     const captchaImage = form.locator('img[id^="captchaimg_"]');
     await captchaImage.waitFor({ state: 'attached', timeout: 30000 });
     await captchaImage.evaluate(img => img.decode());
-    const cookie = (await context.cookies(baseUrl)).find(item => item.name === 'rand_code');
+    const cookieName = `rand_code${sequence}`;
+    const cookie = (await context.cookies(baseUrl)).find(item => item.name === cookieName);
     check('booking CAPTCHA was issued to the browser', Boolean(cookie));
     const captchaOutput = wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
       TZSEM_OS_MODE: 'answer',

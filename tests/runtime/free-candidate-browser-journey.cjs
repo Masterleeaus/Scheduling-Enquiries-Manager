@@ -124,13 +124,19 @@ async function main() {
     page.on('request', request => {
       const url = new URL(request.url());
       if (request.method() === 'POST' && url.origin === bookingOrigin) {
-        bookingRequests.push(`${request.method()} ${url.pathname}${url.search}`);
+        const params = new URLSearchParams(request.postData() || '');
+        const action = params.get('tz_sem_app_action') || url.searchParams.get('tz_sem_app_action') ||
+          (request.isNavigationRequest() ? 'form_submit' : 'none');
+        bookingRequests.push(`${request.method()} ${url.pathname}${url.search} action=${action} navigation=${request.isNavigationRequest()}`);
       }
     });
     page.on('requestfailed', request => {
       const url = new URL(request.url());
       if (request.method() === 'POST' && url.origin === bookingOrigin) {
-        bookingRequests.push(`${request.method()} ${url.pathname}${url.search} (${request.failure()?.errorText || 'request failed'})`);
+        const params = new URLSearchParams(request.postData() || '');
+        const action = params.get('tz_sem_app_action') || url.searchParams.get('tz_sem_app_action') ||
+          (request.isNavigationRequest() ? 'form_submit' : 'none');
+        bookingRequests.push(`${request.method()} ${url.pathname}${url.search} action=${action} navigation=${request.isNavigationRequest()} (${request.failure()?.errorText || 'request failed'})`);
       }
     });
     page.on('pageerror', error => browserErrors.push(error.message));
@@ -148,12 +154,16 @@ async function main() {
         if (event.target?.matches?.('form.tz_sem_p_form')) window.__tzsemBookingEvents.submit = true;
       }, true);
     });
-    const bookingResponse = page.waitForResponse(response =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).origin === bookingOrigin &&
-      new URL(response.url()).searchParams.get('page_id') === String(bookingPageId) &&
-      !new URL(response.url()).searchParams.has('tz_sem_app_action'),
-    { timeout: 45000 });
+    const bookingResponse = page.waitForResponse(response => {
+      const request = response.request();
+      const url = new URL(response.url());
+      const params = new URLSearchParams(request.postData() || '');
+      const action = params.get('tz_sem_app_action') || url.searchParams.get('tz_sem_app_action') || '';
+      return request.method() === 'POST' && request.isNavigationRequest() &&
+        url.origin === bookingOrigin &&
+        url.searchParams.get('page_id') === String(bookingPageId) &&
+        !['get_slots', 'mv'].includes(action);
+    }, { timeout: 45000 });
     await submitButton.click();
     const booked = await bookingResponse.catch(async error => {
       const formState = await form.evaluate(node => ({

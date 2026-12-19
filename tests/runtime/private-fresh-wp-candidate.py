@@ -5,6 +5,7 @@ import pathlib
 import pwd
 import socket
 import socketserver
+import signal
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,54 @@ def snapshot(label):
                 for row in rows if "fixture-icmp6-type-" in row
             }
     print(f"private phase {label}: DNS={dns_count}; DNS categories={category_count}; rule counts={reject_counts}", flush=True)
+
+
+def run_zip_gate(zip_path, wp_root, env):
+    # Only externally observe established output, without editing the required harness or its assertions.
+    marks = {
+        "PASS installed tree matches the archive": "zip-extracted",
+        "PASS plugin activates from the archive": "plugin-activation",
+        "PASS clean-install AI check passes on the archive install": "standalone-ai-check",
+        "PASS paired Free stale cron has no outbound attempt on the archive install": "paired-cron-check",
+        "PASS front page answers 200 with the plugin active": "installed-front-page",
+        "[fresh] firewall counters (before_php)": "before-browser-php",
+        "[fresh] firewall counters (after_php_healthcheck)": "browser-php-health",
+        "[fresh] firewall counters (after_browser)": "browser-finished",
+    }
+    observed, observation_failed = set(), []
+    with subprocess.Popen(
+        ("bash", str(repo / "tests/runtime/clean-install-zip.sh"), str(zip_path), str(wp_root)),
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        start_new_session=True,
+    ) as gate:
+        def observe():
+            try:
+                for output in gate.stdout:
+                    print(output, end="", flush=True)
+                    for marker, label in marks.items():
+                        if output.startswith(marker) and label not in observed:
+                            observed.add(label)
+                            snapshot(label)
+            except Exception as error:
+                observation_failed.append(type(error).__name__)
+
+        observer = threading.Thread(target=observe, daemon=True)
+        observer.start()
+        try:
+            exit_code = gate.wait(timeout=900)
+        except subprocess.TimeoutExpired:
+            os.killpg(gate.pid, signal.SIGTERM)
+            try:
+                gate.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(gate.pid, signal.SIGKILL)
+                gate.wait(timeout=10)
+            raise
+        observer.join(timeout=10)
+        assert not observer.is_alive() and not observation_failed, observation_failed
+    if exit_code == 0:
+        assert observed == set(marks.values()), observed
+    return exit_code
 
 
 counts = {"UDP": 0, "TCP": 0}
@@ -257,11 +306,10 @@ const { chromium } = require('playwright');
                     else:
                         raise AssertionError("private WordPress fixture did not become ready")
                     snapshot("wp-healthcheck")
+                    php_cli("option", "get", "home")
+                    snapshot("no-plugin-wp-cli-home-read")
                     env = os.environ | {"WP_URL": wp_url, "WP_CLI": f"php {wp_cli}", "RUN_CANDIDATE_BROWSER_E2E": "1"}
-                    result = subprocess.run(
-                        ("bash", str(repo / "tests/runtime/clean-install-zip.sh"), str(zip_path), str(wp_root)),
-                        env=env, timeout=900,
-                    )
+                    exit_code = run_zip_gate(zip_path, wp_root, env)
                 finally:
                     wp_server.terminate()
                     wp_server.wait(timeout=10)
@@ -273,7 +321,7 @@ const { chromium } = require('playwright');
             print(f"private scoped DNS attempts: {counts}; non-loopback rejects: {counters}", flush=True)
             assert counts == {"UDP": 0, "TCP": 0}, counts
             assert counters == {"iptables": [0], "ip6tables": [0]}, counters
-            assert result.returncode == 0, "unchanged clean-install/browser gate failed"
+            assert exit_code == 0, "unchanged clean-install/browser gate failed"
             for dns in (udp, tcp):
                 dns.shutdown()
     finally:

@@ -2,6 +2,7 @@
 import errno
 import os
 import pathlib
+import pwd
 import socket
 import socketserver
 import subprocess
@@ -43,6 +44,9 @@ for family, address, tool in (
     (socket.AF_INET6, "2001:db8::99", "ip6tables"),
 ):
     command(tool, "-N", "TZSEM_SCOPE")
+    if family == socket.AF_INET6:
+        command(tool, "-A", "TZSEM_SCOPE", "-p", "ipv6-icmp", "-m", "comment",
+                "--comment", "fixture-icmp6")
     command(tool, "-A", "TZSEM_SCOPE", "-j", "REJECT")
     command(tool, "-I", "OUTPUT", "1", "!", "-o", "lo", "-j", "TZSEM_SCOPE")
     # Install the sink route only after the namespace-wide rejection exists.
@@ -62,6 +66,18 @@ for family, address, tool in (
     assert [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]] == [0], rows
     print(f"PASS {tool} isolated non-loopback denial sentinel and counter reset", flush=True)
 assert {line.split(": ")[1].split("@")[0] for line in command("ip", "-o", "link", "show").splitlines()} == {"lo", "tzsink", "tzpeer"}
+
+def snapshot(label):
+    with counter_lock:
+        dns_count = dict(counts)
+    reject_counts = {}
+    for tool in ("iptables", "ip6tables"):
+        rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()
+        reject_counts[tool] = [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]]
+        if tool == "ip6tables":
+            reject_counts["icmp6"] = [int(row.split()[0]) for row in rows if "fixture-icmp6" in row]
+    print(f"private phase {label}: DNS={dns_count}; rule counts={reject_counts}", flush=True)
+
 
 counts = {"UDP": 0, "TCP": 0}
 counter_lock = threading.Lock()
@@ -146,12 +162,41 @@ with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
             with counter_lock:
                 assert counts == {"UDP": 1, "TCP": 1}, counts
                 counts.update(UDP=0, TCP=0)
+            snapshot("sentinels-reset")
+            # An independent blank/data-only Chromium run uses a new disposable profile as the same restricted UID.
+            nobody = pwd.getpwnam("nobody")
+            baseline_home = pathlib.Path(tmp) / "browser-home"
+            baseline_home.mkdir(mode=0o700)
+            os.chmod(tmp, 0o755)
+            os.chown(baseline_home, nobody.pw_uid, nobody.pw_gid)
+            blank_code = """
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({headless: true,
+    args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-first-run']});
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,<title>blank fixture</title>');
+    if (await page.title() !== 'blank fixture') throw Error('local baseline did not render');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
+"""
+            subprocess.run(
+                ("runuser", "-u", "nobody", "--", "env", "-i", f"HOME={baseline_home}",
+                 f"PATH={os.environ['PATH']}", f"NODE_PATH={os.environ['NODE_PATH']}",
+                 f"PLAYWRIGHT_BROWSERS_PATH={os.environ['PLAYWRIGHT_BROWSERS_PATH']}", "node", "-e", blank_code),
+                check=True, timeout=25,
+            )
+            snapshot("blank-browser")
             # These calls operate only on the disposable DB via its dedicated Unix socket.
             php_cli("config", "create", "--dbname=tzsem_sentinel", "--dbuser=fixture",
                     "--dbpass=tzsem-fixture-only", f"--dbhost=localhost:{socket_path}", "--skip-check")
+            snapshot("wp-config")
             php_cli("core", "install", f"--url={wp_url}", "--title=Private ZIP CI",
                     "--admin_user=fixture-admin", "--admin_password=fixture-only-test-pass",
                     "--admin_email=fixture@example.test", "--skip-email")
+            snapshot("wp-install")
             with subprocess.Popen(("php", "-S", "127.0.0.1:8080", "-t", str(wp_root))) as wp_server:
                 try:
                     for _ in range(30):
@@ -163,6 +208,7 @@ with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
                             time.sleep(.3)
                     else:
                         raise AssertionError("private WordPress fixture did not become ready")
+                    snapshot("wp-healthcheck")
                     env = os.environ | {"WP_URL": wp_url, "WP_CLI": f"php {wp_cli}", "RUN_CANDIDATE_BROWSER_E2E": "1"}
                     result = subprocess.run(
                         ("bash", str(repo / "tests/runtime/clean-install-zip.sh"), str(zip_path), str(wp_root)),
@@ -171,6 +217,7 @@ with tempfile.TemporaryDirectory(prefix="tzsem-private-wp-") as tmp:
                 finally:
                     wp_server.terminate()
                     wp_server.wait(timeout=10)
+            snapshot("after-unchanged-zip-gate")
             counters = {}
             for tool in ("iptables", "ip6tables"):
                 rows = command(tool, "-nvxL", "TZSEM_SCOPE").splitlines()

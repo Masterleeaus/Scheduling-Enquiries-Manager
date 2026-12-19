@@ -1,4 +1,5 @@
 """Loopback-only namespace capability check; never runs WordPress or changes its gate."""
+import errno
 import pathlib
 import socket
 import subprocess
@@ -86,8 +87,10 @@ sys.exit(4)
             with socket.socket(family, socket.SOCK_DGRAM) as udp:
                 try:
                     udp.sendto(b"synthetic", (addr, 15353))
-                except ConnectionRefusedError:
-                    pass  # A local reject can be surfaced synchronously.
+                except OSError as error:
+                    if error.errno not in (errno.EPERM, errno.ECONNREFUSED):
+                        raise
+                    # The exact REJECT counter below is required even on synchronous denial.
             rows = command(tool, "-nvxL", "TZSEM_SENTINEL").splitlines()
             rejects = [int(row.split()[0]) for row in rows if row.split()[2:3] == ["REJECT"]]
             assert rejects == [1], rows

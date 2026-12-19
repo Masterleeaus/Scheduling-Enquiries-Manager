@@ -3,11 +3,12 @@
  * Release metadata check for issue #9. Confirms that the plugin header, the TZSEM_VERSION constant,
  * the readme.txt Stable tag and its latest changelog entry agree, that the text domain matches the
  * plugin slug, and that the readme follows WordPress.org limits (at most five tags).
- * Pure PHP, no WordPress needed. Run: php tests/release/check-release-metadata.php
+ * Pure PHP, no WordPress needed. Optional argv[1] is the installed or extracted plugin folder.
+ * Run: php tests/release/check-release-metadata.php [plugin_folder]
  * Exits 0 when every check passes, 1 otherwise.
  */
 
-$plugin_dir = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager';
+$plugin_dir = $argv[1] ?? ( dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager' );
 $main_file  = $plugin_dir . '/titan-zero-scheduling-enquiries-manager.php';
 $readme     = $plugin_dir . '/readme.txt';
 
@@ -22,8 +23,12 @@ $check = static function ( $ok, $message ) use ( &$failures, &$passes ) {
 	}
 };
 
-$main   = (string) file_get_contents( $main_file );
-$readme_text = (string) file_get_contents( $readme );
+$main        = is_readable( $main_file ) ? file_get_contents( $main_file ) : false;
+$readme_text = is_readable( $readme ) ? file_get_contents( $readme ) : false;
+if ( false === $main || false === $readme_text ) {
+	fwrite( STDERR, "FAIL: plugin entry point or readme.txt not readable in $plugin_dir." . PHP_EOL );
+	exit( 1 );
+}
 
 $header = static function ( $text, $field ) {
 	return preg_match( '/^\s*\*?\s*' . preg_quote( $field, '/' ) . ':\s*(.+?)\s*$/mi', $text, $m ) ? $m[1] : null;

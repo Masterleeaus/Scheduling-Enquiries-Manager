@@ -123,11 +123,15 @@ async function main() {
     const browserErrors = [];
     page.on('request', request => {
       const url = new URL(request.url());
-      if (url.origin === bookingOrigin) bookingRequests.push(`${request.method()} ${url.pathname}`);
+      if (request.method() === 'POST' && url.origin === bookingOrigin) {
+        bookingRequests.push(`${request.method()} ${url.pathname}${url.search}`);
+      }
     });
     page.on('requestfailed', request => {
       const url = new URL(request.url());
-      if (url.origin === bookingOrigin) bookingRequests.push(`${request.method()} ${url.pathname} (${request.failure()?.errorText || 'request failed'})`);
+      if (request.method() === 'POST' && url.origin === bookingOrigin) {
+        bookingRequests.push(`${request.method()} ${url.pathname}${url.search} (${request.failure()?.errorText || 'request failed'})`);
+      }
     });
     page.on('pageerror', error => browserErrors.push(error.message));
     page.on('console', message => {
@@ -145,7 +149,10 @@ async function main() {
       }, true);
     });
     const bookingResponse = page.waitForResponse(response =>
-      response.request().method() === 'POST' && new URL(response.url()).origin === bookingOrigin,
+      response.request().method() === 'POST' &&
+      new URL(response.url()).origin === bookingOrigin &&
+      new URL(response.url()).searchParams.get('page_id') === String(bookingPageId) &&
+      !new URL(response.url()).searchParams.has('tz_sem_app_action'),
     { timeout: 45000 });
     await submitButton.click();
     const booked = await bookingResponse.catch(async error => {
@@ -179,13 +186,14 @@ async function main() {
     const bookingText = bookingBody.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     const instantOutcome = /Your booking is confirmed/i.test(bookingText);
     const requestOutcome = /Your booking request has been received and is pending review/i.test(bookingText);
-    check('browser receives the booking mode outcome', instantOutcome || requestOutcome,
-      `HTTP ${booked.status()} ${bookingText.slice(0, 360) || '[empty response]'}`);
     const occupied = values(wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
       TZSEM_OS_MODE: 'count',
       TZSEM_OS_DATE: booking.DATE,
       TZSEM_OS_SLOT: '09:00/10:00',
     }), 'TZSEM_OS_').OCCUPIED;
+    const bookingResponseType = (await booked.allHeaders())['content-type'] || 'unknown';
+    check('browser receives the booking mode outcome', instantOutcome || requestOutcome,
+      `HTTP ${booked.status()} ${booked.url()} content-type=${bookingResponseType} occupied=${occupied} POSTs=${bookingRequests.join(', ') || 'none'} body=${bookingText.slice(0, 360) || '[empty response]'}`);
     check('booking is stored locally', occupied === '1', `occupied=${occupied}`);
 
     // Public enquiry: use the rendered consent-gated form and verify its local row and consent timestamp.

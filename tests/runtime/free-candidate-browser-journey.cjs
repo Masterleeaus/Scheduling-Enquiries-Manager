@@ -80,13 +80,22 @@ async function main() {
 
   try {
     // Public booking: render the installed form in Chromium, complete its real fields and CAPTCHA, and submit it.
-    const setup = wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], { TZSEM_OS_MODE: 'setup' });
+    const setup = wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
+      TZSEM_OS_MODE: 'setup', TZSEM_OS_FIXTURE_DAYS: stage === 'upgraded' ? '37' : '30',
+    });
     const booking = values(setup, 'TZSEM_OS_');
     check('stored booking fixture declares a valid name-field shape',
       /^(0|1)$/.test(booking.HAS_NAME ?? '') && (stage !== 'fresh' || booking.HAS_NAME === '1'));
     const expectedNames = Number(booking.HAS_NAME);
     bookingPageId = booking.PAGE;
     check('booking fixture exists', Boolean(bookingPageId && booking.DATE), setup.replace(/\s+/g, ' '));
+
+    // The preceding upgraded HTTP oversell test intentionally leaves its +30 day booking.
+    const beforeBooking = values(wp(['eval-file', path.join(runtimeDir, 'oversell-state.php'), '--user=1'], {
+      TZSEM_OS_MODE: 'count', TZSEM_OS_DATE: booking.DATE, TZSEM_OS_SLOT: '09:00/10:00',
+    }), 'TZSEM_OS_').OCCUPIED;
+    check('exact booking fixture slot is empty before browser entry', beforeBooking === '0',
+      `${booking.DATE} 09:00/10:00 occupied=${beforeBooking ?? 'unknown'}`);
 
     await page.goto(`${baseUrl}/?page_id=${encodeURIComponent(bookingPageId)}`, { waitUntil: 'domcontentloaded' });
     const form = page.locator('form.tz_sem_p_form');

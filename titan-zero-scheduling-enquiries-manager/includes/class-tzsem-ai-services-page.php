@@ -298,9 +298,8 @@ final class TZSEM_AI_Services_Page {
 
     private static function render_intelligence_hub( array $resolved, array $health ) {
         $owner = TZSEM_Paid_AI_Workspace::can_manage();
-        // Same checks the workspace uses, so the hub names the actual unmet requirement (#563).
-        $assistant_text = TZSEM_Paid_AI_Workspace::status_text( 'assistant.turn', TZSEM_Paid_AI_Workspace::availability( 'assistant.turn' )['status'] );
-        $team_text = TZSEM_Paid_AI_Workspace::status_text( 'agent.run', TZSEM_Paid_AI_Workspace::availability( 'agent.run' )['status'] );
+        $assistant = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'assistant.turn' );
+        $team = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' );
         echo '<p><strong>' . esc_html__( 'Supercharged connection:', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> ' . esc_html( self::pairing_health_text( $health ) ) . ' <a href="#tzsem-intelligence-connection">' . esc_html__( 'Connection settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
         echo '<div class="tzsem-intelligence-grid">';
         echo '<section class="tzsem-card"><h2>' . esc_html__( 'Smart Tasks', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Free — local automation', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Rules, enquiry triage, booking workflows and reminders work locally. Hosted AI is optional.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p><a class="button button-primary" href="#tzsem-smart-task-activity">' . esc_html__( 'Task activity', 'titan-zero-scheduling-enquiries-manager' ) . '</a> ';
@@ -310,10 +309,10 @@ final class TZSEM_AI_Services_Page {
         self::intelligence_link( 'tzsem-ai-faq-review', __( 'FAQ review', 'titan-zero-scheduling-enquiries-manager' ) );
         self::intelligence_link( 'tzsem-monthly-insights', __( 'Monthly insights', 'titan-zero-scheduling-enquiries-manager' ) );
         echo '</p></section>';
-        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( $assistant_text ) . '</p><p>';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $assistant ? __( 'Ready to request drafts', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['assistant'] ) ? __( 'Assistant plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
         if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Assistant workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
         echo '<a href="#tzsem-intelligence-consent">' . esc_html__( 'Hosted permissions', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></section>';
-        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Team', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — proactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request specialist team work. Manage schedules in Supercharged and review permitted actions and approvals here.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( $team_text ) . '</p><p>';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Team', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — proactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request specialist team work. Manage schedules in Supercharged and review permitted actions and approvals here.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $team ? __( 'Hosted request prerequisites met; team grants still apply', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['agent_team'] ) ? __( 'Team plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
         if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Team workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); self::intelligence_link( 'tzsem-agent-receipts', __( 'Permissions and approvals', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
         echo '</p></section></div>';
     }
@@ -412,7 +411,7 @@ final class TZSEM_AI_Services_Page {
 
             <h2 id="tzsem-intelligence-connection"><?php esc_html_e( 'Connection', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <?php if ( $status['endpoint_set'] || $status['secret_set'] ) : ?>
-                <p><?php esc_html_e( 'This site is paired with the hosted service. The secret is stored and is never shown on this screen.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                <p><?php echo $active ? esc_html__( 'This site is paired with the hosted service. The secret is stored and is never shown on this screen.', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Connection settings are stored, but pairing is not verified. Hosted processing stays off.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <?php if ( $tenant['connected'] && ! in_array( TZSEM_Central_Tenant::OPERATION_HOSTED, $tenant['operations'], true ) ) : ?>
                     <p class="description"><?php esc_html_e( 'Supercharged paired this site without hosted requests, so hosted AI stays off. Ask your Supercharged admin to include hosted.request for this site, then pair again.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <?php endif; ?>
@@ -494,11 +493,28 @@ final class TZSEM_AI_Services_Page {
                 </tbody>
             </table>
 
+            <?php $commercial = $desc['commercial_catalogue'] ?? array(); ?>
+            <?php if ( 'AUD' === ( $commercial['currency'] ?? '' ) && ! empty( $commercial['plans'] ) ) : ?>
+                <h2><?php esc_html_e( 'Planned subscription pricing (AUD)', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
+            <p><?php esc_html_e( 'Managed AI is the default; BYOK is optional. Billing is not yet activated. Non-voice communications are customer-funded and billed directly. Plugin subscriptions exclude phone, voice and missed-call automation. Both funding modes require an owner-set monthly company AI budget and domain/field request limits, enforced by Titan Zero. Managed AI also requires an internal cost ceiling; included managed allowances are pending approval. BYOK has no fixed Titan plan-level provider allowance. Local operations continue when the business budget is exhausted.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                <table class="widefat striped" style="max-width:52em">
+                    <thead><tr><th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th><th scope="col"><?php esc_html_e( 'Managed AI / month', 'titan-zero-scheduling-enquiries-manager' ); ?></th><th scope="col"><?php esc_html_e( 'BYOK / month', 'titan-zero-scheduling-enquiries-manager' ); ?></th></tr></thead>
+                    <tbody>
+                    <?php foreach ( array( 'assistant', 'agent_team' ) as $plan_key ) : ?>
+                        <?php $plan = $commercial['plans'][ $plan_key ] ?? array(); ?>
+                        <?php if ( isset( $plan['managed']['monthly'], $plan['byok']['monthly'], $levels[ $plan_key ]['label'] ) && is_int( $plan['managed']['monthly'] ) && is_int( $plan['byok']['monthly'] ) ) : ?>
+                            <tr><th scope="row"><?php echo esc_html( $levels[ $plan_key ]['label'] ); ?></th><td><?php echo esc_html( 'A$' . $plan['managed']['monthly'] ); ?></td><td><?php echo esc_html( 'A$' . $plan['byok']['monthly'] ); ?></td></tr>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+
             <h2><?php esc_html_e( 'Usage and funding terms', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <table class="widefat striped" style="max-width:52em">
                 <thead><tr>
                     <th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
-                    <th scope="col"><?php esc_html_e( 'Usage and funding requirements', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
+                    <th scope="col"><?php esc_html_e( 'Usage requirements and customer-funded communications', 'titan-zero-scheduling-enquiries-manager' ); ?></th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ( $levels as $key => $level ) : ?>
@@ -636,8 +652,8 @@ final class TZSEM_AI_Services_Page {
     }
 
     /**
-     * Plain-words usage line for one level: the descriptor's usage model, including SMS and voice
-     * pass-through and fair use. A level without a usage model gets a plain Free line. Pure function.
+     * Plain-words usage line for one level: the descriptor's usage model, including customer-funded communications
+     * and fair use. A level without a usage model gets a plain Free line. Pure function.
      *
      * @param array $level One level from data/ai-services/capabilities-v1.json.
      * @return string

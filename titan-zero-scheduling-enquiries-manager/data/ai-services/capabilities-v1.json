@@ -8,33 +8,98 @@
       "label": "Free",
       "includes": [],
       "local_features": "always_enabled",
-      "remote_services": ["basic_ai"],
-      "remote_consent_required": true,
+      "remote_services": [],
+      "remote_consent_required": false,
       "price": null,
-      "disclosure": "Local booking, customers, calendars, rules, FAQ and reports work with no Titan account. Basic hosted AI is off until the owner opts in."
+      "disclosure": "Local booking, customers, calendars, rules, FAQ, reports and deterministic Smart Tasks; no Titan-hosted AI or account required."
     },
     "assistant": {
       "label": "Titan Zero AI Assistant",
-      "includes": ["free_ai"],
+      "includes": [
+        "free_ai"
+      ],
       "local_features": "always_enabled",
-      "remote_services": ["assistant_conversation", "draft_replies", "draft_quotes", "summaries", "suggestions", "owner_handoff"],
+      "remote_services": [
+        "assistant_conversation",
+        "draft_replies",
+        "draft_quotes",
+        "summaries",
+        "suggestions",
+        "owner_handoff"
+      ],
       "remote_consent_required": true,
-      "price": 29,
-      "price_note": "A$ per month, incl. GST",
-      "usage_model": "owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK",
+      "price": null,
+      "price_note": "See commercial_catalogue; billing not activated",
+      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for managed AI and BYOK; per-request domain/field limits; non-voice communications are customer-funded",
       "disclosure": "Conversations and drafts are processed by Titan-hosted AI. Owner approves customer-facing replies."
     },
     "agent_team": {
       "label": "Titan Zero AI Agent Team",
-      "includes": ["assistant"],
+      "includes": [
+        "assistant"
+      ],
       "billing_entitlement": "agent_team",
       "local_features": "always_enabled",
-      "remote_services": ["enquiry_agent", "booking_agent", "follow_up_agent", "quote_intake_agent", "supervisor"],
+      "remote_services": [
+        "enquiry_agent",
+        "booking_agent",
+        "follow_up_agent",
+        "quote_intake_agent",
+        "supervisor"
+      ],
       "remote_consent_required": true,
-      "price": 99,
-      "price_note": "A$ per month, incl. GST",
-      "usage_model": "owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK; supported non-voice communications are customer-funded",
-      "disclosure": "Agents act only inside owner-set scopes and approval rules. Every action produces a signed receipt. Voice is not live unless a telephony provider is connected."
+      "price": null,
+      "price_note": "See commercial_catalogue; billing not activated",
+      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for managed AI and BYOK; per-request domain/field limits; non-voice communications are customer-funded",
+      "disclosure": "Agents act within owner-set scopes and approvals, with signed receipts. Plugin-origin phone, voice and missed-call automation excluded."
+    }
+  },
+  "commercial_catalogue": {
+    "currency": "AUD",
+    "status": "approved target; checkout and GST verification pending",
+    "default_ai_funding": "managed",
+    "founding_months": 12,
+    "communications_funding": "customer_direct",
+    "plans": {
+      "assistant": {
+        "managed": {
+          "monthly": 99,
+          "annual": 990,
+          "founding_monthly": 79
+        },
+        "byok": {
+          "monthly": 79,
+          "annual": 790,
+          "founding_monthly": 59
+        }
+      },
+      "agent_team": {
+        "managed": {
+          "monthly": 249,
+          "annual": 2490,
+          "founding_monthly": 199
+        },
+        "byok": {
+          "monthly": 199,
+          "annual": 1990,
+          "founding_monthly": 149
+        }
+      }
+    },
+    "ai_budget_policy": {
+      "authority": "Titan Zero",
+      "monthly_business_budget_required": true,
+      "owner_controls_budget": true,
+      "applies_to": [
+        "managed",
+        "byok"
+      ],
+      "managed_internal_cost_ceiling_required": true,
+      "managed_included_allowance_status": "pending_approval",
+      "byok_fixed_titan_plan_ceiling": false,
+      "per_request_domain_field_token_limits": true,
+      "exceptions_cannot_bypass_monthly_budget": true,
+      "local_operations_continue_at_exhaustion": true
     }
   }
 }

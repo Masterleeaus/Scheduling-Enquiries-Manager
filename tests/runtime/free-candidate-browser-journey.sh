@@ -170,6 +170,15 @@ if [ -n "$RESOLVER_UID" ]; then sudo ip6tables -A "$CHAIN6" -m owner --uid-owner
 sudo ip6tables -A "$CHAIN6" -j RETURN
 sudo ip6tables -I OUTPUT 1 -j "$CHAIN6"
 
+# Preserve the aggregate gate; report individual rule counters so a shared resolver
+# rejection can be distinguished from a direct restricted-workload rejection.
+report_deny_counters() {
+  echo "[$STAGE] firewall counters ($1): workload UID=$NOBODY_UID resolver UID=${RESOLVER_UID:-absent}"
+  sudo iptables -nvxL "$CHAIN4" --line-numbers
+  sudo ip6tables -nvxL "$CHAIN6" --line-numbers
+}
+report_deny_counters before_php
+
 sudo -u nobody env \
   HOME="$NOBODY_HOME" \
   TMPDIR="$RUNTIME_TMP/tmp" \
@@ -191,6 +200,8 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 
+report_deny_counters after_php_healthcheck
+
 sudo -u nobody env \
   HOME="$NOBODY_HOME" \
   TMPDIR="$RUNTIME_TMP/tmp" \
@@ -204,6 +215,8 @@ sudo -u nobody env \
   PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
   PATH="$PATH" \
   node "$RUNTIME_HELPERS/free-candidate-browser-journey.cjs"
+
+report_deny_counters after_browser
 
 if ! OBSERVER_COUNTS="$(sudo awk '
   $0 == "wp_http" { http++ }

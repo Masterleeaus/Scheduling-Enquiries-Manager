@@ -141,6 +141,7 @@ wp_cli option update siteurl "$BROWSER_URL" >/dev/null
 # a cross-host safe redirect and falling back to the admin login page. Only rebase rows that still point to the
 # original site root, preserving any calendar-specific custom return page.
 TZSEM_CANDIDATE_OLD_SITEURL="$OLD_SITEURL" wp_cli eval '
+global $wpdb;
 $tzsem_candidate_old_siteurl = getenv( "TZSEM_CANDIDATE_OLD_SITEURL" );
 $tzsem_candidate_forms_table = $wpdb->prefix . TZSEM_Tables::FORMS;
 $tzsem_candidate_rebased = $wpdb->update(

@@ -133,5 +133,5 @@ function tzsem_test_onboarding_a11y_i18n() {
 
 	// The step headings, buttons and notices of the wizard are translated, not hard-coded.
 	tzsem_assert( (bool) preg_match( '/esc_html__\(\s*\'Finish setup\'/', $src ), 'finish button text is translated' );
-	tzsem_assert( (bool) preg_match( '/esc_html__\(\s*\'Preset Setup\'/', $src ), 'page title is translated' );
+	tzsem_assert( (bool) preg_match( '/esc_html__\(\s*\'More business details \(optional\)\'/', $src ), 'page title is translated' );
 }

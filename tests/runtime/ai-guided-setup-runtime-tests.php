@@ -163,6 +163,47 @@ tzsem_ais_ok( 'ai-setup: the review shows one tick box after one save', 1 === su
 $ais_again = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( $ais_faq_ids[1] ) ) );
 tzsem_ais_ok( 'ai-setup: ticking the same FAQ again saves nothing new', 0 === $ais_again && 1 === count( TZSEM_Faq_Retrieval::all_entries( $ais_company ) ) );
 
+// 7. Issue #558: Smart setup is the setup path; the detailed steps are optional details and say so.
+$ais_obj = null;
+foreach ( (array) ( $GLOBALS['tzsem_addons_objs_list'] ?? array() ) as $ais_candidate ) {
+	if ( $ais_candidate instanceof TZSEM_Onboarding ) { $ais_obj = $ais_candidate; break; }
+}
+$ais_page = function ( $step ) use ( &$ais_obj ) {
+	$before = $_GET['step'] ?? null;
+	$_GET['step'] = $step;
+	ob_start();
+	$ais_obj->render();
+	$html = (string) ob_get_clean();
+	if ( null === $before ) { unset( $_GET['step'] ); } else { $_GET['step'] = $before; }
+	return $html;
+};
+if ( null === $ais_obj ) {
+	tzsem_ais_ok( 'setup-screens: the setup add-on object is loaded', false, 'no TZSEM_Onboarding object in the add-on list' );
+} else {
+	$ais_detail = $ais_page( '1' );
+	tzsem_ais_ok( 'setup-screens: the detailed steps are titled as optional', false !== strpos( $ais_detail, 'More business details (optional)' ) && false === strpos( $ais_detail, 'Preset Setup</h1>' ) );
+	tzsem_ais_ok( 'setup-screens: an administrator can go back to Smart setup', false !== strpos( $ais_detail, 'Back to Smart setup' ) && false !== strpos( $ais_detail, esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) ) );
+	$ais_done = $ais_page( 'done' );
+	tzsem_ais_ok( 'setup-screens: finishing leads to the launch checklist, not back to step 1', false !== strpos( $ais_done, esc_url( admin_url( 'admin.php?page=tzsem-get-started' ) ) ) && false === strpos( $ais_done, 'Open the setup wizard' ) );
+
+	// A staff member with plugin access but without manage_options sees why Smart setup is not theirs, not a blank page.
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+	$ais_staff = wp_insert_user( array( 'user_login' => 'tzsem_ais_staff_' . wp_rand( 1000, 9999 ), 'user_pass' => wp_generate_password( 24 ), 'role' => 'editor' ) );
+	if ( is_wp_error( $ais_staff ) ) {
+		tzsem_ais_ok( 'setup-screens: staff user created', false, $ais_staff->get_error_message() );
+	} else {
+		$ais_staff_user = new WP_User( (int) $ais_staff );
+		$ais_staff_user->add_cap( 'tz_sem_access' );
+		wp_set_current_user( (int) $ais_staff );
+		$ais_quick = $ais_page( 'quick' );
+		tzsem_ais_ok( 'setup-screens: staff on Smart setup see who runs it and where to go', false !== strpos( $ais_quick, 'An administrator runs Smart setup.' ) && false !== strpos( $ais_quick, esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) ) );
+		$ais_staff_done = $ais_page( 'done' );
+		tzsem_ais_ok( 'setup-screens: staff finishing the details go to the dashboard', false !== strpos( $ais_staff_done, esc_url( admin_url( 'admin.php?page=tzsem' ) ) ) && false === strpos( $ais_staff_done, 'page=tzsem-get-started' ) );
+		wp_set_current_user( 1 );
+		wp_delete_user( (int) $ais_staff );
+	}
+}
+
 // Clean up: put back the site's own FAQs, tags and greeting state.
 TZSEM_Faq_Retrieval::save_entries( $ais_company, $ais_orig_entries );
 if ( null === $ais_orig_tags ) {

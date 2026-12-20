@@ -157,7 +157,9 @@ final class TZSEM_Setup_Page {
 
 		// AI-guided setup (issue #450): the setup wizard's review step holds the AI-guided suggestions. The wizard is a
 		// hidden admin page, so this screen is the link that reaches it. Opening it changes nothing by itself.
-		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Open the setup wizard', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <span class="description">' . esc_html__( 'The last step, Review and finish, shows the AI-guided setup suggestions. You confirm each one before anything is saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</span></p>';
+		// Issue #558: Smart setup is the setup path; the detailed steps are optional extras. Their last step lists setup
+		// suggestions checked on this site (issue #450), and nothing is sent anywhere.
+		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Add more business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <span class="description">' . esc_html__( 'Trade questions, example prices, policies and missed-call text-back. The last step, Review and finish, lists setup suggestions checked on this site. You confirm each one before anything is saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</span></p>';
 
 		echo '<h3>' . esc_html__( 'Mark the steps you have done yourself', 'titan-zero-scheduling-enquiries-manager' ) . '</h3>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';

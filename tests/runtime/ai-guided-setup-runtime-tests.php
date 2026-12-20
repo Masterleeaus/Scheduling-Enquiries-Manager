@@ -170,7 +170,7 @@ foreach ( (array) ( $GLOBALS['tzsem_addons_objs_list'] ?? array() ) as $ais_cand
 }
 $ais_page = function ( $step ) use ( &$ais_obj ) {
 	$before = $_GET['step'] ?? null;
-	$_GET['step'] = $step;
+	if ( null === $step ) { unset( $_GET['step'] ); } else { $_GET['step'] = $step; }
 	ob_start();
 	$ais_obj->render();
 	$html = (string) ob_get_clean();
@@ -183,6 +183,13 @@ if ( null === $ais_obj ) {
 	$ais_detail = $ais_page( '1' );
 	tzsem_ais_ok( 'setup-screens: the detailed steps are titled as optional', false !== strpos( $ais_detail, 'More business details (optional)' ) && false === strpos( $ais_detail, 'Preset Setup</h1>' ) );
 	tzsem_ais_ok( 'setup-screens: an administrator can go back to Smart setup', false !== strpos( $ais_detail, 'Back to Smart setup' ) && false !== strpos( $ais_detail, esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) ) );
+	// The Settings tab and a link with no step open Smart setup for an administrator, not the detailed steps.
+	ob_start();
+	TZSEM_Admin_Menu::render_settings_tabs( 'presets' );
+	$ais_tabs = (string) ob_get_clean();
+	tzsem_ais_ok( 'setup-screens: the Setup tab opens Smart setup for an administrator', false !== strpos( $ais_tabs, 'href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '"' ) && false === strpos( $ais_tabs, 'href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup' ) ) . '"' ) );
+	$ais_bare = $ais_page( null );
+	tzsem_ais_ok( 'setup-screens: a link with no step opens Smart setup for an administrator', false !== strpos( $ais_bare, 'tzsem-quick-setup' ) && false === strpos( $ais_bare, 'More business details (optional)</h1>' ) );
 	$ais_done = $ais_page( 'done' );
 	tzsem_ais_ok( 'setup-screens: finishing leads to the launch checklist, not back to step 1', false !== strpos( $ais_done, esc_url( admin_url( 'admin.php?page=tzsem-get-started' ) ) ) && false === strpos( $ais_done, 'Open the setup wizard' ) );
 
@@ -197,6 +204,12 @@ if ( null === $ais_obj ) {
 		wp_set_current_user( (int) $ais_staff );
 		$ais_quick = $ais_page( 'quick' );
 		tzsem_ais_ok( 'setup-screens: staff on Smart setup see who runs it and where to go', false !== strpos( $ais_quick, 'An administrator runs Smart setup.' ) && false !== strpos( $ais_quick, esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) ) );
+		ob_start();
+		TZSEM_Admin_Menu::render_settings_tabs( 'presets' );
+		$ais_staff_tabs = (string) ob_get_clean();
+		tzsem_ais_ok( 'setup-screens: the Setup tab opens the business details for staff', false !== strpos( $ais_staff_tabs, 'href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '"' ) );
+		$ais_staff_bare = $ais_page( null );
+		tzsem_ais_ok( 'setup-screens: a link with no step opens the business details for staff', false !== strpos( $ais_staff_bare, 'More business details (optional)</h1>' ) && false === strpos( $ais_staff_bare, 'An administrator runs Smart setup.' ) );
 		$ais_staff_done = $ais_page( 'done' );
 		tzsem_ais_ok( 'setup-screens: staff finishing the details go to the dashboard', false !== strpos( $ais_staff_done, esc_url( admin_url( 'admin.php?page=tzsem' ) ) ) && false === strpos( $ais_staff_done, 'page=tzsem-get-started' ) );
 		wp_set_current_user( 1 );

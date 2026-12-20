@@ -369,7 +369,8 @@ final class TZSEM_Admin_Menu {
                 $channel = class_exists( 'TZSEM_UI_Graphics' ) ? ( array( 'ai' => 'ai', 'reports' => 'email' )[ $tab['key'] ] ?? '' ) : '';
                 echo '<a href="' . esc_url( $url ) . '" class="' . esc_attr( $class ) . '">' . ( '' !== $channel ? wp_kses( TZSEM_UI_Graphics::icon_html( TZSEM_UI_Graphics::channel_icon( $channel ), 24 ), TZSEM_UI_Graphics::allowed_html() ) : '' ) . esc_html( $tab['label'] ) . '</a>';
             } else {
-                $url = admin_url( 'admin.php?page=' . $tab['slug'] );
+                // Issue #558: the Setup tab opens Smart setup for administrators and the business details for plugin staff.
+                $url = self::SETUP === $tab['slug'] ? self::setup_url() : admin_url( 'admin.php?page=' . $tab['slug'] );
                 echo '<a href="' . esc_url( $url ) . '" class="' . esc_attr( $class ) . '">' . esc_html( $tab['label'] ) . '</a>';
             }
         }

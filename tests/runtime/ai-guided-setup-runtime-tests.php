@@ -209,7 +209,7 @@ if ( null === $ais_obj ) {
 		$ais_staff_tabs = (string) ob_get_clean();
 		tzsem_ais_ok( 'setup-screens: the Setup tab opens the business details for staff', false !== strpos( $ais_staff_tabs, 'href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '"' ) );
 		$ais_staff_bare = $ais_page( null );
-		tzsem_ais_ok( 'setup-screens: a link with no step opens the business details for staff', false !== strpos( $ais_staff_bare, 'More business details (optional)</h1>' ) && false === strpos( $ais_staff_bare, 'An administrator runs Smart setup.' ) );
+		tzsem_ais_ok( 'setup-screens: a link with no step opens the business details for staff', false !== strpos( $ais_staff_bare, 'More business details (optional)</h1>' ) && false === strpos( $ais_staff_bare, 'tzsem-quick-setup' ) );
 		$ais_staff_done = $ais_page( 'done' );
 		tzsem_ais_ok( 'setup-screens: staff finishing the details go to the dashboard', false !== strpos( $ais_staff_done, esc_url( admin_url( 'admin.php?page=tzsem' ) ) ) && false === strpos( $ais_staff_done, 'page=tzsem-get-started' ) );
 		wp_set_current_user( 1 );

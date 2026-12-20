@@ -190,7 +190,7 @@ final class TZSEM_Admin_Menu {
         $page = isset( $_GET['page'] ) ? sanitize_key( tzsem_request_text( 'get', 'page' ) ) : '';
         if ( self::SETUP !== $page ) { return; }
         global $title;
-        $title = __( 'Preset Setup', 'titan-zero-scheduling-enquiries-manager' );
+        $title = __( 'Setup', 'titan-zero-scheduling-enquiries-manager' );
     }
 
     /**
@@ -348,7 +348,7 @@ final class TZSEM_Admin_Menu {
             array( 'key' => 'help',           'label' => __( 'Help', 'titan-zero-scheduling-enquiries-manager' ),               'kind' => 'page', 'slug' => self::HELP,                         'admin' => false ),
             array( 'key' => 'emails',         'label' => __( 'Status update emails', 'titan-zero-scheduling-enquiries-manager' ), 'kind' => 'page', 'slug' => self::EMAILS,                     'admin' => true ),
             array( 'key' => 'preview',        'label' => __( 'Scheduling Preview', 'titan-zero-scheduling-enquiries-manager' ), 'kind' => 'page', 'slug' => self::PREVIEW,                      'admin' => true ),
-            array( 'key' => 'presets',        'label' => __( 'Preset Setup', 'titan-zero-scheduling-enquiries-manager' ),       'kind' => 'page', 'slug' => self::SETUP,                        'admin' => true ),
+            array( 'key' => 'presets',        'label' => __( 'Setup', 'titan-zero-scheduling-enquiries-manager' ),              'kind' => 'page', 'slug' => self::SETUP,                        'admin' => true ),
             array( 'key' => 'packs',          'label' => __( 'Industry packs', 'titan-zero-scheduling-enquiries-manager' ),     'kind' => 'page', 'slug' => self::PACKS,                        'admin' => true ),
         );
     }
@@ -369,7 +369,8 @@ final class TZSEM_Admin_Menu {
                 $channel = class_exists( 'TZSEM_UI_Graphics' ) ? ( array( 'ai' => 'ai', 'reports' => 'email' )[ $tab['key'] ] ?? '' ) : '';
                 echo '<a href="' . esc_url( $url ) . '" class="' . esc_attr( $class ) . '">' . ( '' !== $channel ? wp_kses( TZSEM_UI_Graphics::icon_html( TZSEM_UI_Graphics::channel_icon( $channel ), 24 ), TZSEM_UI_Graphics::allowed_html() ) : '' ) . esc_html( $tab['label'] ) . '</a>';
             } else {
-                $url = admin_url( 'admin.php?page=' . $tab['slug'] );
+                // Issue #558: the Setup tab opens Smart setup for administrators and the business details for plugin staff.
+                $url = self::SETUP === $tab['slug'] ? self::setup_url() : admin_url( 'admin.php?page=' . $tab['slug'] );
                 echo '<a href="' . esc_url( $url ) . '" class="' . esc_attr( $class ) . '">' . esc_html( $tab['label'] ) . '</a>';
             }
         }
@@ -989,8 +990,8 @@ final class TZSEM_Admin_Menu {
             if ( ! $service_data_available ) {
                 echo '<p class="tzsem-muted">' . esc_html__( 'Service records are unavailable. Check the database and reload this page.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
             } else {
-                if ( class_exists( 'TZSEM_Local_Brand' ) && method_exists( 'TZSEM_Local_Brand', 'empty_state' ) ) { TZSEM_Local_Brand::empty_state( 'services', __( 'No services yet. Add them in a calendar, or use Preset Setup.', 'titan-zero-scheduling-enquiries-manager' ) ); }
-                else { echo '<p class="tzsem-muted">' . esc_html__( 'No services yet. Add them in a calendar, or use Preset Setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>'; }
+                if ( class_exists( 'TZSEM_Local_Brand' ) && method_exists( 'TZSEM_Local_Brand', 'empty_state' ) ) { TZSEM_Local_Brand::empty_state( 'services', __( 'No services yet. Add them in a calendar, or run Smart setup.', 'titan-zero-scheduling-enquiries-manager' ) ); }
+                else { echo '<p class="tzsem-muted">' . esc_html__( 'No services yet. Add them in a calendar, or run Smart setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>'; }
             }
             echo '</td></tr>';
         } elseif ( empty( $shown ) ) {

@@ -124,7 +124,7 @@ update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false, false );
 // so this link is the only way in from the menu. Opening it changes nothing by itself.
 $sp_html = $sp_render();
 $sp_wizard = esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) );
-tzsem_sp_ok( 'setup-page: Get started links to the setup wizard', false !== strpos( $sp_html, 'href="' . $sp_wizard . '"' ) && false !== strpos( $sp_html, 'Open the setup wizard' ), 'expected href ' . $sp_wizard );
+tzsem_sp_ok( 'setup-page: Get started links to the setup wizard', false !== strpos( $sp_html, 'href="' . $sp_wizard . '"' ) && false !== strpos( $sp_html, 'Add more business details (optional)' ), 'expected href ' . $sp_wizard );
 tzsem_sp_ok( 'setup-page: the wizard link says nothing is saved until confirmed', false !== strpos( $sp_html, 'You confirm each one before anything is saved.' ) );
 
 // 4. No admin notice is added by this screen's own source (static check of the plugin file).

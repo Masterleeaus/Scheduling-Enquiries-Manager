@@ -17,7 +17,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
     {
         public function get_addon_settings()
         {
-            return TZSEM_Addon_Support::info_block( __( 'Start from an industry preset with the Preset Setup wizard.', 'titan-zero-scheduling-enquiries-manager' ), array( __( 'Open the Preset Setup', 'titan-zero-scheduling-enquiries-manager' ) => admin_url( 'admin.php?page=tzsem-setup' ) ) );
+            return TZSEM_Addon_Support::info_block( __( 'Start from an industry preset with Smart setup, then add optional business details.', 'titan-zero-scheduling-enquiries-manager' ), array( __( 'Open Smart setup', 'titan-zero-scheduling-enquiries-manager' ) => admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) );
         }
 
         
@@ -70,8 +70,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
         {
             add_submenu_page(
                 '',
-                __( 'Preset Setup', 'titan-zero-scheduling-enquiries-manager' ),
-                __( 'Preset Setup', 'titan-zero-scheduling-enquiries-manager' ),
+                __( 'Setup', 'titan-zero-scheduling-enquiries-manager' ),
+                __( 'Setup', 'titan-zero-scheduling-enquiries-manager' ),
                 'tz_sem_access',
                 'tzsem-setup',
                 array( &$this, 'render' )
@@ -1101,16 +1101,37 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
         /** Same checklist used by Get started; reported facts are not end-to-end verification. */
         private static function render_quick_readiness() {
             $manual = get_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array() );
-            $state = TZSEM_Setup_Checklist::evaluate( TZSEM_Setup_Checklist::facts(), $manual );
-            echo '<h3>' . esc_html__( 'Setup checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</h3><ul>';
-            foreach ( $state['steps'] as $step ) {
-                echo '<li>' . esc_html( $step['label'] ) . ' — ' . esc_html( $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' ) ) . ( 'self' === $step['source'] ? ' (' . esc_html__( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) . ')' : '' ) . '</li>';
+            $facts  = TZSEM_Setup_Checklist::facts();
+            $state  = TZSEM_Setup_Checklist::evaluate( $facts, is_array( $manual ) ? $manual : array() );
+            echo '<h3>' . esc_html__( 'Setup checklist', 'titan-zero-scheduling-enquiries-manager' ) . '</h3>';
+            // Issue #558: the same Configured, Published and Tested groups as Get started and the dashboard.
+            foreach ( TZSEM_Setup_Checklist::by_stage( $state['steps'] ) as $stage => $group ) {
+                if ( 0 === $group['total'] ) { continue; }
+                echo '<p class="tzsem-setup-stage tzsem-setup-stage-' . esc_attr( $stage ) . '"><strong>' . esc_html( sprintf(
+                    /* translators: 1: stage name (Configured, Published or Tested), 2: steps done in the stage, 3: steps in the stage. */
+                    __( '%1$s: %2$d of %3$d', 'titan-zero-scheduling-enquiries-manager' ),
+                    $group['label'], $group['done'], $group['total']
+                ) ) . '</strong></p><ul>';
+                foreach ( $group['steps'] as $key => $step ) {
+                    $source = 'self' === $step['source'] ? __( 'you mark this', 'titan-zero-scheduling-enquiries-manager' ) : '';
+                    if ( ! empty( $step['detect'] ) ) {
+                        $source = ! empty( $facts[ $key ] ) ? __( 'found automatically', 'titan-zero-scheduling-enquiries-manager' ) : __( 'found automatically, or you mark this', 'titan-zero-scheduling-enquiries-manager' );
+                    }
+                    echo '<li>' . esc_html( $step['label'] ) . ' — ' . esc_html( $step['done'] ? __( 'Done', 'titan-zero-scheduling-enquiries-manager' ) : __( 'To do', 'titan-zero-scheduling-enquiries-manager' ) ) . ( '' !== $source ? ' (' . esc_html( $source ) . ')' : '' ) . '</li>';
+                }
+                echo '</ul>';
             }
-            echo '</ul><p class="description">' . esc_html__( 'Checklist completion does not certify that the public booking journey works.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            echo '<p class="description">' . esc_html__( 'Checklist completion does not certify that the public booking journey works.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
 
         private function render_quick( $step, array $packs ) {
-            if ( ! current_user_can( 'manage_options' ) ) { return; }
+            if ( ! current_user_can( 'manage_options' ) ) {
+                // Issue #558: a staff member who reaches Smart setup sees why and where to go, not a blank page.
+                echo '<div class="wrap tzsem-admin-page tzsem-quick-setup"><h1>' . esc_html__( 'Smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+                echo '<p>' . esc_html__( 'An administrator runs Smart setup. You can still add business details, questions and policies.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Add more business details', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem' ) ) . '">' . esc_html__( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
+                return;
+            }
             $draft = self::quick_draft();
             if ( 'quick' === $step ) { $step = self::quick_step( $draft ); }
             if ( empty( $draft['name'] ) ) { $step = 'quick-start'; }
@@ -1176,7 +1197,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             }
             echo '</section><p>';
             if ( 'quick-start' !== $step ) { echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=' . ( 'quick-review' === $step ? 'quick-start' : 'quick-review' ) ) ) . '">' . esc_html__( 'Back', 'titan-zero-scheduling-enquiries-manager' ) . '</a> '; }
-            echo '<a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Advanced setup (all options)', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
+            // Issue #558: the nine detailed steps are optional extras after these three screens, not a second setup.
+            echo '<a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Add more business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
         }
 
         public function render()
@@ -1184,7 +1206,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             if ( ! current_user_can( 'tz_sem_access' ) ) return;
             TZSEM_Admin_Menu::render_settings_tabs( 'presets' );
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only step selector for display; each step's save is nonce-protected.
-            $step  = sanitize_key( sanitize_text_field( wp_unslash( $_GET['step'] ?? '1' ) ) );
+            // Issue #558: a link with no step opens Smart setup for administrators; explicit step URLs are unchanged.
+            $step  = sanitize_key( sanitize_text_field( wp_unslash( $_GET['step'] ?? ( current_user_can( 'manage_options' ) ? 'quick' : '1' ) ) ) );
             $draft = self::draft();
             $packs = TZSEM_Vertical_Packs::available();
             if ( in_array( $step, array( 'quick', 'quick-start', 'quick-review', 'quick-launch' ), true ) ) {
@@ -1192,7 +1215,13 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 return;
             }
 
-            echo '<div class="wrap"><h1>🧭 ' . esc_html__( 'Preset Setup', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+            // Issue #558: Smart setup (three screens) is the setup path. These steps are optional details on top of it.
+            echo '<div class="wrap"><h1>' . esc_html__( 'More business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+            if ( current_user_can( 'manage_options' ) ) {
+                echo '<p class="description">' . esc_html__( 'Smart setup covers what you need to take bookings, in three screens. These steps are optional: trade questions, example prices, policies and missed-call text-back.', 'titan-zero-scheduling-enquiries-manager' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '">' . esc_html__( 'Back to Smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+            } else {
+                echo '<p class="description">' . esc_html__( 'These steps add trade questions, example prices, policies and missed-call text-back. An administrator runs Smart setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            }
             // Setup-flow banner (Scheduling & Enquiries Manager brand code).
             echo wp_kses( TZSEM_Local_Brand::setup_flow( $step ), TZSEM_Local_Brand::allowed_html() );
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only error text from a redirect; it is sanitized, escaped and changes no state.
@@ -1219,7 +1248,9 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 if ( $secret ) {
                     echo '<p>' . esc_html__( 'Inbound secret (shown once; use it to sign each request, see Help):', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $secret ) . '</code></p>';
                 }
-                echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Open the setup wizard', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+                // Issue #558: finishing leads on to the launch checklist, not back to step 1.
+                $next = current_user_can( 'manage_options' ) ? array( 'tzsem-get-started', __( 'Review the launch checklist', 'titan-zero-scheduling-enquiries-manager' ) ) : array( 'tzsem', __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ) );
+                echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=' . $next[0] ) ) . '">' . esc_html( $next[1] ) . '</a></p>';
                 echo '</div>';
                 return;
             }
@@ -1409,7 +1440,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 self::render_tag_confirmation( $draft );
                 echo '<p><button class="button button-primary">' . esc_html__( 'Finish setup', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
             } else {
-                echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Open the setup wizard', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+                echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Start the business details', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
             }
             echo '</div>';
         }

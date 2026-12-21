@@ -385,10 +385,94 @@ final class TZSEM_Admin_Menu {
         return admin_url( 'admin.php?page=' . self::SETUP . ( current_user_can( 'manage_options' ) ? '&step=quick' : '&step=1' ) );
     }
 
+    /** Dashboard view tabs (issue #558). Each tab is a plain link, so it works without JavaScript. */
+    private static function render_dashboard_views_nav( $current ) {
+        echo '<nav class="nav-tab-wrapper tzsem-tab-wrapper tzsem-dashboard-views" aria-label="' . esc_attr__( 'Dashboard views', 'titan-zero-scheduling-enquiries-manager' ) . '">';
+        foreach ( TZSEM_Dashboard_Figures::views() as $key => $label ) {
+            $url = 'business' === $key ? admin_url( 'admin.php?page=' . self::PARENT ) : add_query_arg( 'view', $key, admin_url( 'admin.php?page=' . self::PARENT ) );
+            $on  = $key === $current;
+            echo '<a class="nav-tab' . ( $on ? ' nav-tab-active' : '' ) . '" href="' . esc_url( $url ) . '"' . ( $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+        }
+        echo '</nav>';
+    }
+
+    /** Operations view (issue #558): today's work, with links to the filtered screens that hold it. */
+    private static function render_dashboard_operations( $today ) {
+        $ops = TZSEM_Dashboard_Figures::operations( $today );
+        $day_url = TZSEM_Booking_View::url( array( 'view' => 'day', 'date' => $today ) );
+        $week_url = TZSEM_Booking_View::url( array( 'view' => 'week', 'date' => $today ) );
+        if ( empty( $ops['today_available'] ) || empty( $ops['new_enquiries_available'] ) ) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Some figures could not be loaded. A dash means the database read failed; check the related screen before relying on a zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+        }
+        echo TZSEM_Dashboard_Figures::truncation_note( ! empty( $ops['truncated'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_html() in truncation_note().
+        echo '<div class="tzsem-stats" role="list">';
+        TZSEM_Admin_Layout::stat( ! empty( $ops['today_available'] ) ? (string) count( $ops['today_items'] ) : '—', __( 'Bookings today', 'titan-zero-scheduling-enquiries-manager' ), __( 'not cancelled', 'titan-zero-scheduling-enquiries-manager' ), 'blue', $day_url );
+        TZSEM_Admin_Layout::stat( ! empty( $ops['today_available'] ) ? (string) $ops['today_pending'] : '—', __( 'Waiting for approval', 'titan-zero-scheduling-enquiries-manager' ), __( 'today', 'titan-zero-scheduling-enquiries-manager' ), 'amber', $day_url );
+        TZSEM_Admin_Layout::stat( ! empty( $ops['new_enquiries_available'] ) ? (string) $ops['new_enquiries'] : '—', __( 'Enquiries to review', 'titan-zero-scheduling-enquiries-manager' ), __( 'marked new', 'titan-zero-scheduling-enquiries-manager' ), 'red', admin_url( 'admin.php?page=' . self::ENQUIRIES . '&status=new' ) );
+        echo '</div>';
+
+        echo '<div class="tzsem-card"><div class="tzsem-card-head"><div><h2>' . esc_html__( 'Today', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
+        echo '<p class="tzsem-muted">' . esc_html__( 'Every calendar, in time order', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+        echo '<a class="tzsem-btn tzsem-btn-secondary" href="' . esc_url( $day_url ) . '">' . esc_html__( 'Open the day', 'titan-zero-scheduling-enquiries-manager' ) . '</a></div>';
+        echo '<div class="tzsem-table-wrap"><table class="widefat tzsem-table"><thead><tr>';
+        echo '<th scope="col">' . esc_html__( 'Time', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Customer', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Service', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Status', 'titan-zero-scheduling-enquiries-manager' ) . '</th>';
+        echo '</tr></thead><tbody>';
+        if ( empty( $ops['today_items'] ) ) {
+            echo '<tr><td colspan="5" class="tzsem-muted">' . esc_html( empty( $ops['today_available'] ) ? __( 'Bookings could not be loaded. Check the database and reload.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'No bookings today.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</td></tr>';
+        }
+        foreach ( $ops['today_items'] as $item ) {
+            echo '<tr><td>' . esc_html( '' !== $item['start'] ? $item['start'] : '—' ) . '</td><td><strong>' . esc_html( $item['customer'] ) . '</strong></td><td>' . esc_html( $item['service'] ) . '</td><td>' . esc_html( $item['calendar'] ) . '</td>';
+            echo '<td><span class="tzsem-badge tzsem-badge-' . esc_attr( $item['status_class'] ) . '">' . esc_html( $item['status'] ) . '</span></td></tr>';
+        }
+        echo '</tbody></table></div>';
+        echo '<p><a href="' . esc_url( $week_url ) . '">' . esc_html__( 'See the week', 'titan-zero-scheduling-enquiries-manager' ) . '</a> · <a href="' . esc_url( self::add_booking_url() ) . '">' . esc_html__( 'Add booking', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></div>';
+    }
+
+    /** Intelligence view (issue #558): local FAQ and question figures only. Nothing here calls a hosted service. */
+    private static function render_dashboard_intelligence() {
+        $intel = TZSEM_Dashboard_Figures::intelligence( TZSEM_Company_Read_Context::id(), time() );
+        echo '<p class="tzsem-muted">' . esc_html__( 'Counted on this site from your own answers and the questions customers ask. Nothing is sent anywhere.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        if ( empty( $intel['available'] ) ) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'These figures are not available for this business yet. Select a business, or check that the FAQ features are installed.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+        } elseif ( empty( $intel['counted'] ) ) {
+            echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Question counting is off, so question figures show a dash. Turn it on from the Intelligence screen to see which questions your answers miss.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
+        }
+        $counted = ! empty( $intel['available'] ) && ! empty( $intel['counted'] );
+        $gaps_url = admin_url( 'admin.php?page=tzsem-ai-gaps' );
+        echo '<div class="tzsem-stats" role="list">';
+        TZSEM_Admin_Layout::stat( $counted ? (string) $intel['questions'] : '—', __( 'Questions asked', 'titan-zero-scheduling-enquiries-manager' ), __( 'last 30 days', 'titan-zero-scheduling-enquiries-manager' ), 'blue', $gaps_url );
+        TZSEM_Admin_Layout::stat( $counted ? (string) $intel['unanswered'] : '—', __( 'Not answered', 'titan-zero-scheduling-enquiries-manager' ), __( 'last 30 days', 'titan-zero-scheduling-enquiries-manager' ), 'red', $gaps_url );
+        TZSEM_Admin_Layout::stat( $counted ? (string) $intel['missing_topics'] : '—', __( 'Topics with no answer', 'titan-zero-scheduling-enquiries-manager' ), __( 'add an answer', 'titan-zero-scheduling-enquiries-manager' ), 'amber', add_query_arg( 'coverage', 'missing', $gaps_url ) );
+        TZSEM_Admin_Layout::stat( ! empty( $intel['available'] ) ? (string) $intel['published'] : '—', __( 'Published answers', 'titan-zero-scheduling-enquiries-manager' ), __( 'used on your site', 'titan-zero-scheduling-enquiries-manager' ), 'green', admin_url( 'admin.php?page=tzsem-ai-faq-review' ) );
+        echo '</div>';
+        echo '<div class="tzsem-card"><h2>' . esc_html__( 'Next steps', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><ul>';
+        foreach ( array(
+            'tzsem-ai-gaps'          => __( 'See which topics need an answer', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-ai-faq-review'    => __( 'Review and publish answers', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-monthly-insights' => __( 'Read this month\'s report', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-ai-services'      => __( 'Open Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
+        ) as $slug => $label ) {
+            echo '<li><a href="' . esc_url( admin_url( 'admin.php?page=' . $slug ) ) . '">' . esc_html( $label ) . '</a></li>';
+        }
+        echo '</ul></div>';
+    }
+
     public static function page_dashboard() {
         if ( ! current_user_can( 'tz_sem_access' ) ) { wp_die( esc_html__( 'You do not have permission to open this page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
         global $wpdb;
         $today   = TZSEM_Booking_View::today();
+        // Issue #558: three views. Business is the original dashboard; Operations and Intelligence are their own screens.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view selector, allow-listed.
+        $view = TZSEM_Dashboard_Figures::view_from( isset( $_GET['view'] ) && is_string( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '' );
+        if ( 'business' !== $view ) {
+            echo '<div class="wrap tzsem-admin-page tzsem-page tzsem-page-dashboard tzsem-dashboard-view-' . esc_attr( $view ) . '">';
+            TZSEM_Admin_Layout::header( __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ), __( 'At a glance across enquiries and bookings.', 'titan-zero-scheduling-enquiries-manager' ), '', 'dashboard' );
+            self::render_dashboard_views_nav( $view );
+            if ( 'operations' === $view ) { self::render_dashboard_operations( $today ); }
+            else { self::render_dashboard_intelligence(); }
+            echo '</div>';
+            return;
+        }
         $head    = TZSEM_Dashboard_Figures::headline( $today );
         $steps   = TZSEM_Dashboard_Figures::setup_steps();
         $figures = TZSEM_Dashboard_Figures::figures( $today );
@@ -402,8 +486,9 @@ final class TZSEM_Admin_Menu {
         $can_set = current_user_can( 'tz_sem_access' );
         $ready   = $done_n >= $total;
 
-        echo '<div class="wrap tzsem-admin-page tzsem-page tzsem-page-dashboard">';
+        echo '<div class="wrap tzsem-admin-page tzsem-page tzsem-page-dashboard tzsem-dashboard-view-business">';
         TZSEM_Admin_Layout::header( __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ), __( 'At a glance across enquiries and bookings.', 'titan-zero-scheduling-enquiries-manager' ), '', 'dashboard' );
+        self::render_dashboard_views_nav( 'business' );
         if ( empty( $head['enquiries_available'] ) || empty( $head['upcoming_available'] ) || empty( $figures['bookings_available'] ) ) {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Some dashboard figures could not be loaded. A dash or unavailable message means the database read failed; check the related screen before relying on a zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';
         }

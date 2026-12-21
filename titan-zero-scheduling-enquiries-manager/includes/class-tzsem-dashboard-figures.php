@@ -150,6 +150,84 @@ final class TZSEM_Dashboard_Figures {
         );
     }
 
+    /** Dashboard views (issue #558), in tab order. Business is the default and keeps the original dashboard. */
+    public static function views() {
+        return array(
+            'business'     => __( 'Business', 'titan-zero-scheduling-enquiries-manager' ),
+            'operations'   => __( 'Operations', 'titan-zero-scheduling-enquiries-manager' ),
+            'intelligence' => __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
+        );
+    }
+
+    /** The view to show for a raw ?view= value. Pure: anything not in views() is Business. */
+    public static function view_from( $raw ) {
+        $key = is_string( $raw ) ? strtolower( trim( $raw ) ) : '';
+        return array_key_exists( $key, self::views() ) ? $key : 'business';
+    }
+
+    /**
+     * Operations figures for today (issue #558): today's live bookings in time order, how many wait for approval
+     * today, and how many enquiries are still marked new. Each figure carries its own available flag, so a failed
+     * read shows as unavailable, never as zero.
+     */
+    public static function operations( $today = null ) {
+        global $wpdb;
+        $today = $today ?: TZSEM_Booking_View::today();
+        $found = TZSEM_Booking_View::fetch( $today, $today );
+        $items = array();
+        $pending = 0;
+        foreach ( $found['items'] as $item ) {
+            if ( 'cancelled' === $item['status_class'] ) { continue; }
+            $items[] = $item;
+            if ( 'pending' === $item['status_class'] ) { $pending++; }
+        }
+        usort( $items, static function ( $a, $b ) { return array( $a['start'], $a['customer'] ) <=> array( $b['start'], $b['customer'] ); } );
+        $company_id = TZSEM_Company_Read_Context::id();
+        $new_available = false;
+        $new = 0;
+        if ( $company_id > 0 ) {
+            $count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id = %d AND status = %s', $wpdb->prefix . TZSEM_Tables::ENQUIRIES, $company_id, 'new' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- counts only, from the plugin's own table.
+            $new_available = is_numeric( $count ) && empty( $wpdb->last_error );
+            $new = $new_available ? (int) $count : 0;
+        }
+        return array(
+            'today'                => $today,
+            'today_items'          => $items,
+            'today_available'      => ! empty( $found['available'] ) && ! empty( $found['calendar_names_available'] ),
+            'today_pending'        => $pending,
+            'new_enquiries'        => $new,
+            'new_enquiries_available' => $new_available,
+            'truncated'            => ! empty( $found['truncated'] ),
+        );
+    }
+
+    /**
+     * Intelligence figures (issue #558), all local: questions counted over the last 30 days, how many found no
+     * approved answer, topics with no answer yet, and published answers. Question counting needs the site's
+     * opt-in, so counted is false without it and the view says so instead of showing zeros.
+     */
+    public static function intelligence( $company_id, $now ) {
+        $out = array( 'available' => false, 'counted' => false, 'questions' => 0, 'unanswered' => 0, 'missing_topics' => 0, 'published' => 0 );
+        $company_id = (int) $company_id;
+        if ( $company_id < 1 || ! class_exists( 'TZSEM_Ai_Gap_Detection' ) || ! class_exists( 'TZSEM_Ai_Knowledge_Builder' ) || ! class_exists( 'TZSEM_Ai_Free_Core' ) ) {
+            return $out;
+        }
+        $approved = array();
+        $published = TZSEM_Ai_Knowledge_Builder::published( $company_id );
+        foreach ( $published as $entry ) {
+            $approved[] = (string) $entry['question'];
+            $approved[] = (string) $entry['answer'];
+        }
+        $report = TZSEM_Ai_Gap_Detection::report( $company_id, (int) $now, TZSEM_Ai_Gap_Detection::RETENTION_DAYS, array( 'coverage' => 'missing' ), $approved );
+        $out['available']      = true;
+        $out['counted']        = TZSEM_Ai_Free_Core::consent_granted();
+        $out['questions']      = (int) $report['total'];
+        $out['unanswered']     = (int) $report['unanswered'];
+        $out['missing_topics'] = count( $report['topics'] );
+        $out['published']      = count( $published );
+        return $out;
+    }
+
     /** Prints the top cards of the Dashboard. */
     public static function render() {
         self::$shown = true;

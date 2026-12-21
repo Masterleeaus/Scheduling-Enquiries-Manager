@@ -74,6 +74,20 @@ else
 fi
 rm -f "$AI_LOG"
 
+# Issues #580/#542: local Smart Task outbox, scheduled plugin cron and privacy export/erase on the archive install,
+# with every WordPress HTTP and Titan transport attempt counted. The private CI scope also counts OS-level egress.
+EGRESS_LOG="$(mktemp)"
+wpc eval-file "$HERE/free-local-ops-egress-check.php" >"$EGRESS_LOG" 2>&1; EGRESS_RC=$?
+cat "$EGRESS_LOG"
+if [ "$EGRESS_RC" -eq 0 ] && ! grep -q '^FAIL ' "$EGRESS_LOG" &&
+  grep -q '^PASS free-local-egress: no WordPress HTTP attempt' "$EGRESS_LOG" &&
+  grep -q '^PASS free-local-egress: no hosted AI, pairing, plan check or suite-owner transport attempt' "$EGRESS_LOG"; then
+  pass "Free local operations make no outbound attempt on the archive install"
+else
+  fail "Free local operations egress check failed (exit $EGRESS_RC)"
+fi
+rm -f "$EGRESS_LOG"
+
 # Run the existing signed synthetic lifecycle against the installed archive, including real WP hook dispatch.
 CRON_LOG="$(mktemp)"
 wpc eval-file "$HERE/hosted-ai-lifecycle-runtime-tests.php" >"$CRON_LOG" 2>&1; CRON_RC=$?

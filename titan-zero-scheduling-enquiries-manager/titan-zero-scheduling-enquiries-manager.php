@@ -335,6 +335,8 @@ if ( ! function_exists( 'tzsem_activate' ) ) {
         if ( ! class_exists( 'TZSEM_Slot_Holds' ) ) { require_once dirname( __FILE__ ) . '/includes/class-tzsem-slot-holds.php'; }
         if ( class_exists( 'TZSEM_Slot_Holds' ) ) { TZSEM_Slot_Holds::create_schema(); }
         if ( class_exists( 'TZSEM_Booking_Action_Outbox' ) ) { TZSEM_Booking_Action_Outbox::create_schema(); }
+        // Local records of finished Smart Tasks. Nothing else creates this table, so without it they were never kept.
+        if ( class_exists( 'TZSEM_Smart_Task_Outbox' ) ) { TZSEM_Smart_Task_Outbox::create_schema(); }
         // Call lifecycle failures are shown as an admin notice. Reactivation is the retry path, so a stored
         // failure from an earlier attempt is cleared first.
         delete_option( TZSEM_Call_Lifecycle::FAILURE_OPTION );

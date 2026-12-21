@@ -12,29 +12,13 @@ Local bookings, enquiries, calendars and Smart Tasks for service businesses. Opt
 
 == Description ==
 
-
-
-
-
-
-
 Titan Zero Scheduling & Enquiries Manager has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
-
-
-
-
 
 Titan Zero Scheduling & Enquiries Manager gives reception staff a place to take and manage bookings in WordPress. Scheduling & Enquiries Manager includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
 
-
-
 It is built for service businesses: plumbers, cleaners, salons, tutors, clinics and similar. You define your services, durations, working hours and staff or resource capacity, and customers pick a free time slot from your booking form.
 
-
-
 Main features
-
-
 
 * Booking form with calendars, working hours, service durations and capacity limits
 
@@ -52,27 +36,15 @@ Main features
 
 * Personal data exporter for the WordPress Export Personal Data tool
 
-
-
 Compatibility modules. In this version these are kept from earlier releases. The Add-ons screen does not list them, so a new install cannot switch them on there. Where they were already switched on, they keep working: the WhatsApp and SMS buttons below the booking form, a webhook that sends signed booking-created and booking-status events to an HTTPS endpoint you choose, and an activity log of booking additions, status changes and deletions.
-
-
 
 Scheduling & Enquiries Manager is a free, GPL-licensed plugin. Nothing in it is locked behind a paid version or licence key.
 
-
-
 The plugin has no paid upgrade requirement. Reminders, when enabled, appear only to administrators on Scheduling & Enquiries Manager screens. The booking availability reminder can be set aside for 30 days.
-
-
 
 Optional external industry presets are examples; native service setup does not require Workspace. The services, answers and prices in a preset are starting points written for a typical business. Check and change them before you publish your booking form.
 
-
-
 == Installation ==
-
-
 
 1. Upload the titan-zero-scheduling-enquiries-manager folder from the submission ZIP to /wp-content/plugins/, or install the plugin from the Plugins screen in WordPress.
 
@@ -84,52 +56,29 @@ Optional external industry presets are examples; native service setup does not r
 
 4. Create a calendar, then publish its booking form on a page or post. The publishing interface explains the options.
 
-
 5. Optional: go to Settings, then Booking page and client portal, and click Create or update pages. This creates a booking page and a client portal as normal WordPress pages, which you can add to your menu.
 
-
-
 == Frequently Asked Questions ==
-
-
 
 = Does this plugin require another Titan Zero plugin? =
 
 No. Scheduling & Enquiries Manager has native business, customer and service storage. Workspace is an optional integration, not an installation dependency.
 
-
-
 = Do I need an account or a licence key? =
-
-
 
 No.
 
-
-
 = Do my customers need an account to use the client portal? =
-
-
 
 No. They enter the email address they booked with, and we send them a sign-in link. The link works once and expires after 20 minutes. Signing in lasts 2 hours. The cancel and reschedule links in booking emails do not expire; they work for as long as the booking stays open.
 
-
-
 = Does it send my customers' data anywhere? =
 
-
-
-Only to the external services listed above, and only when you turn them on and enter their details. Without those, bookings stay in your WordPress database.
-
-
+Only to the services listed under External services below, and only when you turn them on and enter their details. Without those, bookings stay in your WordPress database.
 
 = Are the prices in the setup presets real? =
 
-
-
 No. They are examples. You can edit each price, and each answer, before the preset is installed. Set your own rates before you publish a booking form.
-
-
 
 = Does this version use AI? =
 
@@ -139,19 +88,11 @@ Standalone Free is intended to make no requests to Titan Zero. Optional hosted p
 
 = Will my bookings be removed if I delete the plugin? =
 
-
-
 No. Uninstalling clears the plugin's scheduled tasks and keeps your bookings and settings. It also deletes the calendar invitation files the plugin created. To delete the plugin's tables and settings as well, add define( 'TZ_DELETE_DATA_ON_UNINSTALL', true ) to wp-config.php before you delete the plugin.
-
-
 
 = Can I upgrade from Appointment Hour Booking or an earlier Titan Zero booking plugin? =
 
-
-
 No. Scheduling & Enquiries Manager does not automatically import the bookings, customers or settings of those plugins. It uses its own tables and option names, so the old data stays where it is. There is no import tool in this version. Keep the old plugin until you have what you need from it, then deactivate and remove it. Enter any bookings you still need here by hand.
-
-
 
 = Do my saved booking-form designs still work after upgrading? =
 
@@ -163,19 +104,11 @@ The Add Booking, Customers, Services, Workers, Equipment/Rooms and Locations for
 
 = Where do I get help? =
 
-
-
 Email support@titanzero.io for support.
-
-
 
 = Where do I report a security problem? =
 
-
-
 Email support@titanzero.io. Please do not post exploit details publicly until a fix is available.
-
-
 
 == Hosted AI ==
 
@@ -188,7 +121,7 @@ Privacy: https://titanzero.io/privacy/
 
 == External services ==
 
-Scheduling & Enquiries Manager contacts the services below only when an administrator sets one up. Nothing is sent to the plugin author by default, and public pages load no scripts, fonts or images from outside services. Items 6 to 8 are the optional Titan Zero services; the plugin works without any of them.
+Scheduling & Enquiries Manager contacts the services below only when an administrator sets one up. Nothing is sent to the plugin author by default, and public pages load no scripts, fonts or images from outside services. Items 6 to 9 are the optional Titan Zero services; the plugin works without any of them.
 
 1. Legacy local SMS gateway and phone-system integration (optional; not included in Titan Zero subscriptions)
 
@@ -234,7 +167,7 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    What it is: Titan Zero (titanzero.pro), the Titan Zero business platform run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
 
-   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. For an explicitly connected paid site, the existing entitlement-check mechanism uses to https://titanzero.pro/api/tzfd/entitlements, the site ID, site key and a one-time value, to check the hosted plan (paid Assistant or Team; Free local operation does not require a plan check). No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
+   Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. To check the hosted plan, it sends the site ID, site key and a one-time value to https://titanzero.pro/api/tzfd/entitlements: once an hour while a paid plan is verified, and on a Free site only when an administrator pairs it or presses Check plan now. No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
 
    Kept on this site: the paired company, the pairing dates, the site key and the last plan check. A pairing lasts 365 days. The pairing code is not stored.
 
@@ -292,7 +225,6 @@ The client portal keeps a one-time sign-in link and a 2-hour session in WordPres
 
 The IP address of each booking request is stored by default. To stop this, turn off "Store user's IP address?" under Settings, Booking rules.
 
-
 == Credits ==
 
 Scheduling & Enquiries Manager includes GPLv2 code derived from Appointment Hour Booking 1.5.98 by CodePeople (https://wordpress.org/plugins/appointment-hour-booking/) and is not endorsed by CodePeople. Upstream authorship is credited in LICENSE.txt, UPSTREAM.txt and THIRD-PARTY-NOTICES.txt.
@@ -313,15 +245,9 @@ Bundled third-party scripts and their source:
 
 * Calendar (tzsem-calendar/js/jquery.calendar.js) and form builder (js/tzsemform-admin.js): inherited from the upstream 1.5.98 package. These two files are shipped in readable form. See UPSTREAM.txt for the package hash.
 
-
-
 == License ==
 
-
-
 This plugin is licensed under the GNU General Public License, version 2 (GPLv2). The full licence text is in LICENSE.txt. The third-party components and their licences are listed in THIRD-PARTY-NOTICES.txt.
-
-
 
 == Source code ==
 
@@ -346,6 +272,8 @@ Support: support@titanzero.io
 * Missed-call webhook: a repeated signed request is refused atomically. The signature claim is a single INSERT IGNORE on the unique option name, so two identical requests arriving together cannot both be accepted. Expired claims are removed as they are found.
 * Guided booking (off by default) now offers times from the site's own stored bookings, for the current company only. If any stored booking cannot be read, no times are offered.
 * Reports: link an enquiry to the booking made from it and log the first reply. The booking report shows conversion by lead source, the median time to first reply and customers by service and location, and administrators can save report views.
+* Free sends nothing to Titan Zero: hosted FAQ answers, FAQ search and suggestions, monthly insights, reply drafts and translations need a paid plan, Smart Task completions stay on the site, and a Free site no longer checks its plan on a schedule. On-site features are unchanged.
+* Smart setup, three screens, is the one setup path. The detailed steps are now optional business details.
 * Hosted AI pairing: if Titan Zero ends the pairing, the plugin removes it and sends nothing more. The AI Services screen shows the pairing's state and expiry, and moving the site to another Titan Zero company needs a tick to confirm.
 * Minor version bump from 3.0.128 (owner release decision, issue #163). The version now differs from the previous release, so upgrade checks prove a real version change.
 
@@ -382,7 +310,6 @@ Support: support@titanzero.io
 = 3.0.95 =
 Add-on settings now require authorised POST and nonce validation instead of state-changing GET links; selected add-ons are checked against available licensed IDs; administrative writes enforce an aggregate parsed-data byte budget even without a Content-Length header.
 
-
 = 3.0.93 =
 * Verify calendar CRUD database writes; restrict misleading success notices and fail closed on calendar read errors.
 
@@ -393,7 +320,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 = 3.0.71 =
 * Complete standalone customer address and notes creation/editing; safely upgrade existing local customer tables.
 * Include chosen existing customer in the booking review summary.
-
 
 = 3.0.28 =
 - Customer event staging now refuses non-InnoDB booking tables and fails closed if transactional storage cannot be verified.
@@ -440,9 +366,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Updated Chart.js, protected export entry points and missing-dependency activation, corrected translation and SQL/output checks, and included reproducible build inputs.
 * Private export and photo files now fail closed when restrictive permissions cannot be set.
 
-
-
-
 = 3.0 =
 * Clean activation notice when Workspace is inactive; slot-holds table installed on activation.
 
@@ -463,13 +386,9 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Public booking form: the captcha value is URL-encoded before the availability pre-check.
 
-
-
 = 2.1.1 =
 
 * Use the selected Workspace vertical packs' emergency and urgent indicators in AI receptionist context and rule-based fallback classification, while retaining general safety cues and human escalation.
-
-
 
 = 2.1.0 =
 
@@ -485,15 +404,11 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Table, option, hook and REST names moved from tzfd_ to tz_fd_.
 
-
-
 = 2.0.54 =
 
 * Count coupon redemptions by exact stored code so overlapping reference prefixes cannot consume one another's usage quotas; existing codes containing # remain supported.
 
 * Bound legacy calendar access-list decoding by input size and nesting depth.
-
-
 
 = 2.0.53 =
 
@@ -505,8 +420,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Increase contrast for muted text across Scheduling & Enquiries Manager screens.
 
-
-
 = 2.0.52 =
 
 * Reconcile an existing unallocated payment to a matching invoice without deleting or re-entering the payment.
@@ -517,23 +430,17 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Update payment help and privacy information for the new reconciliation and audit behavior.
 
-
-
 = 2.0.51 =
 
 * Keep grouped navigation in the Scheduling & Enquiries Manager workspace and remove duplicate top-level WordPress admin menu groups.
 
 * Remove the separate WordPress menu list from the Scheduling & Enquiries Manager sidebar.
 
-
-
 = 2.0.50 =
 
 * Group the Scheduling & Enquiries Manager sidebar into Dashboard, Customers, Schedule, Money, Business Resources, AI, Add-ons and Settings.
 
 * Link each section parent to its primary screen, show that section's pages when it is active, and route the Schedule parent to the calendar.
-
-
 
 = 2.0.49 =
 
@@ -542,8 +449,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Preserve saved portal calendar settings and stop page creation when calendar reads fail.
 
 * Report calendar lookup failures in WordPress personal-data export and erasure checks instead of treating them as missing tables.
-
-
 
 = 2.0.48 =
 
@@ -557,8 +462,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Synchronize selected booking times from the calendar widget state immediately after selection and again before validation/submission.
 
-
-
 = 2.0.47 =
 
 * Keep text truncation and admin initials working when the optional PHP mbstring extension is unavailable.
@@ -569,8 +472,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Synchronize selected booking times from the calendar widget state immediately after selection and again before validation/submission.
 
-
-
 = 2.0.46 =
 
 * Improve label, helper, field and disabled-control contrast throughout Scheduling & Enquiries Manager admin screens.
@@ -578,8 +479,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Rename legacy admin booking appointment labels to “Choose service” and allow multiple service/time entries on the admin booking form.
 
 * Synchronize selected calendar slots from widget state immediately after selection and before form validation/submission.
-
-
 
 = 2.0.45 =
 
@@ -590,8 +489,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Reserve limited coupon uses before saving the discounted booking and remove the reservation when the booking insert is known to have failed.
 
 * Recover escaped calendar JSON safely and show an unavailable message instead of calling the missing legacy JSON class.
-
-
 
 = 2.0.44 =
 
@@ -607,15 +504,9 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Serialized coupon usage checks with redemption writes to enforce usage limits across concurrent bookings.
 
-
-
 = 2.0.4 =
 
 * Fixed the Scheduling & Enquiries Manager sidebar icon data URI so WordPress admin reliably displays the receptionist SVG icon.
-
-
-
-
 
 = 2.0.3 =
 
@@ -624,8 +515,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Changed the pipeline action invocation to a literal, plugin-prefixed hook name.
 
 * Updated AI privacy-policy wording to describe WordPress AI Client connectors.
-
-
 
 = 2.0.2 =
 
@@ -638,8 +527,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Enqueued the settings and quote-print stylesheets through WordPress rather than printing styles in page content.
 
 * Updated the minimum WordPress version to 7.0 for the native AI Client and Connectors APIs.
-
-
 
 = 2.0.1 =
 
@@ -683,8 +570,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * iCal feed: Australia and New Zealand daylight saving dates are corrected to the Southern Hemisphere rules.
 
-
-
 = 2.0.0 =
 
 * New brand graphics throughout: Help page feature cards and workflow overview, Preset Setup flow, trade pack banners, status tags, screen heading icons and the WordPress.org banner and icon.
@@ -695,13 +580,9 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Safer scripts and Plugin Check fixes, including escaped output on the pipeline screen.
 
-
-
 = 1.0.6 =
 
 * Request custom changes, Request Custom Modifications and Free Support now open an email to support@titanzero.io. The Help links pointed to the vendor help site.
-
-
 
 = 1.0.5 =
 
@@ -711,8 +592,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 
 * Readme and package checked against the WordPress.org plugin guidelines.
 
-
-
 = 1.0.3 =
 
 * Add-on files are grouped into folders: core, bookings, messaging, quotes and assistant. Core loads first, because it holds the base class the others extend.
@@ -720,8 +599,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * The add-on file list is built by its own class, TZFD_Addon_Loader, which has tests. Folders not on the list are never loaded.
 
 * No change for customers or settings. Every add-on loads and works as before.
-
-
 
 = 1.0.2 =
 
@@ -732,8 +609,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * The supervisor runs the same steps as a new booking, so bookings it retries are checked the same way.
 
 * No change to what customers see. Bookings are still saved as pending, checked, then approved by staff, or automatically when automatic approval is on.
-
-
 
 = 1.0.1 =
 
@@ -750,8 +625,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Fixed: AI assistant bookings were saved as drafts only. They are now created in the calendar.
 
 * Fixed: a slot that is taken now returns a clear message to the assistant so it can offer another time.
-
-
 
 = 1.0.0 =
 
@@ -778,7 +651,6 @@ Add-on settings now require authorised POST and nonce validation instead of stat
 * Status update emails go to the customer when an administrator changes a booking's status.
 
 * Every add-on in this version is free.
-
 
 == Upgrade Notice ==
 

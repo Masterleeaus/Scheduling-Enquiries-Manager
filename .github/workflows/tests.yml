@@ -300,6 +300,8 @@ jobs:
           if grep -q '^FAIL ' "$LOG"; then echo "Extra WordPress checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
           grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: the portal forgery checks must have run to their summary with no failure.
+          grep -q '^Summary (portal-csrf-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "portal-csrf-wp-tests.php did not run to a clean summary"; exit 1; }
       - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
         run: |
           cd "$WP_DIR"

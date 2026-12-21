@@ -4,7 +4,8 @@
  * refuse a forged or replayed request and change nothing. Runs inside WordPress as a guest, in-process:
  *   wp eval-file tests/runtime/portal-csrf-wp-tests.php
  * wp_die() and redirects are captured instead of ending the process. No mail is sent: wp_mail is captured.
- * Output: one line per check, "PASS|FAIL name -- detail", then a summary. Exit 1 on any failure. Not shipped.
+ * Output: one line per check, "PASS|FAIL name -- detail", then a summary. Like the other extra WordPress files it
+ * exits normally either way, so the CI step gates on FAIL lines and the files after this one still run. Not shipped.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -21,7 +22,7 @@ function tzsem_pc_check( $name, $ok, $detail = '' ) {
 if ( ! class_exists( 'TZSEM_Client_Portal' ) || ! class_exists( 'TZSEM_Scoped_Store' ) ) {
 	tzsem_pc_check( 'portal-csrf: client portal classes are loaded', false );
 	echo "Summary (portal-csrf-wp): 0 passed, 1 failed\n";
-	exit( 1 );
+	return;
 }
 
 /** Thrown by the captured wp_die() and redirect, so the handler stops where it would have exited. */
@@ -58,7 +59,8 @@ $pc_no_mail = static function ( $null ) use ( &$pc_mail ) {
 };
 add_filter( 'wp_die_handler', $pc_die, PHP_INT_MAX );
 add_filter( 'wp_die_ajax_handler', $pc_die, PHP_INT_MAX );
-add_filter( 'wp_redirect', $pc_redirect, PHP_INT_MAX, 2 );
+// WP-CLI hooks wp_redirect itself and answers false, so capture the location before it runs.
+add_filter( 'wp_redirect', $pc_redirect, PHP_INT_MIN, 2 );
 add_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
 
 $pc_saved = array( $_GET, $_POST, $_COOKIE, $_SERVER['REQUEST_METHOD'] ?? null );
@@ -176,10 +178,9 @@ delete_transient( $pc_ip_key );
 /* ---- Restore ---- */
 remove_filter( 'wp_die_handler', $pc_die, PHP_INT_MAX );
 remove_filter( 'wp_die_ajax_handler', $pc_die, PHP_INT_MAX );
-remove_filter( 'wp_redirect', $pc_redirect, PHP_INT_MAX );
+remove_filter( 'wp_redirect', $pc_redirect, PHP_INT_MIN );
 remove_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
 list( $_GET, $_POST, $_COOKIE ) = $pc_saved;
 if ( null === $pc_saved[3] ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $pc_saved[3]; }
 
 echo 'Summary (portal-csrf-wp): ' . $GLOBALS['tzsem_pc']['PASS'] . ' passed, ' . $GLOBALS['tzsem_pc']['FAIL'] . " failed\n";
-exit( $GLOBALS['tzsem_pc']['FAIL'] > 0 ? 1 : 0 );

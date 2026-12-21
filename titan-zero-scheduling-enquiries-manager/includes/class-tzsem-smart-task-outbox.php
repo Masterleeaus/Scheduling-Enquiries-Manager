@@ -5,10 +5,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZSEM_Smart_Task_Outbox {
     const HOOK = 'tzsem_smart_task_outbox_dispatch_v1';
     public static function table() { return TZSEM_Tables::checked_name( TZSEM_Tables::SMART_TASK_OUTBOX ); }
-    /** Explicit schema operation; call only after an authorised upgrade and backup. */
+    /** Administrator-triggered schema operation (for example a retry from an admin screen). */
     public static function install() {
-        global $wpdb;
         if ( ! current_user_can( 'manage_options' ) ) { return false; }
+        return self::create_schema();
+    }
+    /**
+     * Creates or updates the table with dbDelta. Idempotent. Called from plugin activation (fresh install and the
+     * reactivation that upgrades from 3.0.128) and from the local schema upgrade, like the other plugin tables, so
+     * an unattended or WP-CLI activation still gets it. Returns true when the required columns are present.
+     */
+    public static function create_schema() {
+        global $wpdb;
         if ( ! function_exists( 'dbDelta' ) ) { require_once ABSPATH . 'wp-admin/includes/upgrade.php'; }
         $collate = $wpdb->get_charset_collate();
         $sql = 'CREATE TABLE ' . self::table() . " (

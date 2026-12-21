@@ -245,6 +245,7 @@ tzsem_rt_ok( 'C2 no reminder when unverified, unapproved, opted out, or outside 
 
 $tzsem_outbox = TZSEM_Booking_Action_Outbox::table();
 tzsem_rt_ok( 'C3 reminder outbox table exists after activation (activation creates it)', TZSEM_Booking_Action_Outbox::installed(), 'table=' . $tzsem_outbox );
+tzsem_rt_ok( 'C3 finished Smart Task table exists after activation with its required columns', TZSEM_Smart_Task_Outbox::schema_ready(), 'table=' . TZSEM_Smart_Task_Outbox::table() );
 $tzsem_installed = TZSEM_Booking_Action_Outbox::installed() ? true : ( true === TZSEM_Booking_Action_Outbox::install() );
 tzsem_rt_ok( 'C4 outbox table installs for an administrator (explicit install)', $tzsem_installed, 'table=' . $tzsem_outbox );
 

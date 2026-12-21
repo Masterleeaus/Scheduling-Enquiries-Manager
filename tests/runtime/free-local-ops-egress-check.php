@@ -64,20 +64,9 @@ try {
 	fe_check( 'the local company scope is available', $fe_company > 0 );
 
 	// 1. Smart Task completion outbox: enqueue, dedupe, local terminal record, no retry.
-	// The outbox is an explicit schema operation (TZSEM_Smart_Task_Outbox::install(), administrator only) that
-	// activation does not run, so a fresh site has no table. Without it nothing can be queued at all. Create it
-	// here as an administrator would, and drop it again afterwards so the site is left as it was.
-	$fe_outbox_created = false;
-	if ( class_exists( 'TZSEM_Smart_Task_Outbox' ) && ! TZSEM_Smart_Task_Outbox::installed() ) {
-		$fe_saved_user = get_current_user_id();
-		$fe_admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
-		if ( ! empty( $fe_admins ) ) { wp_set_current_user( (int) $fe_admins[0] ); }
-		$fe_outbox_created = true === TZSEM_Smart_Task_Outbox::install();
-		wp_set_current_user( $fe_saved_user );
-		echo 'NOTE free-local-egress: the Smart Task outbox was not created by activation; created for this check' . "\n";
-	}
-	$fe_outbox_ready = class_exists( 'TZSEM_Smart_Task_Outbox' ) && TZSEM_Smart_Task_Outbox::installed();
-	fe_check( 'the Smart Task outbox table is available', $fe_outbox_ready, $fe_outbox_created ? 'created by an administrator for this check' : 'already installed' );
+	// Activation creates the outbox like the other plugin tables, so the archive install must already have it.
+	$fe_outbox_ready = class_exists( 'TZSEM_Smart_Task_Outbox' ) && TZSEM_Smart_Task_Outbox::schema_ready();
+	fe_check( 'the Smart Task outbox table was created by activation', $fe_outbox_ready );
 	if ( $fe_outbox_ready && $fe_company > 0 ) {
 		$fe_key   = 'free-egress-' . wp_generate_password( 12, false, false );
 		$fe_at    = gmdate( 'Y-m-d\TH:i:s\Z' );
@@ -93,10 +82,6 @@ try {
 		$fe_state = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT state FROM %i WHERE company_id = %d AND task_key = %s', $fe_table, $fe_company, $fe_key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness read
 		fe_check( 'a second dispatch does not retry the local record', 'local' === $fe_state && 0 === (int) $fe_again['retried'] && 0 === (int) $fe_again['accepted'], 'state=' . $fe_state );
 		$wpdb->delete( $fe_table, array( 'company_id' => $fe_company, 'task_key' => $fe_key ), array( '%d', '%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness cleanup
-	}
-	if ( $fe_outbox_created ) {
-		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', TZSEM_Smart_Task_Outbox::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange -- restore the disposable site
-		wp_clear_scheduled_hook( TZSEM_Smart_Task_Outbox::HOOK );
 	}
 	if ( class_exists( 'TZSEM_Smart_Tasks' ) && $fe_company > 0 ) {
 		$fe_report = TZSEM_Smart_Tasks::report_completed( $fe_company, 'booking.reminder_delivered', 'free-egress-direct-' . wp_generate_password( 10, false, false ), 120 );

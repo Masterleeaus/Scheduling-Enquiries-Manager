@@ -21,7 +21,7 @@ final class TZSEM_Standalone_Runtime {
     /** Upgrade existing standalone sites without requiring plugin reactivation. */
     public static function maybe_upgrade() {
         if ( ! current_user_can( 'manage_options' ) ) { return; }
-        if ( version_compare( (string) get_option( 'tzsem_local_schema_version', '0' ), '3', '>=' ) ) { return; }
+        if ( version_compare( (string) get_option( 'tzsem_local_schema_version', '0' ), '4', '>=' ) ) { return; }
         self::install();
     }
     public static function install() {
@@ -29,6 +29,8 @@ final class TZSEM_Standalone_Runtime {
         TZSEM_Local_Customers::install();
         TZSEM_Local_Services::install();
         if ( ! TZSEM_Local_Audit::install() ) { return; }
-        update_option( 'tzsem_local_schema_version', '3', false );
+        // Schema 4: the finished Smart Task table, for sites updated in place without reactivation.
+        if ( class_exists( 'TZSEM_Smart_Task_Outbox' ) && ! TZSEM_Smart_Task_Outbox::create_schema() ) { return; }
+        update_option( 'tzsem_local_schema_version', '4', false );
     }
 }

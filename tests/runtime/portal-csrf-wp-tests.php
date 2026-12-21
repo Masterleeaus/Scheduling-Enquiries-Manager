@@ -1,0 +1,185 @@
+<?php
+/**
+ * Customer portal forgery checks (issue #581): the one-time sign-in link, sign-out and the sign-in request each
+ * refuse a forged or replayed request and change nothing. Runs inside WordPress as a guest, in-process:
+ *   wp eval-file tests/runtime/portal-csrf-wp-tests.php
+ * wp_die() and redirects are captured instead of ending the process. No mail is sent: wp_mail is captured.
+ * Output: one line per check, "PASS|FAIL name -- detail", then a summary. Exit 1 on any failure. Not shipped.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	echo "FAIL harness -- not running inside WordPress (use wp eval-file)\n";
+	exit( 1 );
+}
+
+$GLOBALS['tzsem_pc'] = array( 'PASS' => 0, 'FAIL' => 0 );
+function tzsem_pc_check( $name, $ok, $detail = '' ) {
+	$GLOBALS['tzsem_pc'][ $ok ? 'PASS' : 'FAIL' ]++;
+	echo ( $ok ? 'PASS' : 'FAIL' ) . ' ' . $name . ( '' !== $detail ? ' -- ' . $detail : '' ) . "\n";
+}
+
+if ( ! class_exists( 'TZSEM_Client_Portal' ) || ! class_exists( 'TZSEM_Scoped_Store' ) ) {
+	tzsem_pc_check( 'portal-csrf: client portal classes are loaded', false );
+	echo "Summary (portal-csrf-wp): 0 passed, 1 failed\n";
+	exit( 1 );
+}
+
+/** Thrown by the captured wp_die() and redirect, so the handler stops where it would have exited. */
+final class TZSEM_Portal_Csrf_Stop extends Exception {
+	public $kind;
+	public $status;
+	public $body;
+	public function __construct( $kind, $status, $body ) {
+		parent::__construct( $kind );
+		$this->kind   = $kind;
+		$this->status = (int) $status;
+		$this->body   = (string) $body;
+	}
+}
+
+wp_set_current_user( 0 );
+$pc_company = (int) TZSEM_Scoped_Store::company_id();
+tzsem_pc_check( 'portal-csrf: the guest request resolves a company', $pc_company > 0, 'company=' . $pc_company );
+
+$pc_portal = new TZSEM_Client_Portal();
+$pc_mail   = 0;
+$pc_die    = static function () {
+	return static function ( $message, $title = '', $args = array() ) {
+		$status = is_array( $args ) && isset( $args['response'] ) ? $args['response'] : 500;
+		throw new TZSEM_Portal_Csrf_Stop( 'die', $status, is_scalar( $message ) ? $message : '' );
+	};
+};
+$pc_redirect = static function ( $location, $status ) {
+	throw new TZSEM_Portal_Csrf_Stop( 'redirect', $status, (string) $location );
+};
+$pc_no_mail = static function ( $null ) use ( &$pc_mail ) {
+	$pc_mail++;
+	return true;
+};
+add_filter( 'wp_die_handler', $pc_die, PHP_INT_MAX );
+add_filter( 'wp_die_ajax_handler', $pc_die, PHP_INT_MAX );
+add_filter( 'wp_redirect', $pc_redirect, PHP_INT_MAX, 2 );
+add_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
+
+$pc_saved = array( $_GET, $_POST, $_COOKIE, $_SERVER['REQUEST_METHOD'] ?? null );
+
+/** Runs one handler with a simulated request; returns the stop it ended with, or null if it returned. */
+$pc_run = static function ( $method, $handler, array $get, array $post, array $cookie ) use ( $pc_portal ) {
+	$_SERVER['REQUEST_METHOD'] = $method;
+	$_GET    = $get;
+	$_POST   = $post;
+	$_COOKIE = $cookie;
+	try {
+		$pc_portal->$handler();
+	} catch ( TZSEM_Portal_Csrf_Stop $stop ) {
+		return $stop;
+	}
+	return null;
+};
+$pc_is = static function ( $stop, $kind, $needle = '' ) {
+	return $stop instanceof TZSEM_Portal_Csrf_Stop && $kind === $stop->kind && ( '' === $needle || false !== strpos( $stop->body, $needle ) );
+};
+$pc_link = static function ( $token ) {
+	return get_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $token ) );
+};
+$pc_new_link = static function ( $email ) use ( $pc_company ) {
+	$token = wp_generate_password( 40, false, false );
+	set_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $token ), array( 'email' => $email, 'company_id' => $pc_company ), TZSEM_Client_Portal::LINK_TTL );
+	return $token;
+};
+$pc_sessions = static function () {
+	global $wpdb;
+	if ( wp_using_ext_object_cache() ) { return null; }
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read of stored transients.
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( '_transient_' . TZSEM_Client_Portal::SESSION_PREFIX ) . '%' ) );
+};
+$pc_email = 'portal-csrf-' . substr( md5( uniqid( '', true ) ), 0, 10 ) . '@example.test';
+$pc_login = TZSEM_Client_Portal::PARAM_LOGIN;
+
+/* ---- One-time sign-in link ---- */
+$pc_token = $pc_new_link( $pc_email );
+$pc_other = $pc_new_link( $pc_email );
+$pc_count = $pc_sessions();
+
+$stop = $pc_run( 'GET', 'handle_login_link', array( $pc_login => $pc_token ), array(), array() );
+tzsem_pc_check( 'L1 opening the emailed link shows a confirmation form', $pc_is( $stop, 'die', 'Sign in' ) && 200 === $stop->status );
+preg_match( '/name="_wpnonce" value="([^"]+)"/', $pc_is( $stop, 'die' ) ? $stop->body : '', $m );
+$pc_nonce = $m[1] ?? '';
+tzsem_pc_check( 'L1 the confirmation form carries a nonce', '' !== $pc_nonce );
+tzsem_pc_check( 'L1 opening the link does not use it up (prefetch safe)', is_array( $pc_link( $pc_token ) ) );
+tzsem_pc_check( 'L1 opening the link opens no session', $pc_count === $pc_sessions(), 'before=' . var_export( $pc_count, true ) );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_token, '_wpnonce' => 'forged' ), array() );
+tzsem_pc_check( 'L2 a confirmation with a forged nonce is sent to the expired notice', $pc_is( $stop, 'redirect', 'expired' ) );
+tzsem_pc_check( 'L2 a forged confirmation leaves the link unused and opens no session', is_array( $pc_link( $pc_token ) ) && $pc_count === $pc_sessions() );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_token ), array() );
+tzsem_pc_check( 'L3 a confirmation with no nonce is refused', $pc_is( $stop, 'redirect', 'expired' ) && is_array( $pc_link( $pc_token ) ) );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_other, '_wpnonce' => $pc_nonce ), array() );
+tzsem_pc_check( 'L4 a nonce issued for one link cannot confirm another link', $pc_is( $stop, 'redirect', 'expired' ) && is_array( $pc_link( $pc_other ) ) && $pc_count === $pc_sessions() );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => 'NoSuchToken' . substr( md5( uniqid( '', true ) ), 0, 20 ), '_wpnonce' => $pc_nonce ), array() );
+tzsem_pc_check( 'L5 an unknown token is refused', $pc_is( $stop, 'redirect', 'expired' ) && $pc_count === $pc_sessions() );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_token, '_wpnonce' => $pc_nonce ), array() );
+tzsem_pc_check( 'L6 the confirmed link signs in and returns to the portal', $pc_is( $stop, 'redirect' ) && false === strpos( $stop->body, 'expired' ) );
+tzsem_pc_check( 'L6 the confirmed link is used up', false === $pc_link( $pc_token ) );
+tzsem_pc_check( 'L6 exactly one session is opened', null === $pc_count || $pc_count + 1 === $pc_sessions(), 'after=' . var_export( $pc_sessions(), true ) );
+
+$stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_token, '_wpnonce' => $pc_nonce ), array() );
+tzsem_pc_check( 'L7 replaying the same confirmation is refused', $pc_is( $stop, 'redirect', 'expired' ) && ( null === $pc_count || $pc_count + 1 === $pc_sessions() ) );
+delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $pc_other ) );
+
+/* ---- Sign-out ---- */
+$pc_session = TZSEM_Client_Portal::open_session( array( 'email' => $pc_email, 'company_id' => $pc_company ) );
+$pc_victim  = TZSEM_Client_Portal::open_session( array( 'email' => 'other-' . $pc_email, 'company_id' => $pc_company ) );
+$pc_alive   = static function ( $session ) {
+	return is_array( get_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $session ) ) );
+};
+$pc_proof   = static function ( $session ) {
+	return hash_hmac( 'sha256', 'logout|' . $session, wp_salt( 'auth' ) );
+};
+$pc_cookie  = array( TZSEM_Client_Portal::COOKIE => $pc_session );
+$pc_out     = wp_create_nonce( TZSEM_Client_Portal::NONCE_LOGOUT );
+$pc_action  = TZSEM_Client_Portal::PARAM_LOGOUT;
+
+$stop = $pc_run( 'GET', 'handle_logout', array( 'action' => $pc_action, '_wpnonce' => $pc_out ), array(), $pc_cookie );
+tzsem_pc_check( 'O1 a sign-out link opened with GET is refused', $pc_is( $stop, 'die' ) && 403 === $stop->status && $pc_alive( $pc_session ) );
+
+$stop = $pc_run( 'POST', 'handle_logout', array(), array( 'action' => $pc_action, '_wpnonce' => 'forged', 'tzsem_logout_proof' => $pc_proof( $pc_session ) ), $pc_cookie );
+tzsem_pc_check( 'O2 a sign-out with a forged nonce is refused', $pc_is( $stop, 'die' ) && 403 === $stop->status && $pc_alive( $pc_session ) );
+
+$stop = $pc_run( 'POST', 'handle_logout', array(), array( 'action' => $pc_action, '_wpnonce' => $pc_out ), $pc_cookie );
+tzsem_pc_check( 'O3 a cross-site sign-out with the shared guest nonce but no session proof is refused', $pc_is( $stop, 'die' ) && 403 === $stop->status && $pc_alive( $pc_session ) );
+
+$stop = $pc_run( 'POST', 'handle_logout', array(), array( 'action' => $pc_action, '_wpnonce' => $pc_out, 'tzsem_logout_proof' => $pc_proof( $pc_victim ) ), $pc_cookie );
+tzsem_pc_check( 'O4 a proof made for another session is refused', $pc_is( $stop, 'die' ) && 403 === $stop->status && $pc_alive( $pc_session ) && $pc_alive( $pc_victim ) );
+
+$stop = $pc_run( 'POST', 'handle_logout', array(), array( 'action' => $pc_action, '_wpnonce' => $pc_out, 'tzsem_logout_proof' => $pc_proof( $pc_session ) ), $pc_cookie );
+tzsem_pc_check( 'O5 a genuine sign-out ends only that session', $pc_is( $stop, 'redirect' ) && ! $pc_alive( $pc_session ) && $pc_alive( $pc_victim ) );
+delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $pc_victim ) );
+
+/* ---- Sign-in request ---- */
+$pc_ip_key = TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::IP_THROTTLE_PREFIX, md5( '198.51.100.7' ) );
+delete_transient( $pc_ip_key );
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+$pc_mail = 0;
+$stop = $pc_run( 'GET', 'handle_request', array( 'action' => TZSEM_Client_Portal::ACTION_REQUEST, 'email' => $pc_email ), array(), array() );
+tzsem_pc_check( 'Q1 a sign-in request sent with GET is refused', $pc_is( $stop, 'die' ) && 405 === $stop->status && 0 === $pc_mail );
+
+$stop = $pc_run( 'POST', 'handle_request', array(), array( 'action' => TZSEM_Client_Portal::ACTION_REQUEST, '_wpnonce' => 'forged', 'email' => $pc_email ), array() );
+tzsem_pc_check( 'Q2 a cross-site sign-in request with a forged nonce is refused', $pc_is( $stop, 'redirect', 'invalid' ) );
+tzsem_pc_check( 'Q2 a forged sign-in request sends no mail and does not use the address limit', 0 === $pc_mail && false === get_transient( $pc_ip_key ) );
+delete_transient( $pc_ip_key );
+
+/* ---- Restore ---- */
+remove_filter( 'wp_die_handler', $pc_die, PHP_INT_MAX );
+remove_filter( 'wp_die_ajax_handler', $pc_die, PHP_INT_MAX );
+remove_filter( 'wp_redirect', $pc_redirect, PHP_INT_MAX );
+remove_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
+list( $_GET, $_POST, $_COOKIE ) = $pc_saved;
+if ( null === $pc_saved[3] ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $pc_saved[3]; }
+
+echo 'Summary (portal-csrf-wp): ' . $GLOBALS['tzsem_pc']['PASS'] . ' passed, ' . $GLOBALS['tzsem_pc']['FAIL'] . " failed\n";
+exit( $GLOBALS['tzsem_pc']['FAIL'] > 0 ? 1 : 0 );

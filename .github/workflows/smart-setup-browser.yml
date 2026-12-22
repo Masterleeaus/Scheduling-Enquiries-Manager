@@ -1,0 +1,70 @@
+name: Smart setup browser
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  onboarding:
+    name: Installed ZIP Smart setup (responsive, no JavaScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-root
+          MARIADB_DATABASE: wp_setup
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: fixture-only
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      WP_URL: http://localhost:8092
+      TZSEM_SETUP_ADMIN: setupadmin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Provision disposable WordPress and the built ZIP
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o wordpress.zip https://wordpress.org/latest.zip
+          unzip -q wordpress.zip
+          mkdir -p "$RUNNER_TEMP/candidate"
+          bash "$GITHUB_WORKSPACE/tools/release/build-zip.sh" "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/candidate/titan-zero-scheduling-enquiries-manager.zip"
+          SHA="$(sha256sum "$RUNNER_TEMP/candidate/titan-zero-scheduling-enquiries-manager.zip" | awk '{print $1}')"
+          echo "Installed candidate SHA256: $SHA"
+          PASS="setup_$(openssl rand -hex 16)"
+          echo "::add-mask::$PASS"
+          echo "TZSEM_SETUP_PASS=$PASS" >> "$GITHUB_ENV"
+          WP="$RUNNER_TEMP/wordpress"
+          php wp-cli.phar --path="$WP" config create --dbname=wp_setup --dbuser=fixture --dbpass=fixture-only --dbhost=127.0.0.1:3306 --skip-check
+          php wp-cli.phar --path="$WP" core install --url="$WP_URL" --title="Setup fixture" --admin_user="$TZSEM_SETUP_ADMIN" --admin_password="$PASS" --admin_email=setup@example.test --skip-email
+          php wp-cli.phar --path="$WP" plugin install "$RUNNER_TEMP/candidate/titan-zero-scheduling-enquiries-manager.zip" --activate
+          php wp-cli.phar --path="$WP" --user=1 eval '$l = array("tzsem-Onboarding","tzsem-DashboardWidget"); TZSEM_Scoped_Store::update("tz_sem_addons_active_list", $l); update_option("tz_sem_addons_active_list", $l);'
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/setup-browser" --no-save --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/setup-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise all setup stages using the real admin UI
+        run: |
+          set -euo pipefail
+          php -S localhost:8092 -t "$RUNNER_TEMP/wordpress" > "$RUNNER_TEMP/setup-php.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS "$WP_URL/wp-login.php" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$WP_URL/wp-login.php" >/dev/null
+          NODE_PATH="$RUNNER_TEMP/setup-browser/node_modules" node tests/runtime/smart-setup-browser.cjs

@@ -67,3 +67,21 @@ body.tzsem-screen .tzsem-quick-steps li {padding:12px;border:1px solid #4d718b;b
 body.tzsem-screen .tzsem-quick-steps li.is-current {border-color:#00cfe8;font-weight:700;}
 body.tzsem-screen .tzsem-quick-setup :is(input,select,textarea) {max-width:100%;}
 @media(max-width:600px){body.tzsem-screen .tzsem-quick-steps{grid-template-columns:1fr;}}
+
+/* Keep long business/service names and translated action labels within the setup card. */
+body.tzsem-screen #wpbody-content .wrap.tzsem-quick-setup {
+    width:auto;
+    max-width:900px;
+    min-width:0;
+    overflow-wrap:anywhere;
+}
+body.tzsem-screen .tzsem-quick-setup .button {
+    max-width:100%;
+    height:auto;
+    white-space:normal;
+    overflow-wrap:anywhere;
+}
+body.tzsem-screen .tzsem-quick-setup :is(input,select,textarea) {
+    box-sizing:border-box;
+    min-width:0;
+}

@@ -1205,8 +1205,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
         {
             if ( ! current_user_can( 'tz_sem_access' ) ) return;
             TZSEM_Admin_Menu::render_settings_tabs( 'presets' );
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only step selector for display; each step's save is nonce-protected.
             // Issue #558: a link with no step opens Smart setup for administrators; explicit step URLs are unchanged.
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only step selector for display; each step's save is nonce-protected.
             $step  = sanitize_key( sanitize_text_field( wp_unslash( $_GET['step'] ?? ( current_user_can( 'manage_options' ) ? 'quick' : '1' ) ) ) );
             $draft = self::draft();
             $packs = TZSEM_Vertical_Packs::available();

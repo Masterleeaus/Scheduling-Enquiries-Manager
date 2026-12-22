@@ -23,7 +23,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const findings = [];
 const seen = new Set();
 function note(kind, screen, width, detail) {
-  const key = `${kind}|${screen}|${detail}`;
+  const key = `${kind}|${screen}|${width}|${detail}`;
   const line = `FINDING ${kind} [${screen} @${width}px] ${detail}`;
   if (seen.has(key)) return;
   seen.add(key);
@@ -98,21 +98,14 @@ async function overflow(page, scope) {
   }, scope);
 }
 
+// Describes the focused element and tags it with a number, so two links with the same tag are told apart.
 async function describeFocus(page) {
   return page.evaluate(() => {
     const el = document.activeElement;
     if (!el || el === document.body) return null;
+    if (!el.dataset.tzsemSc) el.dataset.tzsemSc = String(document.querySelectorAll('[data-tzsem-sc]').length + 1);
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    const outline = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
-    const shadow = cs.boxShadow && cs.boxShadow !== 'none';
-    // A visually hidden control (common for toggles) is fine if a sibling or its label shows focus.
-    let helper = false;
-    const sib = el.nextElementSibling;
-    if (sib) {
-      const ss = getComputedStyle(sib);
-      helper = (ss.outlineStyle !== 'none' && parseFloat(ss.outlineWidth) > 0) || (ss.boxShadow && ss.boxShadow !== 'none');
-    }
     const id = el.id ? `#${el.id}` : '';
     const nm = el.getAttribute('name') ? `[name=${el.getAttribute('name')}]` : '';
     const txt = (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -120,15 +113,39 @@ async function describeFocus(page) {
     for (let p = el; p; p = p.parentElement) {
       if (p.id === 'wpbody-content' || p.tagName === 'MAIN') { inScope = true; break; }
     }
+    const hidden = !(r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05);
+    // A visually hidden control (a styled switch or checkbox) shows focus on its label, so measure the label.
+    let box = el;
+    if (hidden) {
+      const lab = el.closest('label') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`));
+      if (lab) box = lab;
+    }
+    const b = box.getBoundingClientRect();
     return {
-      key: `${el.tagName.toLowerCase()}${id}${nm}`,
+      key: el.dataset.tzsemSc,
       label: `${el.tagName.toLowerCase()}${id}${nm}${txt ? ` "${txt}"` : ''}`,
-      visible: r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05,
-      offscreen: r.bottom < -5 || r.right < -5,
-      indicator: outline || shadow || helper,
+      hidden: hidden && box === el,
+      offscreen: b.bottom < -5 || b.right < -5 || b.top > window.innerHeight + 5,
+      clip: { x: Math.max(0, b.left - 6), y: Math.max(0, b.top - 6), width: Math.max(4, Math.min(b.width + 12, window.innerWidth)), height: Math.max(4, Math.min(b.height + 12, window.innerHeight)) },
       inScope,
     };
   });
+}
+
+// True when the element looks the same focused and unfocused: no visible focus indicator.
+async function focusLooksSame(page, f) {
+  try {
+    const clip = f.clip;
+    if (clip.x + clip.width > page.viewportSize().width) clip.width = Math.max(4, page.viewportSize().width - clip.x);
+    if (clip.y + clip.height > page.viewportSize().height) clip.height = Math.max(4, page.viewportSize().height - clip.y);
+    const on = await page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    const off = await page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
+    await page.evaluate(k => { const el = document.querySelector(`[data-tzsem-sc="${k}"]`); if (el) el.focus({ preventScroll: true }); }, f.key);
+    return on.equals(off);
+  } catch (e) {
+    return false;
+  }
 }
 
 async function keyboardWalk(page, screen, width) {
@@ -138,23 +155,22 @@ async function keyboardWalk(page, screen, width) {
     t.tabIndex = -1; t.id = 'tzsem-screen-check-start';
     root.prepend(t); t.focus();
   }, screen.scope);
-  const order = [];
-  let reachedEnd = false;
+  const visited = new Set();
+  let last = null;
+  let stops = 0;
   for (let i = 0; i < MAX_TABS; i++) {
     await page.keyboard.press('Tab');
     const f = await describeFocus(page);
     if (!f) continue;
-    if (!f.inScope) { reachedEnd = true; break; }
-    if (order.length > 3 && order[order.length - 1] === f.key && order[order.length - 2] === f.key) {
-      note('focus-stuck', screen.name, width, `focus stays on ${f.label}`);
-      break;
-    }
-    order.push(f.key);
-    if (!f.visible && !f.offscreen) note('focus-invisible', screen.name, width, `focus lands on a hidden element ${f.label}`);
-    else if (f.offscreen) note('focus-offscreen', screen.name, width, `focus moves off screen to ${f.label}`);
-    else if (!f.indicator) note('no-focus-ring', screen.name, width, `no visible focus indicator on ${f.label}`);
+    if (!f.inScope) break;
+    if (f.key === last) { note('focus-stuck', screen.name, width, `Tab does not move on from ${f.label}`); break; }
+    if (visited.has(f.key)) { note('focus-loop', screen.name, width, `Tab cycles back to ${f.label}`); break; }
+    visited.add(f.key); last = f.key; stops++;
+    if (f.hidden) { note('focus-invisible', screen.name, width, `focus lands on a hidden element ${f.label}`); continue; }
+    if (f.offscreen) { note('focus-offscreen', screen.name, width, `focus moves off screen to ${f.label}`); continue; }
+    if (await focusLooksSame(page, f)) note('no-focus-ring', screen.name, width, `no visible change when ${f.label} has focus`);
   }
-  if (!reachedEnd && order.length >= MAX_TABS) note('long-tab-order', screen.name, width, `more than ${MAX_TABS} tab stops in the screen`);
+  if (stops >= MAX_TABS) note('long-tab-order', screen.name, width, `more than ${MAX_TABS} tab stops in the screen`);
   // Controls a mouse user can reach but the keyboard cannot.
   const unreachable = await page.evaluate(sel => {
     const root = document.querySelector(sel) || document.body;
@@ -171,7 +187,7 @@ async function keyboardWalk(page, screen, width) {
     return out.slice(0, 8);
   }, screen.scope);
   for (const u of unreachable) note('not-keyboard-reachable', screen.name, width, u);
-  return order.length;
+  return stops;
 }
 
 async function checkScreen(context, screen) {

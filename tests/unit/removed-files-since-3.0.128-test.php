@@ -71,7 +71,13 @@ foreach ( $files as $file ) {
 	if ( in_array( $file->getFilename(), $release_notes, true ) ) { continue; }
 	$body = (string) file_get_contents( $file->getPathname() );
 	foreach ( $removed as $rel ) {
-		foreach ( array_unique( array( basename( $rel ), basename( $renamed( $rel ) ) ) ) as $base ) {
+		// A generic name (index.html, the empty index page every WordPress folder may carry) is matched with its
+		// folder, as assistant/index.html, so a new protective index page elsewhere is not read as loading it.
+		$names = array( basename( $rel ), basename( $renamed( $rel ) ) );
+		if ( 'index.html' === basename( $rel ) ) {
+			$names = array( basename( dirname( $rel ) ) . '/index.html' );
+		}
+		foreach ( array_unique( $names ) as $base ) {
 			if ( strpos( $body, $base ) !== false ) {
 				$hits[] = substr( $file->getPathname(), strlen( $plugin ) + 1 ) . ' names ' . $base;
 			}

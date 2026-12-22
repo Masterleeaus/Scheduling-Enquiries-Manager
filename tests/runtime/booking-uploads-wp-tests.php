@@ -49,7 +49,11 @@ $bu_company = (int) TZSEM_Scoped_Store::company_id();
 $bu_base = $bu_U::base_dir();
 $bu_name = (string) get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' );
 tzsem_bu_check( 'D1 the private folder is created under uploads with an unguessable name', '' !== $bu_base && is_dir( $bu_base ) && 1 === preg_match( '/^tzsem-private-[a-z0-9]{24}$/', $bu_name ) && false !== strpos( $bu_base, $bu_name ), $bu_name );
-tzsem_bu_check( 'D1 the folder has Apache and IIS deny rules and an empty index', is_file( $bu_base . '/.htaccess' ) && false !== strpos( (string) file_get_contents( $bu_base . '/.htaccess' ), 'Require all denied' ) && is_file( $bu_base . '/web.config' ) && is_file( $bu_base . '/index.php' ) );
+$bu_guarded = static function ( $dir ) {
+	return is_dir( $dir ) && is_file( $dir . '/.htaccess' ) && false !== strpos( (string) file_get_contents( $dir . '/.htaccess' ), 'Require all denied' ) &&
+		is_file( $dir . '/web.config' ) && is_file( $dir . '/index.php' ) && is_file( $dir . '/index.html' ) && '' === (string) file_get_contents( $dir . '/index.html' );
+};
+tzsem_bu_check( 'D1 the folder has Apache and IIS deny rules and empty index pages', $bu_guarded( $bu_base ) );
 tzsem_bu_check( 'D1 asking again reuses the same folder', $bu_base === $bu_U::base_dir() );
 
 /* ---- Real content check ---- */
@@ -69,6 +73,7 @@ $bu_pending = array( 'fieldname7' => array( array( 'name' => 'kitchen.png', 'mim
 $bu_staged  = $bu_U::stage( $bu_pending );
 $bu_id      = is_array( $bu_staged ) ? ( $bu_staged['refs']['fieldname7'][0]['id'] ?? '' ) : '';
 tzsem_bu_check( 'S1 photos are staged privately before the booking is written', is_array( $bu_staged ) && is_file( $bu_base . '/staging/' . $bu_staged['token'] . '/' . $bu_id . '.upload' ) );
+tzsem_bu_check( 'D2 the staging folder and this upload\'s staging folder are guarded too', $bu_guarded( $bu_base . '/staging' ) && is_array( $bu_staged ) && $bu_guarded( $bu_base . '/staging/' . $bu_staged['token'] ) );
 tzsem_bu_check( 'S1 the stored file name has no image extension', '' !== $bu_id && false === strpos( implode( ',', (array) glob( $bu_base . '/staging/*/*' ) ), '.png' ) );
 
 $bu_email = 'uploads-' . substr( md5( uniqid( '', true ) ), 0, 10 ) . '@example.test';
@@ -81,6 +86,10 @@ $bu_insert = static function ( $email, array $refs ) use ( $wpdb, $bu_table, $bu
 };
 $bu_booking = $bu_insert( $bu_email, is_array( $bu_staged ) ? $bu_staged['refs'] : array() );
 tzsem_bu_check( 'S2 saving the booking moves its photos into its own folder', true === $bu_U::commit( $bu_staged['token'], $bu_booking ) && '' !== $bu_U::file_path( $bu_booking, $bu_id ) && ! is_dir( $bu_base . '/staging/' . $bu_staged['token'] ) );
+$bu_folder = $bu_U::booking_folder( $bu_booking );
+tzsem_bu_check( 'D3 the booking\'s folder is guarded', '' !== $bu_folder && $bu_guarded( $bu_folder ) );
+tzsem_bu_check( 'D4 the booking\'s folder name is a keyed hash, not the booking number', 1 === preg_match( '/\/b-[a-f0-9]{32}$/', $bu_folder ) && ! is_dir( $bu_base . '/b' . $bu_booking ) && false === strpos( basename( $bu_folder ), (string) $bu_booking ), basename( $bu_folder ) );
+tzsem_bu_check( 'D4 neighbouring booking numbers get unrelated folder names', $bu_U::booking_folder( $bu_booking + 1 ) !== $bu_folder && 1 === preg_match( '/\/b-[a-f0-9]{32}$/', $bu_U::booking_folder( $bu_booking + 1 ) ) );
 tzsem_bu_check( 'S3 a path-like file id resolves to nothing', '' === $bu_U::file_path( $bu_booking, '../../wp-config' ) && '' === $bu_U::file_path( $bu_booking, str_repeat( 'f', 32 ) ) );
 
 $bu_nonce = wp_create_nonce( TZSEM_Booking_Uploads::ACTION . '_' . $bu_booking . '_' . $bu_id );
@@ -113,7 +122,7 @@ tzsem_bu_check( 'E1 the privacy export lists the photo by name, type and size', 
 
 /* ---- Removal ---- */
 do_action( 'tzsem_item_deleted', $bu_booking );
-tzsem_bu_check( 'R1 deleting a booking removes its photos', '' === $bu_U::file_path( $bu_booking, $bu_id ) && ! is_dir( $bu_base . '/b' . $bu_booking ) );
+tzsem_bu_check( 'R1 deleting a booking removes its photos', '' === $bu_U::file_path( $bu_booking, $bu_id ) && ! is_dir( $bu_folder ) );
 $wpdb->delete( $bu_table, array( 'id' => $bu_booking ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test cleanup.
 
 $bu_staged2  = $bu_U::stage( $bu_pending );
@@ -121,7 +130,8 @@ $bu_booking2 = $bu_insert( $bu_email, $bu_staged2['refs'] );
 $bu_U::commit( $bu_staged2['token'], $bu_booking2 );
 $bu_id2      = $bu_staged2['refs']['fieldname7'][0]['id'];
 $bu_erase    = TZSEM_Privacy_Exporter::erase( $bu_email, 1 );
-tzsem_bu_check( 'R2 the privacy erase tool removes the booking and its photos', ! empty( $bu_erase['items_removed'] ) && '' === $bu_U::file_path( $bu_booking2, $bu_id2 ) && ! is_dir( $bu_base . '/b' . $bu_booking2 ) );
+$bu_folder2  = $bu_U::booking_folder( $bu_booking2 );
+tzsem_bu_check( 'R2 the privacy erase tool removes the booking and its photos', ! empty( $bu_erase['items_removed'] ) && '' === $bu_U::file_path( $bu_booking2, $bu_id2 ) && '' !== $bu_folder2 && ! is_dir( $bu_folder2 ) );
 
 $bu_staged3 = $bu_U::stage( $bu_pending );
 $bu_U::discard( $bu_staged3['token'] );

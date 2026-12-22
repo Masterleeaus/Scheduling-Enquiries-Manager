@@ -4,11 +4,14 @@
  *
  * Free and local: files stay on this site and nothing is sent anywhere.
  *   - Only JPEG, PNG and WebP images, checked by content, up to MAX_BYTES each and MAX_FILES per field.
- *   - Stored under the uploads folder in a private folder with an unguessable name, deny rules for Apache and IIS,
- *     an empty index, and file names with no image extension, so a web server never runs or lists them.
+ *   - Stored under the uploads folder in a private folder with an unguessable name. Every folder the plugin makes
+ *     there (the private folder, staging folders and each booking's folder) gets deny rules for Apache and IIS and
+ *     empty index.php and index.html pages, so a server with folder listing on shows nothing. Each booking's
+ *     folder name is a keyed hash of the booking number, so it cannot be guessed by counting booking numbers.
+ *     File names are random and have no image extension, so a web server never runs them.
  *   - Staff with the plugin's page capability open a file through an authenticated, nonce-checked admin request
  *     for a booking of their own business. No public URL exists.
- *   - Files are kept per booking (b<booking id>) and removed with the booking, by privacy erase, by "delete all",
+ *   - Files are kept per booking (b-<keyed hash>) and removed with the booking, by privacy erase, by "delete all",
  *     and on uninstall when the site opts in to deleting its data.
  * The booking record keeps a plain-text summary in the field (file names) and the file list under REFS_KEY.
  */
@@ -20,6 +23,7 @@ final class TZSEM_Booking_Uploads {
     const MAX_BYTES    = 5242880; // 5 MB per file.
     const MAX_FILES    = 5;       // Per field, when the field allows several files.
     const DIR_OPTION   = 'tzsem_private_uploads_dir';
+    const KEY_OPTION   = 'tzsem_private_uploads_key';
     const ACTION       = 'tzsem_booking_file';
     const STAGING_TTL  = 86400;
     const FILE_SUFFIX  = '.upload';
@@ -217,23 +221,37 @@ final class TZSEM_Booking_Uploads {
         return $dir;
     }
 
-    /** Creates a folder with deny rules for Apache and IIS and an empty index. Returns false when it cannot. */
+    /** Per-site secret for booking folder names. '' when it does not exist and $create is false. */
+    private static function key( $create = true ) {
+        $key = get_option( self::KEY_OPTION, '' );
+        if ( is_string( $key ) && 1 === preg_match( '/^[a-f0-9]{64}$/D', $key ) ) { return $key; }
+        if ( ! $create ) { return ''; }
+        $key = bin2hex( random_bytes( 32 ) );
+        update_option( self::KEY_OPTION, $key, false );
+        return $key;
+    }
+
+    /** Creates a folder with deny rules for Apache and IIS and empty index pages. Returns false when it cannot. */
     private static function protect( $dir ) {
         if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) { return false; }
         $files = array(
             '.htaccess'  => "# Scheduling & Enquiries Manager private uploads.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n",
             'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n",
             'index.php'  => "<?php\n// Silence is golden.\n",
+            'index.html' => '',
         );
         foreach ( $files as $file => $content ) {
             $path = $dir . '/' . $file;
-            if ( ! file_exists( $path ) && false === file_put_contents( $path, $content ) ) { return false; } // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- small fixed protection files in the plugin's own private folder.
+            if ( ! file_exists( $path ) && false === @file_put_contents( $path, $content ) ) { return false; } // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- small fixed protection files in the plugin's own private folder.
         }
         return true;
     }
 
-    private static function booking_dir( $base, $booking_id ) {
-        return $base . '/b' . (int) $booking_id;
+    /** A booking's folder: a keyed hash of its number, never the number itself. '' when there is no key. */
+    private static function booking_dir( $base, $booking_id, $create_key = false ) {
+        $key = self::key( $create_key );
+        if ( '' === $key || (int) $booking_id < 1 ) { return ''; }
+        return $base . '/b-' . substr( hash_hmac( 'sha256', 'booking|' . (int) $booking_id, $key ), 0, 32 );
     }
 
     /**
@@ -247,7 +265,10 @@ final class TZSEM_Booking_Uploads {
         self::sweep_staging( $base );
         $token = bin2hex( random_bytes( 16 ) );
         $dir   = $base . '/staging/' . $token;
-        if ( ! wp_mkdir_p( $dir ) ) { return null; }
+        if ( ! self::protect( $base . '/staging' ) || ! self::protect( $dir ) ) {
+            self::remove_tree( $dir );
+            return null;
+        }
         $refs = array();
         foreach ( $pending as $field => $files ) {
             foreach ( $files as $file ) {
@@ -281,12 +302,13 @@ final class TZSEM_Booking_Uploads {
         $base = self::base_dir();
         if ( '' === $base ) { return false; }
         $from = $base . '/staging/' . $token;
-        $to   = self::booking_dir( $base, $booking_id );
-        if ( ! is_dir( $from ) ) { return false; }
+        $to   = self::booking_dir( $base, $booking_id, true );
+        if ( '' === $to || ! is_dir( $from ) ) { return false; }
+        // The staging folder already holds its deny files and index pages, so a whole-folder move keeps them.
         if ( ! is_dir( $to ) ) {
-            if ( @rename( $from, $to ) ) { return true; } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- same-filesystem move inside the private folder; failure falls back below.
-            if ( ! wp_mkdir_p( $to ) ) { return false; }
+            if ( @rename( $from, $to ) ) { return self::protect( $to ); } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- same-filesystem move inside the private folder; failure falls back below.
         }
+        if ( ! self::protect( $to ) ) { return false; }
         $ok = true;
         foreach ( (array) glob( $from . '/*' . self::FILE_SUFFIX ) as $file ) {
             $ok = @rename( $file, $to . '/' . basename( $file ) ) && $ok; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- see above.
@@ -315,8 +337,9 @@ final class TZSEM_Booking_Uploads {
     public static function file_path( $booking_id, $id ) {
         if ( ! self::valid_id( $id ) || (int) $booking_id < 1 ) { return ''; }
         $base = self::base_dir( false );
-        if ( '' === $base ) { return ''; }
-        $path = self::booking_dir( $base, $booking_id ) . '/' . $id . self::FILE_SUFFIX;
+        $dir  = '' !== $base ? self::booking_dir( $base, $booking_id ) : '';
+        if ( '' === $dir ) { return ''; }
+        $path = $dir . '/' . $id . self::FILE_SUFFIX;
         $real = realpath( $path );
         $root = realpath( $base );
         return ( false !== $real && false !== $root && 0 === strpos( $real, $root . DIRECTORY_SEPARATOR ) && is_file( $real ) ) ? $real : '';
@@ -327,7 +350,14 @@ final class TZSEM_Booking_Uploads {
         $booking_id = (int) $booking_id;
         if ( $booking_id < 1 ) { return; }
         $base = self::base_dir( false );
-        if ( '' !== $base ) { self::remove_tree( self::booking_dir( $base, $booking_id ) ); }
+        $dir  = '' !== $base ? self::booking_dir( $base, $booking_id ) : '';
+        if ( '' !== $dir ) { self::remove_tree( $dir ); }
+    }
+
+    /** Where a booking's photos are kept, for tests and diagnostics. '' when the folder cannot be named. */
+    public static function booking_folder( $booking_id ) {
+        $base = self::base_dir( false );
+        return '' !== $base ? self::booking_dir( $base, $booking_id ) : '';
     }
 
     /** Removes the files of several bookings, for deletes that bypass tzsem_item_deleted. */

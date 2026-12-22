@@ -115,7 +115,7 @@ if ( 'schema' === $tzsem_phase ) {
 	}
 	echo ( '' !== $tzsem_want && $tzsem_want === $tzsem_read ? 'PASS' : 'FAIL' ) . ' plugin header version is ' . esc_html( $tzsem_want ) . ' (read ' . esc_html( $tzsem_read ) . ")\n";
 	if ( '1' === getenv( 'TZSEM_RT_CHECK_TABLES' ) ) {
-		foreach ( array( 'tz_bookings', 'tz_slot_holds', 'tz_calls', 'tz_call_events', 'tz_booking_actions' ) as $tzsem_bare ) {
+		foreach ( array( 'tz_bookings', 'tz_slot_holds', 'tz_calls', 'tz_call_events', 'tz_booking_actions', 'tz_smart_task_outbox' ) as $tzsem_bare ) {
 			$tzsem_has = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->prefix . $tzsem_bare ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- schema check, must not be cached
 			echo ( $tzsem_has ? 'PASS' : 'FAIL' ) . ' table ' . esc_html( $tzsem_bare ) . " present after activation\n";
 		}

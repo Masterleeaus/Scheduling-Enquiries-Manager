@@ -122,7 +122,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
             <tbody>
                 <tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Block spam bots','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tz_sem_honeypot"><?php esc_html_e('Block spam bots','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="tz_sem_honeypot" name="tz_sem_honeypot">
@@ -135,7 +135,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
                 <tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Store user\'s IP address?','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tz_sem_storeip"><?php esc_html_e('Store user\'s IP address?','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="tz_sem_storeip" name="tz_sem_storeip">
@@ -147,7 +147,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
                 <tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Admin language','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tz_sem_admin_language"><?php esc_html_e('Admin language','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="tz_sem_admin_language" name="tz_sem_admin_language">
@@ -234,17 +234,17 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
      <input name="nonce" type="hidden" value="<?php echo esc_attr($tzsem_nonce); ?>" />
      <table class="form-table">
         <tr valign="top">
-        <td scope="row" colspan="2"><strong><?php esc_html_e('Send reports automatically?','titan-zero-scheduling-enquiries-manager'); ?></strong>
+        <td scope="row" colspan="2"><label for="tzsem-set-tz_sem_rep_enable"><strong><?php esc_html_e('Send reports automatically?','titan-zero-scheduling-enquiries-manager'); ?></strong></label>
           <?php $tzsem_option = get_option('tz_sem_rep_enable', 'no'); ?>
-          <select name="tz_sem_rep_enable">
+          <select id="tzsem-set-tz_sem_rep_enable" name="tz_sem_rep_enable">
            <option value="no"<?php if ($tzsem_option == 'no' || $tzsem_option == '') echo ' selected'; ?>><?php esc_html_e('No','titan-zero-scheduling-enquiries-manager'); ?></option>
            <option value="yes"<?php if ($tzsem_option == 'yes') echo ' selected'; ?>><?php esc_html_e('Yes','titan-zero-scheduling-enquiries-manager'); ?></option>
           </select>
           &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;
-          <strong><?php esc_html_e('Send a report every','titan-zero-scheduling-enquiries-manager'); ?>:</strong> <input type="text" name="tz_sem_rep_days" size="1" value="<?php echo esc_attr(get_option('tz_sem_rep_days', '1')); ?>" /> <?php esc_html_e('days','titan-zero-scheduling-enquiries-manager'); ?>
+          <label for="tzsem-set-tz_sem_rep_days"><strong><?php esc_html_e('Send a report every','titan-zero-scheduling-enquiries-manager'); ?>:</strong></label> <input type="text" id="tzsem-set-tz_sem_rep_days" name="tz_sem_rep_days" size="1" value="<?php echo esc_attr(get_option('tz_sem_rep_days', '1')); ?>" /> <?php esc_html_e('days','titan-zero-scheduling-enquiries-manager'); ?>
           &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;
-          <strong><?php esc_html_e('Hour to send (server time)','titan-zero-scheduling-enquiries-manager'); ?>:</strong>
-          <select name="tz_sem_rep_hour">
+          <label for="tzsem-set-tz_sem_rep_hour"><strong><?php esc_html_e('Hour to send (server time)','titan-zero-scheduling-enquiries-manager'); ?>:</strong></label>
+          <select id="tzsem-set-tz_sem_rep_hour" name="tz_sem_rep_hour">
            <?php
              $tzsem_hour = get_option('tz_sem_rep_hour', '0');
              for ($tzsem_k=0;$tzsem_k<24;$tzsem_k++)
@@ -253,30 +253,30 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
           </select>
         </td>
         <tr valign="top">
-        <th scope="row"><?php esc_html_e('Sender address','titan-zero-scheduling-enquiries-manager'); ?></th>
-        <td><input type="text" name="tz_sem_fp_from_email" size="70" value="<?php echo esc_attr(get_option('tz_sem_fp_from_email', get_the_author_meta('user_email', get_current_user_id()) )); ?>" /></td>
+        <th scope="row"><label for="tzsem-set-tz_sem_fp_from_email"><?php esc_html_e('Sender address','titan-zero-scheduling-enquiries-manager'); ?></label></th>
+        <td><input type="text" id="tzsem-set-tz_sem_fp_from_email" name="tz_sem_fp_from_email" size="70" value="<?php echo esc_attr(get_option('tz_sem_fp_from_email', get_the_author_meta('user_email', get_current_user_id()) )); ?>" /></td>
         </tr>
         <tr valign="top">
-        <th scope="row"><?php esc_html_e('Recipient addresses','titan-zero-scheduling-enquiries-manager'); ?></th>
-        <td><input type="text" name="tz_sem_rep_emails" size="70" value="<?php echo esc_attr(get_option('tz_sem_rep_emails', '')); ?>" /></td>
+        <th scope="row"><label for="tzsem-set-tz_sem_rep_emails"><?php esc_html_e('Recipient addresses','titan-zero-scheduling-enquiries-manager'); ?></label></th>
+        <td><input type="text" id="tzsem-set-tz_sem_rep_emails" name="tz_sem_rep_emails" size="70" value="<?php echo esc_attr(get_option('tz_sem_rep_emails', '')); ?>" /></td>
         </tr>
         <tr valign="top">
-        <th scope="row"><?php esc_html_e('Subject line','titan-zero-scheduling-enquiries-manager'); ?></th>
-        <td><input type="text" name="tz_sem_rep_subject" size="70" value="<?php echo esc_attr(get_option('tz_sem_rep_subject', __( 'Submissions report...', 'titan-zero-scheduling-enquiries-manager' ))); ?>" /></td>
+        <th scope="row"><label for="tzsem-set-tz_sem_rep_subject"><?php esc_html_e('Subject line','titan-zero-scheduling-enquiries-manager'); ?></label></th>
+        <td><input type="text" id="tzsem-set-tz_sem_rep_subject" name="tz_sem_rep_subject" size="70" value="<?php echo esc_attr(get_option('tz_sem_rep_subject', __( 'Submissions report...', 'titan-zero-scheduling-enquiries-manager' ))); ?>" /></td>
         </tr>
         <tr valign="top">
-        <th scope="row"><?php esc_html_e('Message format','titan-zero-scheduling-enquiries-manager'); ?></th>
+        <th scope="row"><label for="tzsem-set-tz_sem_rep_emailformat"><?php esc_html_e('Message format','titan-zero-scheduling-enquiries-manager'); ?></label></th>
         <td>
           <?php $tzsem_option = get_option('tz_sem_rep_emailformat', 'text'); ?>
-          <select name="tz_sem_rep_emailformat">
+          <select id="tzsem-set-tz_sem_rep_emailformat" name="tz_sem_rep_emailformat">
            <option value="text"<?php if ($tzsem_option != 'html') echo ' selected'; ?>><?php esc_html_e('Plain text (default)','titan-zero-scheduling-enquiries-manager'); ?></option>
            <option value="html"<?php if ($tzsem_option == 'html') echo ' selected'; ?>><?php esc_html_e('HTML (write HTML in the message box below)','titan-zero-scheduling-enquiries-manager'); ?></option>
           </select>
         </td>
         </tr>
         <tr valign="top">
-        <th scope="row"><?php esc_html_e('Message (the CSV file is attached automatically','titan-zero-scheduling-enquiries-manager'); ?>)</th>
-        <td><textarea type="text" name="tz_sem_rep_message" rows="3" cols="80"><?php echo esc_textarea(get_option('tz_sem_rep_message', __( 'Attached you will find the data from the form submissions.', 'titan-zero-scheduling-enquiries-manager' ))); ?></textarea></td>
+        <th scope="row"><label for="tzsem-set-tz_sem_rep_message"><?php esc_html_e('Message (the CSV file is attached automatically','titan-zero-scheduling-enquiries-manager'); ?>)</label></th>
+        <td><textarea id="tzsem-set-tz_sem_rep_message" name="tz_sem_rep_message" rows="3" cols="80"><?php echo esc_textarea(get_option('tz_sem_rep_message', __( 'Attached you will find the data from the form submissions.', 'titan-zero-scheduling-enquiries-manager' ))); ?></textarea></td>
         </tr>
      </table>
      <input type="submit" value="<?php esc_attr_e('Save report settings','titan-zero-scheduling-enquiries-manager'); ?>" class="button button-primary" />
@@ -340,7 +340,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
             <tbody>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('How scripts load','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="ccscriptload"><?php esc_html_e('How scripts load','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="ccscriptload" name="ccscriptload">
@@ -352,7 +352,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Text encoding','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="cccharsets"><?php esc_html_e('Text encoding','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="cccharsets" name="cccharsets">
@@ -365,7 +365,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Fix special characters in CSV files?','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="csvcharautofix"><?php esc_html_e('Fix special characters in CSV files?','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="csvcharautofix" name="csvcharautofix">
@@ -377,7 +377,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Column separator in CSV files','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="csvseparator"><?php esc_html_e('Column separator in CSV files','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="csvseparator" name="csvseparator">
@@ -403,10 +403,10 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
             <tbody>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Columns to leave out of the bookings CSV','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-bocsvexclude"><?php esc_html_e('Columns to leave out of the bookings CSV','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<input name="bocsvexclude" type="text" value="<?php echo esc_attr(get_option('tz_sem_bocsvexclude',"")); ?>" /><br />
+	    				<input id="tzsem-set-bocsvexclude" name="bocsvexclude" type="text" value="<?php echo esc_attr(get_option('tz_sem_bocsvexclude',"")); ?>" /><br />
                         <em><?php echo wp_kses( 
                                 __( 'Enter field names comma separated, example: <b>final_price,referrer,fieldname1,fieldname2</b>', 'titan-zero-scheduling-enquiries-manager' ), 
                                 array(
@@ -417,10 +417,10 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php  esc_html_e('Columns to leave out of the schedule CSV','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-schcsvexclude"><?php  esc_html_e('Columns to leave out of the schedule CSV','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<input name="schcsvexclude" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcsvexclude',"")); ?>" /><br />
+	    				<input id="tzsem-set-schcsvexclude" name="schcsvexclude" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcsvexclude',"")); ?>" /><br />
                         <em><?php echo wp_kses( 
                                                 __( 'Enter field names comma separated, example: <b>paid,cancelled</b>', 'titan-zero-scheduling-enquiries-manager' ), 
                                                 array(
@@ -453,20 +453,20 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
                 </tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Event title','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-schcaltitle_admin"><?php esc_html_e('Event title','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<input name="schcaltitle_admin" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcaltitle_admin',TZSEM_SCHCALTITLE_ADMIN)); ?>" /><br />
+	    				<input id="tzsem-set-schcaltitle_admin" name="schcaltitle_admin" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcaltitle_admin',TZSEM_SCHCALTITLE_ADMIN)); ?>" /><br />
                         <em><?php esc_html_e( 'Check the list of tags available for the contents.', 'titan-zero-scheduling-enquiries-manager' ); ?></em>
                         <em><br /><?php esc_html_e( 'The following additional tags are available for the specific time listed:', 'titan-zero-scheduling-enquiries-manager' ); ?> <b><?php esc_html_e( '%app_service% - %app_date% - %app_slot% - %app_quantity% - %app_status%', 'titan-zero-scheduling-enquiries-manager' ); ?></b> </em>
 	    			</td>
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Event details','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-schcalcontent_admin"><?php esc_html_e('Event details','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<textarea cols="80" rows="3"  name="schcalcontent_admin"><?php echo esc_textarea(get_option('tz_sem_schcalcontent_admin',TZSEM_SCHCALCONTENT_ADMIN)); ?></textarea><br />
+	    				<textarea cols="80" rows="3"   id="tzsem-set-schcalcontent_admin" name="schcalcontent_admin"><?php echo esc_textarea(get_option('tz_sem_schcalcontent_admin',TZSEM_SCHCALCONTENT_ADMIN)); ?></textarea><br />
                         <em><?php esc_html_e( 'Check the list of tags available for the contents.', 'titan-zero-scheduling-enquiries-manager' ); ?></em>
                         <em><br /><?php esc_html_e( 'The following additional tags are available for the specific time listed:', 'titan-zero-scheduling-enquiries-manager' ); ?> <b><?php esc_html_e( '%app_service% - %app_date% - %app_slot% - %app_quantity% - %app_status%', 'titan-zero-scheduling-enquiries-manager' ); ?></b> </em>
 	    			</td>
@@ -478,20 +478,20 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
                 </tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Event title','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-schcaltitle_public"><?php esc_html_e('Event title','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<input name="schcaltitle_public" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcaltitle_public',TZSEM_SCHCALTITLE_PUBLIC)); ?>" /><br />
+	    				<input id="tzsem-set-schcaltitle_public" name="schcaltitle_public" type="text" value="<?php echo esc_attr(get_option('tz_sem_schcaltitle_public',TZSEM_SCHCALTITLE_PUBLIC)); ?>" /><br />
                         <em><?php esc_html_e( 'Check the list of tags available for the contents.', 'titan-zero-scheduling-enquiries-manager' ); ?></em>
                         <em><br /><?php esc_html_e( 'The following additional tags are available for the specific time listed:', 'titan-zero-scheduling-enquiries-manager' ); ?> <b><?php esc_html_e( '%app_service% - %app_date% - %app_slot% - %app_quantity% - %app_status%', 'titan-zero-scheduling-enquiries-manager' ); ?></b> </em>
 	    			</td>
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Event details','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-schcalcontent_public"><?php esc_html_e('Event details','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<textarea cols="80" rows="3" name="schcalcontent_public"><?php echo esc_textarea(get_option('tz_sem_schcalcontent_public',TZSEM_SCHCALCONTENT_PUBLIC)); ?></textarea><br />
+	    				<textarea cols="80" rows="3"  id="tzsem-set-schcalcontent_public" name="schcalcontent_public"><?php echo esc_textarea(get_option('tz_sem_schcalcontent_public',TZSEM_SCHCALCONTENT_PUBLIC)); ?></textarea><br />
                         <em><?php esc_html_e( 'Check the list of tags available for the contents.', 'titan-zero-scheduling-enquiries-manager' ); ?></em>
                         <em><br /><?php esc_html_e( 'The following additional tags are available for the specific time listed:', 'titan-zero-scheduling-enquiries-manager' ); ?> <b><?php esc_html_e( '%app_service% - %app_date% - %app_slot% - %app_quantity% - %app_status%', 'titan-zero-scheduling-enquiries-manager' ); ?></b> </em>
 	    			</td>
@@ -503,7 +503,7 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
                 </tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Show blocked times in the admin calendar?','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tz_sem_sch_admin_blockedt"><?php esc_html_e('Show blocked times in the admin calendar?','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
 	    				<select id="tz_sem_sch_admin_blockedt" name="tz_sem_sch_admin_blockedt">
@@ -514,10 +514,10 @@ wp_localize_script( 'tzsem-settings-tabs', 'tzsemSettingsTabs', array( 'active' 
 	    		</tr>
 	    		<tr valign="top">
 	    			<th scope="row">
-	    				<label><?php esc_html_e('Hide this calendar from the schedule','titan-zero-scheduling-enquiries-manager'); ?></label>
+	    				<label for="tzsem-set-tz_sem_schcalcontent_exclude"><?php esc_html_e('Hide this calendar from the schedule','titan-zero-scheduling-enquiries-manager'); ?></label>
 	    			</th>
 	    			<td>
-	    				<input size="80" name="tz_sem_schcalcontent_exclude" value="<?php echo esc_attr(get_option('tz_sem_schcalcontent_exclude','')); ?>" /><br />
+	    				<input size="80"  id="tzsem-set-tz_sem_schcalcontent_exclude" name="tz_sem_schcalcontent_exclude" value="<?php echo esc_attr(get_option('tz_sem_schcalcontent_exclude','')); ?>" /><br />
                         <em><?php esc_html_e( 'Indicate the calendar ID to be excluded, ex:', 'titan-zero-scheduling-enquiries-manager' ); ?> <strong><?php esc_html_e( 'fieldname1', 'titan-zero-scheduling-enquiries-manager' ); ?></strong><?php esc_html_e( '. Comma separated for multiple IDs.', 'titan-zero-scheduling-enquiries-manager' ); ?></em>
 	    			</td>
 	    		</tr>

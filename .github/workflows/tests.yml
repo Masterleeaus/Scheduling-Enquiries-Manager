@@ -573,7 +573,8 @@ jobs:
     # walk at 375 and 1440px. Report-only, like Plugin Check: it prints FINDING lines and uploads screenshots,
     # and fails only if the check itself cannot run. Turning findings into a gate is an owner decision.
     name: Screen check at five widths and by keyboard (report-only)
-    runs-on: ubuntu-latest
+    # Same pinned image as the clean ZIP job: Playwright 1.56.1 has no Chromium build for newer Ubuntu.
+    runs-on: ubuntu-24.04
     needs: php-lint
     services:
       mariadb:

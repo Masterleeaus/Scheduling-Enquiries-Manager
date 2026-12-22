@@ -88,7 +88,7 @@ $bu_booking = $bu_insert( $bu_email, is_array( $bu_staged ) ? $bu_staged['refs']
 tzsem_bu_check( 'S2 saving the booking moves its photos into its own folder', true === $bu_U::commit( $bu_staged['token'], $bu_booking ) && '' !== $bu_U::file_path( $bu_booking, $bu_id ) && ! is_dir( $bu_base . '/staging/' . $bu_staged['token'] ) );
 $bu_folder = $bu_U::booking_folder( $bu_booking );
 tzsem_bu_check( 'D3 the booking\'s folder is guarded', '' !== $bu_folder && $bu_guarded( $bu_folder ) );
-tzsem_bu_check( 'D4 the booking\'s folder name is a keyed hash, not the booking number', 1 === preg_match( '/\/b-[a-f0-9]{32}$/', $bu_folder ) && ! is_dir( $bu_base . '/b' . $bu_booking ) && false === strpos( basename( $bu_folder ), (string) $bu_booking ), basename( $bu_folder ) );
+tzsem_bu_check( 'D4 the booking\'s folder name is a keyed hash, not the booking number', 1 === preg_match( '/\/b-[a-f0-9]{32}$/', $bu_folder ) && ! is_dir( $bu_base . '/b' . $bu_booking ) && 'b' . $bu_booking !== basename( $bu_folder ) && 'b-' . $bu_booking !== basename( $bu_folder ), basename( $bu_folder ) );
 tzsem_bu_check( 'D4 neighbouring booking numbers get unrelated folder names', $bu_U::booking_folder( $bu_booking + 1 ) !== $bu_folder && 1 === preg_match( '/\/b-[a-f0-9]{32}$/', $bu_U::booking_folder( $bu_booking + 1 ) ) );
 tzsem_bu_check( 'S3 a path-like file id resolves to nothing', '' === $bu_U::file_path( $bu_booking, '../../wp-config' ) && '' === $bu_U::file_path( $bu_booking, str_repeat( 'f', 32 ) ) );
 

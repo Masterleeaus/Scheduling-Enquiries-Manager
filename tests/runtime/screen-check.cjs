@@ -123,6 +123,8 @@ async function describeFocus(page) {
     const b = box.getBoundingClientRect();
     return {
       key: el.dataset.tzsemSc,
+      // Date and time fields take one Tab per part (day, month, year), so repeats there are expected.
+      segmented: el.tagName === 'INPUT' && ['date', 'time', 'datetime-local', 'month', 'week'].includes(el.type),
       label: `${el.tagName.toLowerCase()}${id}${nm}${txt ? ` "${txt}"` : ''}`,
       hidden: hidden && box === el,
       offscreen: b.bottom < -5 || b.right < -5 || b.top > window.innerHeight + 5,
@@ -158,12 +160,18 @@ async function keyboardWalk(page, screen, width) {
   const visited = new Set();
   let last = null;
   let stops = 0;
+  let repeats = 0;
   for (let i = 0; i < MAX_TABS; i++) {
     await page.keyboard.press('Tab');
     const f = await describeFocus(page);
     if (!f) continue;
     if (!f.inScope) break;
-    if (f.key === last) { note('focus-stuck', screen.name, width, `Tab does not move on from ${f.label}`); break; }
+    if (f.key === last) {
+      repeats++;
+      if (f.segmented && repeats < 6) continue;
+      note('focus-stuck', screen.name, width, `Tab does not move on from ${f.label}`); break;
+    }
+    repeats = 0;
     if (visited.has(f.key)) { note('focus-loop', screen.name, width, `Tab cycles back to ${f.label}`); break; }
     visited.add(f.key); last = f.key; stops++;
     if (f.hidden) { note('focus-invisible', screen.name, width, `focus lands on a hidden element ${f.label}`); continue; }

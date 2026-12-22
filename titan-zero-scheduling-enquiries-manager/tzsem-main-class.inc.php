@@ -2117,7 +2117,8 @@ public function render_form_admin( $atts ) {
             require_once __DIR__ . '/includes/class-tzsem-customer-field-check.php';
             $tzsem_check_fields = array();
             foreach ($tzsem_form_data[0] as $tzsem_item) {
-                if ($tzsem_item->ftype == 'fapp') continue;
+                // Photo fields are checked by TZSEM_Booking_Uploads below; they have no text value.
+                if ($tzsem_item->ftype == 'fapp' || $tzsem_item->ftype == 'ffile') continue;
                 $tzsem_check_key = $tzsem_item->name.$sequence;
                 $tzsem_check_fields[] = array(
                     'ftype'    => $tzsem_item->ftype,
@@ -2134,6 +2135,25 @@ public function render_form_admin( $atts ) {
             if ('' !== $tzsem_check_error) {
                 echo esc_html($tzsem_check_error);
                 exit;
+            }
+        }
+
+        // Customer photos (issue #581): checked here, saved privately just before the booking is written.
+        $tzsem_upload_pending = array();
+        if ( ! defined('TZSEM_HOUR_BLOCK_TIMES_PROCESS') ) {
+            require_once __DIR__ . '/includes/class-tzsem-booking-uploads.php';
+            $tzsem_uploads = TZSEM_Booking_Uploads::collect(
+                $tzsem_form_data[0], $sequence, $_FILES,
+                'is_uploaded_file', array( 'TZSEM_Booking_Uploads', 'detect_mime' ),
+                (bool) $tzsem_admin_submission
+            );
+            if ( isset( $tzsem_uploads['error'] ) ) {
+                echo esc_html( $tzsem_uploads['error'] );
+                exit;
+            }
+            $tzsem_upload_pending = $tzsem_uploads['pending'];
+            foreach ( $tzsem_upload_pending as $tzsem_upload_field => $tzsem_upload_files ) {
+                $posted_items[ $tzsem_upload_field . $sequence ] = TZSEM_Booking_Uploads::summary( $tzsem_upload_files );
             }
         }
 
@@ -2295,6 +2315,19 @@ public function render_form_admin( $atts ) {
             return;
         }
 
+        // Photos move into a private staging folder now and become the booking's files once it is saved.
+        $tzsem_upload_token = '';
+        if ( $tzsem_upload_pending ) {
+            $tzsem_staged = TZSEM_Booking_Uploads::stage( $tzsem_upload_pending );
+            if ( null === $tzsem_staged ) {
+                do_action( 'tzsem_process_data_insert_failed', $tzsem_local_params );
+                echo esc_html__( 'Your photos could not be saved, so the booking was not sent. Please try again, or send it without photos.', 'titan-zero-scheduling-enquiries-manager' );
+                exit;
+            }
+            $tzsem_upload_token = $tzsem_staged['token'];
+            $tzsem_local_params[ TZSEM_Booking_Uploads::REFS_KEY ] = $tzsem_staged['refs'];
+        }
+
         // Keep initial insert and final booking payload atomic. A failed final
         // write must not leave an incomplete booking visible to future readers.
         require_once __DIR__ . '/includes/class-tzsem-final-booking-write.php';
@@ -2315,6 +2348,10 @@ public function render_form_admin( $atts ) {
             $tzsem_local_params,
             $tzsem_intake_mode
         );
+        if ( 'success' !== $tzsem_create_result['status'] && '' !== $tzsem_upload_token ) {
+            // An 'unknown' outcome may still have saved the row; its photos would then show as unavailable, never leak.
+            TZSEM_Booking_Uploads::discard( $tzsem_upload_token );
+        }
         if ( 'success' !== $tzsem_create_result['status'] ) {
             do_action( 'tzsem_process_data_insert_failed', $tzsem_local_params );
             if ( 'unknown' === $tzsem_create_result['status'] ) {
@@ -2326,6 +2363,9 @@ public function render_form_admin( $atts ) {
         }
         $item_number = (int) $tzsem_create_result['id'];
         $tzsem_local_params = $tzsem_create_result['params'];
+        if ( '' !== $tzsem_upload_token ) {
+            TZSEM_Booking_Uploads::commit( $tzsem_upload_token, $item_number );
+        }
 
         // Optional external links and booking-created events are post-commit effects.
         // Do not emit them for incomplete or mismatched stored bookings.

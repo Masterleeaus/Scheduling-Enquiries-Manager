@@ -116,7 +116,7 @@
 				for( var j = 0, k = categoryList[ i ].typeList.length; j < k; j++ )
 				{
 					var index = categoryList[ i ].typeList[ j ];
-					$("#tzsemtabs-1").append('<div class="button '+(((j!=0 && j != 1 && j != 2 && j != 3) || i>1)?"n":"itemForm")+'  width40" id="'+typeList[ index ].id+'">'+typeList[ index ].name+'</div>');
+					$("#tzsemtabs-1").append('<div class="button '+((typeList[ index ].id != "ffile" && ((j!=0 && j != 1 && j != 2 && j != 3) || i>1))?"n":"itemForm")+'  width40" id="'+typeList[ index ].id+'">'+typeList[ index ].name+'</div>');
 				}
 			}	
 		}

@@ -14,7 +14,8 @@
  *   (three lines: the alias line, the ready call and the closing argument).
  *   The function name stringifyXX and the code are upstream's, not local changes.
  */
-tzsemformjQuery = typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
+tzsemformjQuery =
+  typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
 
 tzsemformjQuery(function () {
   (function ($) {
@@ -84,7 +85,8 @@ tzsemformjQuery(function () {
  * the global tzsemformjQuery is used instead of jQuery; the default errorClass is tz_sem_efb_error;
  * error text is not cleared in hideThese(); an empty value is not converted to 0 in normalizeAttributeRule().
  */
-tzsemformjQuery = typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
+tzsemformjQuery =
+  typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
 (function (factory) {
   if (typeof define === "function" && define.amd) {
     define(["tzsemformjQuery"], factory);
@@ -2103,7 +2105,8 @@ tzsemformjQuery = typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQue
   };
   return $;
 });
-tzsemformjQuery = typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
+tzsemformjQuery =
+  typeof tzsemformjQuery != "undefined" ? tzsemformjQuery : jQuery;
 tzsemformjQuery(function () {
   (function ($) {
     // Namespace of tzsemform
@@ -2301,17 +2304,21 @@ tzsemformjQuery(function () {
         $(root).on("focusin.tzsemScheduling", function (event) {
           last = { node: event.target, key: key(event.target) };
         });
-        $(root).on("keydown.tzsemScheduling", "a[role=button]", function (event) {
-          if (event.key !== " " && event.key !== "Enter") return;
-          event.preventDefault();
-          if (
-            event.repeat ||
-            (event.originalEvent && event.originalEvent.repeat) ||
-            $(this).attr("aria-disabled") === "true"
-          )
-            return;
-          $(this).trigger("click");
-        });
+        $(root).on(
+          "keydown.tzsemScheduling",
+          "a[role=button]",
+          function (event) {
+            if (event.key !== " " && event.key !== "Enter") return;
+            event.preventDefault();
+            if (
+              event.repeat ||
+              (event.originalEvent && event.originalEvent.repeat) ||
+              $(this).attr("aria-disabled") === "true"
+            )
+              return;
+            $(this).trigger("click");
+          },
+        );
         refresh();
         new MutationObserver(refresh).observe(root, {
           childList: true,
@@ -2899,7 +2906,9 @@ tzsemformjQuery(function () {
                     .attr("tabindex", "-1")
                     .trigger("focus");
               } else {
-                $.tzsemform.focusPublicError($(this).parents("form").validate());
+                $.tzsemform.focusPublicError(
+                  $(this).parents("form").validate(),
+                );
               }
               return false;
             });
@@ -3285,6 +3294,100 @@ tzsemformjQuery(function () {
           var e = $('[id="' + this.name + '"]:not(.ignore)');
           if (e.length) return $.tzsemform.parseValStr(e.val());
           return "";
+        },
+      },
+    ); // Customer photos (issue #581). The server checks every file again: type by content, size and count.
+    $.tzsemform.controls["ffile"] = function () {};
+    $.extend(
+      $.tzsemform.controls["ffile"].prototype,
+      $.tzsemform.controls["ffields"].prototype,
+      {
+        title: "Photos",
+        ftype: "ffile",
+        required: false,
+        size: "medium",
+        multiple: true,
+        maxFiles: 5,
+        maxBytes: 5242880,
+        show: function () {
+          var several =
+              this.multiple === true ||
+              this.multiple === 1 ||
+              this.multiple === "true" ||
+              this.multiple === "1",
+            limit = several ? this.maxFiles : 1,
+            hint = several
+              ? "JPEG, PNG or WebP, up to " + limit + " photos, 5 MB each"
+              : "JPEG, PNG or WebP, up to 5 MB",
+            help =
+              (this.userhelp
+                ? $.tzsemform.htmlEncode(this.userhelp) + " "
+                : "") + hint;
+          return (
+            '<div class="fields ' +
+            $.tzsemform.htmlEncode(this.csslayout) +
+            '" id="field' +
+            this.form_identifier +
+            "-" +
+            this.index +
+            '"><label for="' +
+            $.tzsemform.htmlEncode(this.name) +
+            '">' +
+            $.tzsemform.htmlEncode(this.title) +
+            (this.required ? "<span class='r'>*</span>" : "") +
+            '</label><div class="dfield"><input id="' +
+            $.tzsemform.htmlEncode(this.name) +
+            '" name="' +
+            $.tzsemform.htmlEncode(this.name) +
+            '[]" type="file" accept="image/jpeg,image/png,image/webp" data-tzsem-max-files="' +
+            limit +
+            '" data-tzsem-max-bytes="' +
+            this.maxBytes +
+            '" aria-describedby="' +
+            $.tzsemform.htmlEncode(this.name) +
+            '_hint" class="field ' +
+            $.tzsemform.htmlEncode(this.size) +
+            (this.required ? " required" : "") +
+            '"' +
+            (several ? ' multiple="multiple"' : "") +
+            ' /><span class="uh" id="' +
+            $.tzsemform.htmlEncode(this.name) +
+            '_hint">' +
+            help +
+            '</span></div><div class="clearer"></div></div>'
+          );
+        },
+        after_show: function () {
+          // Tell the customer at once when a photo is too large or there are too many, before the form is sent.
+          var input = $("[id='" + this.name + "']");
+          input.on("change", function () {
+            var max =
+                parseInt(this.getAttribute("data-tzsem-max-files"), 10) || 1,
+              bytes =
+                parseInt(this.getAttribute("data-tzsem-max-bytes"), 10) || 0,
+              message = "";
+            if (this.files && this.files.length > max) {
+              message =
+                max > 1
+                  ? "Please choose up to " + max + " photos."
+                  : "Please choose one photo.";
+            } else if (this.files && bytes) {
+              for (var i = 0; i < this.files.length; i++) {
+                if (this.files[i].size > bytes) {
+                  message = "Each photo can be up to 5 MB.";
+                  break;
+                }
+              }
+            }
+            // The choice is cleared, so nothing too large is sent; the customer picks again.
+            if (message) {
+              this.value = "";
+              window.alert(message);
+            }
+          });
+        },
+        val: function () {
+          return 0;
         },
       },
     );
@@ -3741,10 +3844,7 @@ tzsemformjQuery(function () {
               : +me.bSlots;
           }
           /*verify if not special_days and (not working_dates or not invalidDates )*/
-          if (
-            !me.tzsem_calendar &&
-            $.inArray(d, me.special_days) == -1
-          ) {
+          if (!me.tzsem_calendar && $.inArray(d, me.special_days) == -1) {
             var d2 = $.datepicker.parseDate("yy-mm-dd", d);
             if (me.working_dates[d2.getDay()] == 0) return new Array();
             for (var i = 0, l = me.invalidDates.length; i < l; i++) {
@@ -5453,21 +5553,12 @@ tzsemformjQuery(function () {
           );
           e.datepicker("option", "firstDay", me.firstDay);
           e.datepicker("option", "dateFormat", me.dateFormat);
-          if (
-            me.tzsem_calendar &&
-            me.tzsem_calendar.version === 1
-          ) {
+          if (me.tzsem_calendar && me.tzsem_calendar.version === 1) {
             var policyStart = me.tzsem_calendar.now;
             if (me.tzsem_calendar.min !== null)
-              policyStart = Math.max(
-                policyStart,
-                me.tzsem_calendar.min,
-              );
+              policyStart = Math.max(policyStart, me.tzsem_calendar.min);
             if (me.tzsem_calendar.max !== null)
-              policyStart = Math.min(
-                policyStart,
-                me.tzsem_calendar.max - 1,
-              );
+              policyStart = Math.min(policyStart, me.tzsem_calendar.max - 1);
             var siteParts = TZSEMSchedulingCalendar.parts(
               policyStart,
               me.tzsem_calendar.zone,
@@ -5557,10 +5648,7 @@ tzsemformjQuery(function () {
             if (me.defaultDate !== "") e.datepicker("setDate", me.defaultDate);
           } catch (e) {}
           e.datepicker("option", "maxDate", me.maxDate);
-          if (
-            me.tzsem_calendar &&
-            me.tzsem_calendar.version === 1
-          ) {
+          if (me.tzsem_calendar && me.tzsem_calendar.version === 1) {
             // Clamp after defaultDate as well; only datepicker day bounds, never browser-clock bounds.
             ["min", "max"].forEach(function (which) {
               var bound = me.tzsem_calendar[which];
@@ -5673,7 +5761,11 @@ tzsemformjQuery(function () {
             ifLoadOk();
           }
           var preselect_service = function (v) {
-            $(".fieldCalendarService" + me.name + " select.tz_sem_field_service")
+            $(
+              ".fieldCalendarService" +
+                me.name +
+                " select.tz_sem_field_service",
+            )
               .children()
               .removeAttr("selected");
             if (me.emptySelectCheckbox)
@@ -5723,7 +5815,8 @@ tzsemformjQuery(function () {
           var getExtrasVisible = function (f) {
             try {
               var p = f.attr("id").split("_");
-              var items = $.tzsemform["forms"]["_" + p[p.length - 1]].getItems();
+              var items =
+                $.tzsemform["forms"]["_" + p[p.length - 1]].getItems();
               for (var i = 0; i < items.length; i++)
                 if (
                   items[i].ftype == "fapp" &&
@@ -6095,7 +6188,8 @@ tzsemformjQuery(function () {
     var tz_sem_avoid_hidden = false;
     while (
       20 > fcount ||
-      typeof window["tz_sem_scheduling_tz_sem_form_config" + fnum] != "undefined"
+      typeof window["tz_sem_scheduling_tz_sem_form_config" + fnum] !=
+        "undefined"
     ) {
       try {
         var tz_sem_scheduling_tz_sem_form_config =
@@ -6115,7 +6209,9 @@ tzsemformjQuery(function () {
           tz_sem_scheduling_tz_sem_form_config,
         );
         f.fBuild.loadData("form_structure_" + fcount_tags);
-        $.tzsemform.configValidate($("#tz_sem_scheduling_pform_" + fcount_tags));
+        $.tzsemform.configValidate(
+          $("#tz_sem_scheduling_pform_" + fcount_tags),
+        );
         if (
           typeof opt_identifier.attr("fnum") !== "undefined" &&
           !opt_identifier.is(":hidden")
@@ -6157,7 +6253,9 @@ tzsemformjQuery(function () {
                         tz_sem_scheduling_tz_sem_form_config,
                       );
                       f.fBuild.loadData("form_structure_" + fcount_tags);
-                      $.tzsemform.configValidate(opt_identifier.closest("form"));
+                      $.tzsemform.configValidate(
+                        opt_identifier.closest("form"),
+                      );
                     }
                   });
                 } catch (err) {}

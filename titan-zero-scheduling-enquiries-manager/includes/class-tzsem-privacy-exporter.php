@@ -59,6 +59,10 @@ class TZSEM_Privacy_Exporter {
 				__( 'If guided booking is turned on (it is off by default), the words a visitor types are used on your site to find a matching service and to show the free times. Before anything is saved, the visitor sees a summary and presses Confirm. Their name, contact details and notes are then stored with the booking, as they are for the standard booking form. The change-or-cancel assistant only explains the steps, such as using the link in the booking email or asking staff for help. It does not change a booking, it stores nothing, and it does not send the visitor\'s message to any outside service.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
+				__( 'Customer photos', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved on your site in a private folder inside your uploads folder. They are not sent to any outside service and have no public address. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. They are kept with the booking, deleted when the booking is deleted, included by name in the export tool and deleted by the erase tool.', 'titan-zero-scheduling-enquiries-manager' ),
+			),
+			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-scheduling-enquiries-manager' ),
 				__( 'Website enquiries store the name, email address, phone number, preferred contact method and enquiry text. Enquiry triage stores the intent, urgency and spam assessment for each enquiry, a draft quote, and a hashed IP address. Local customer records store the name, email address, phone number, address and notes you enter. The staff contact list stores the name, phone number and email address of each staff member you add. These records are kept until you delete them in Scheduling & Enquiries Manager.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
@@ -742,6 +746,9 @@ class TZSEM_Privacy_Exporter {
 			}
 
 			$fields = self::submitted_fields( $booking, $tzsem_local_form['fields'] );
+			if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
+				$fields = array_merge( $fields, TZSEM_Booking_Uploads::export_items( $booking ) );
+			}
 			$ip_address = isset( $row->ipaddr ) ? self::plain_text( $row->ipaddr ) : '';
 			if ( '' !== $ip_address ) {
 				$fields[] = array( 'name' => __( 'IP address', 'titan-zero-scheduling-enquiries-manager' ), 'value' => $ip_address );

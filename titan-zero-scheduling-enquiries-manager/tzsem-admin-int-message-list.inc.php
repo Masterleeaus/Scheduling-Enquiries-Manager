@@ -123,6 +123,10 @@ else if (isset($_POST['del']) && tzsem_request_text( 'post', 'del' ) == 'all')
     $tzsem_local_company = (int) TZSEM_Scoped_Store::company_id(); // Company-scoped: "delete all" removes only this company's bookings.
     if ( $tzsem_local_company > 0 ) {
         $tzsem_table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
+        // Customer photos are kept per booking; this bulk delete fires no per-booking event, so remove them here (issue #581).
+        $tzsem_photo_ids = ( $this->item == '' || $this->item == '0' )
+            ? $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE company_id=%d', $tzsem_table, $tzsem_local_company ) )
+            : $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE formid=%d AND company_id=%d', $tzsem_table, absint( $this->item ), $tzsem_local_company ) );
         if ( $this->item == '' || $this->item == '0' ) {
             $tzsem_result = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE company_id=%d', $tzsem_table, $tzsem_local_company ) );
         } else {
@@ -132,6 +136,9 @@ else if (isset($_POST['del']) && tzsem_request_text( 'post', 'del' ) == 'all')
             $tzsem_message = __( 'Unable to delete bookings; the database did not confirm the operation.', 'titan-zero-scheduling-enquiries-manager' );
         } else {
             $tzsem_message = __( 'All selected bookings deleted', 'titan-zero-scheduling-enquiries-manager' );
+            if ( is_array( $tzsem_photo_ids ) && class_exists( 'TZSEM_Booking_Uploads' ) ) {
+                TZSEM_Booking_Uploads::delete_for_bookings( array_map( 'absint', $tzsem_photo_ids ) );
+            }
             do_action( 'tzsem_cache_clean', $this->item );
         }
     } else {
@@ -429,7 +436,11 @@ $tzsem_nonce = wp_create_nonce( 'tz_sem_actions_booking' );
                         }
 
                         
-                        echo wp_kses( $tzsem_appts, array( 'div' => array( 'class' => true ), 'span' => array( 'class' => true ) ) ) . '</div><div style="display:none">' . wp_kses( $tzsem_data, $this->tags_allowed );
+                        if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
+                            // Built with esc_url and esc_html; links are nonce-bound staff requests, never public file addresses.
+                            $tzsem_appts .= TZSEM_Booking_Uploads::admin_links( (int) $tzsem_events[$tzsem_i]->id, $tzsem_posted_data );
+                        }
+                        echo wp_kses( $tzsem_appts, array( 'div' => array( 'class' => true ), 'span' => array( 'class' => true, 'aria-hidden' => true ), 'a' => array( 'href' => true ) ) ) . '</div><div style="display:none">' . wp_kses( $tzsem_data, $this->tags_allowed );
                         echo '</div>';
                         
                         

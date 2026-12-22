@@ -160,6 +160,12 @@ final class TZSEM_Uninstaller {
 
         if ( true !== $opt_in ) { return; }
 
+        // Opt-in: customer photos first (their folder name is an option), then tables, then options.
+        if ( ! class_exists( 'TZSEM_Booking_Uploads' ) && file_exists( __DIR__ . '/class-tzsem-booking-uploads.php' ) ) {
+            require_once __DIR__ . '/class-tzsem-booking-uploads.php';
+        }
+        if ( class_exists( 'TZSEM_Booking_Uploads' ) ) { TZSEM_Booking_Uploads::delete_all(); }
+
         // Opt-in: tables first, then options. Dropping tables does not depend on the options.
         foreach ( self::tables_to_drop() as $bare ) {
             $wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . $bare ) );

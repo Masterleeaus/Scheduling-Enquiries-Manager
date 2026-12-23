@@ -46,7 +46,7 @@ class TZSEM_Scheduling_Plugin extends TZSEM_SchedulingPlugin {
         return !$frame['failed'];
     }
 
-    /** A fatal/early exit must not keep a lock in a long-running PHP request. */
+    /** Release ordinary completed frames; unresolved transactions keep their lock until DB termination. */
     public function __destruct() {
         while ( ! empty( $this->tzsem_capacity_submissions ) ) {
             $this->pop_capacity_submission();
@@ -58,11 +58,20 @@ class TZSEM_Scheduling_Plugin extends TZSEM_SchedulingPlugin {
         $this->pop_capacity_submission();
     }
 
+    /** A failed rollback/close is not permission to release the current capacity lock. */
+    public function retain_capacity_reservation() {
+        if (empty($this->tzsem_capacity_submissions)) { return; }
+        $index = count($this->tzsem_capacity_submissions) - 1;
+        if (is_array($this->tzsem_capacity_submissions[$index]['lock'])) {
+            $this->tzsem_capacity_submissions[$index]['retain'] = true;
+        }
+    }
+
     private function pop_capacity_submission() {
         global $wpdb;
         if (empty($this->tzsem_capacity_submissions)) { return; }
         $frame = array_pop($this->tzsem_capacity_submissions);
-        if (isset($frame['lock']) && is_array($frame['lock'])) {
+        if (empty($frame['retain']) && isset($frame['lock']) && is_array($frame['lock'])) {
             TZSEM_Capacity_Lock::release($wpdb, $frame['lock']);
         }
     }
@@ -174,6 +183,25 @@ class TZSEM_Scheduling_Plugin extends TZSEM_SchedulingPlugin {
         $baseline=TZSEM_Scheduling::assess($apps,array(),$fields);
         if (!$baseline['ok']) { return $baseline; }
         return TZSEM_Scheduling::assess($apps,$this->stored_appointments($apps,$id),$fields);
+    }
+
+    /** Recheck approval against current service identity, calendar rules, siblings and all live reservations. */
+    public function assess_status_approval( array $changed, array $occupied, $booking_id ) {
+        try {
+            if ( ! $changed || ! $occupied || count( $occupied ) > TZSEM_Scheduling::MAX_OCCURRENCES ) { return false; }
+            $fields = $this->scheduling_fields();
+            $map = TZSEM_Scheduling::configuration( $fields );
+            foreach ( $occupied as $app ) {
+                $field = $app['field'] ?? null;
+                $index = TZSEM_Scheduling::integer( $app['serviceindex'] ?? null, 0 );
+                if ( ! is_string( $field ) || null === $index || ! isset( $map[$field]['services'][$index] ) ) { return false; }
+                $service = $map[$field]['services'][$index];
+                if ( ! isset( $app['sid'] ) || ! is_scalar( $app['sid'] ) || (string) $app['sid'] !== $service['sid'] ) { return false; }
+                if ( '' === $service['sid'] && ( $app['service'] ?? null ) !== $service['name'] ) { return false; }
+            }
+            if ( ! TZSEM_Calendar::assess( $changed, $fields, $this->get_option( 'date_format', 'mm/dd/yy' ) )['ok'] ) { return false; }
+            return TZSEM_Scheduling::assess( $occupied, $this->stored_appointments( $occupied, (int) $booking_id ), $fields )['ok'];
+        } catch ( Throwable $error ) { return false; }
     }
 
     private function rollback_failed_capacity_check($is_double_check) {

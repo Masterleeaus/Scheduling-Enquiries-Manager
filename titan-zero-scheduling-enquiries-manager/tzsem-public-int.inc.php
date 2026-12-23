@@ -24,6 +24,22 @@ require_once __DIR__ . '/includes/class-tzsem-request-scalar.php';
 ?>
 <form class="tz_sem_p_form no-prefetch" name="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" id="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" action="<?php echo esc_attr($path); ?>" method="post" enctype="multipart/form-data" data-tzsem-validate="<?php echo esc_attr($this->prefix); ?>_pform_doValidate<?php echo '_'.esc_attr($this->print_counter); ?>"<?php if ( defined( 'APBCT_NAME' ) ) { echo ' data-tzsem-apbct="1"'; } ?>><input type="hidden" name="tz_sem_pform_psequence" value="<?php echo '_'.esc_attr($this->print_counter); ?>" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_process" value="1" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_id" value="<?php echo esc_attr($this->item); ?>" /><input type="hidden" name="tz_sem_ref_page" value="<?php echo esc_attr($this->get_site_url()); ?>" /><input type="hidden" name="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" id="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" size="180" value="<?php echo esc_attr( (string) $tzsem_raw_form_str ); // JSON in an HTML attribute must be attribute-escaped at output. 
 ?>" /><input type="hidden" name="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" id="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" value=""><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_status" value="0" /><input name="anonce" type="hidden" value="<?php echo esc_attr(wp_create_nonce( 'tz_sem_actions_bookingform' )); ?>"/>
+<?php if ( ! is_admin() ) :
+    require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
+    $tzsem_recovery_connected = null !== TZSEM_Connected_Booking::mapping( (int) $this->item );
+    wp_enqueue_script( 'tzsem-connected-recovery', plugins_url( 'js/inline/connected-booking-recovery.js', __FILE__ ), array(), '1.0.0', true );
+?>
+<input type="hidden" name="tzsem_recovery_form" value="<?php echo esc_attr( $this->item ); ?>" data-connected="<?php echo $tzsem_recovery_connected ? '1' : '0'; ?>" />
+<?php if ( $tzsem_recovery_connected ) : ?><input type="hidden" name="tzsem_recovery_token" value="" /><?php endif; ?>
+<div hidden data-tzsem-recovery data-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'tzsem_booking_recover' ) ); ?>">
+  <p role="status" aria-live="polite"><?php esc_html_e( 'Your previous booking may have been received. Check that exact request before making another booking.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+  <button type="button" data-retry><?php esc_html_e( 'Recover original booking', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
+  <button type="button" data-clear hidden><?php esc_html_e( 'Start a new booking', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
+  <span hidden data-confirmed><?php esc_html_e( 'Your original booking is confirmed. Booking reference:', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
+  <span hidden data-existing><?php esc_html_e( 'Your original booking exists. Contact the business to check its status.', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
+  <span hidden data-failure><?php esc_html_e( 'The original booking is still unconfirmed. Please contact the business before making another booking.', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
+</div>
+<?php endif; ?>
 <?php /* phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request value used for display or routing; this code path changes no state. */ ?>
 <?php if (is_admin() && (empty($_GET["action"]) || tzsem_request_text( 'get', "action" ) != 'edit') && !defined('TZSEM_HOUR_BLOCK_TIMES')) {?>
   <fieldset class="tzsemadminoptions" style="border: 1px solid black; -webkit-border-radius: 8px; -moz-border-radius: 8px; border-radius: 8px; padding:15px;">

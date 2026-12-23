@@ -707,6 +707,10 @@ final class TZSEM_Admin_Menu {
             return;
         }
 
+        if ( ! $booking_data_error && 'completed' === $tab && ! empty( $list ) && class_exists( 'TZSEM_Paid_AI_Workspace' ) ) {
+            echo wp_kses( TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'booking_followup' ), array( 'p' => array( 'class' => true ), 'a' => array( 'href' => true ) ) );
+        }
+
         echo '<div class="tzsem-stats" role="list">';
         TZSEM_Admin_Layout::stat( ! $booking_data_error ? (string) $upcoming_week : '—', __( 'Upcoming', 'titan-zero-scheduling-enquiries-manager' ), __( 'next 7 days', 'titan-zero-scheduling-enquiries-manager' ), 'blue', $base . '&tab=upcoming' );
         TZSEM_Admin_Layout::stat( ! $booking_data_error ? (string) $needs : '—', __( 'Needs approval', 'titan-zero-scheduling-enquiries-manager' ), __( 'requests', 'titan-zero-scheduling-enquiries-manager' ), 'amber', $base . '&tab=approval' );

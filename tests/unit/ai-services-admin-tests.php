@@ -11,6 +11,20 @@ $GLOBALS['tz_opts'] = array();
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['tz_opts'] ) ? $GLOBALS['tz_opts'][ $k ] : $d; }
 function update_option( $k, $v, $autoload = null ) { $GLOBALS['tz_opts'][ $k ] = $v; return true; }
 function delete_option( $k ) { unset( $GLOBALS['tz_opts'][ $k ] ); return true; }
+function wp_cache_delete( $key, $group ) { return true; }
+class Pairing_Lock_WPDB {
+    public $options = 'wp_options'; public $last_error = '';
+    function prepare( $sql, ...$args ) { return array( $sql, $args ); }
+    function get_var( $query ) { $v = $GLOBALS['tz_opts'][$query[1][1]] ?? null; return null === $v ? null : (string) $v; }
+    function query( $query ) {
+        list($sql,$a)=$query;
+        if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) { if ( isset( $GLOBALS['tz_opts'][$a[1]] ) ) return 0; $GLOBALS['tz_opts'][$a[1]]=$a[2]; return 1; }
+        if ( 0 === strpos( $sql, 'UPDATE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[3]]??'') !== $a[4] ) return 0; $GLOBALS['tz_opts'][$a[3]]=$a[1]; return 1; }
+        if ( 0 === strpos( $sql, 'DELETE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[1]]??'') !== $a[2] ) return 0; unset($GLOBALS['tz_opts'][$a[1]]); return 1; }
+        return false;
+    }
+}
+$wpdb = new Pairing_Lock_WPDB();
 function apply_filters( $tag, $value, ...$args ) {
     if ( isset( $GLOBALS['tz_filters'][ $tag ] ) ) { return call_user_func( $GLOBALS['tz_filters'][ $tag ], $value, ...$args ); }
     return array_key_exists( $tag, $GLOBALS['tz_filter_values'] ?? array() ) ? $GLOBALS['tz_filter_values'][ $tag ] : $value;
@@ -20,8 +34,9 @@ function add_submenu_page( ...$args ) { return 'hook'; }
 function add_option( $k, $v, $d = '', $autoload = null ) { if ( array_key_exists( $k, $GLOBALS['tz_opts'] ) ) { return false; } $GLOBALS['tz_opts'][ $k ] = $v; return true; }
 $GLOBALS['tz_can']      = true; // Capability switch for the handler tests. Defaults to allowed.
 $GLOBALS['tz_nonce_ok'] = true; // Nonce switch for the handler tests. Defaults to valid.
-function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can']; }
+function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can'] && ! in_array( $cap, $GLOBALS['tz_denied_caps'] ?? array(), true ); }
 function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && 'tzsem_ai_connector_admin' === $action; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
 // Real WordPress exits after a redirect. The shim throws instead, so a handler's redirect URL can be read in a test.
@@ -90,17 +105,23 @@ check( 'event rows keep only redacted fields', array( 'at', 'feature', 'status',
 check( 'event latency is never negative', 0 === $rows[1]['latency_ms'] );
 
 // Usage and fair-use text comes from the descriptor (issue #372 item 3).
-$usage_assistant = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK' ) );
-check( 'usage line keeps the owner budget requirement', 'Owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK.' === $usage_assistant, $usage_assistant );
-$usage_agent = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK; supported non-voice communications are customer-funded' ) );
+$usage_assistant = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK)' ) );
+check( 'usage line keeps the owner budget requirement', 'Owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK).' === $usage_assistant, $usage_assistant );
+$usage_agent = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK); supported non-voice communications are customer-funded' ) );
 check( 'usage line limits customer-funded communications to non-voice', false !== strpos( $usage_agent, 'non-voice communications are customer-funded' ) );
 check( 'free level without usage model says no hosted usage', false !== strpos( $P::usage_text( array() ), 'No hosted usage' ) );
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
 check( 'page renders usage requirements and owner budget policy', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'owner-set monthly company AI budget' ) );
+check( 'free owner sees contextual plan comparison and optional canonical link', false !== strpos( $html, 'href="#tzsem-hosted-levels"' ) && false !== strpos( $html, 'id="tzsem-hosted-levels"' ) && false !== strpos( $html, 'Open Titan Zero to check service availability' ) && false === strpos( $html, 'Subscribe now' ) );
+$GLOBALS['tz_denied_caps'] = array( 'manage_options' );
+$staff_html = render_page();
+check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Compare optional Assistant and Team plans' ) && false === strpos( $staff_html, 'Open Titan Zero to check service availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
+check( 'new plan confirmation and billing summary is owner-only', false === strpos( $staff_html, 'tzsem-plan-summary' ) && false !== strpos( $html, 'tzsem-plan-summary' ) );
+unset( $GLOBALS['tz_denied_caps'] );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
-check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false !== strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false !== strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
-check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'included managed allowances are pending approval' ) );
+check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false === strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false === strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
+check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'No AI calls or usage credits are included' ) && false === strpos( $html, 'Managed AI / month' ) );
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
 check( 'intelligence omits an unregistered menu link', false === strpos( $html, 'FAQ gaps</a>' ) );
@@ -138,6 +159,12 @@ check( 'connector accepts retention set by the page', $P::normalise_retention( '
 $desc_levels = TZSEM_AI_Services::descriptors()['levels'];
 $html        = render_page();
 check( 'usage section heading renders', false !== strpos( $html, 'Usage and funding terms' ) );
+$activity_source = (string) file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php' );
+check( 'legacy immutable reminder task identity is labeled accepted for sending, not delivered',
+    false !== strpos( $activity_source, "'booking.reminder_delivered' => __( 'Reminders accepted for sending'" ) &&
+    false !== strpos( $activity_source, 'recipient delivery is not confirmed' ) &&
+    false === strpos( $activity_source, "'Reminders delivered'" ) );
+
 check( 'assistant usage model renders', false !== strpos( $html, htmlspecialchars( $desc_levels['assistant']['usage_model'], ENT_QUOTES ) ) );
 check( 'agent team usage model renders funding terms without a voice offer', false !== strpos( $html, htmlspecialchars( $desc_levels['agent_team']['usage_model'], ENT_QUOTES ) ) && false !== strpos( $html, 'non-voice communications are customer-funded' ) && false === strpos( $html, 'SMS and voice' ) );
 check( 'free level shows no hosted usage model', false !== strpos( $html, 'No hosted usage model for this level.' ) );
@@ -339,6 +366,27 @@ $html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
 check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Titan Zero' ) ) );
 
+check( 'owner plan check is a single explicit POST by the plan card', 1 === substr_count( $html, 'value="tzsem_central_check_plan"' ) && strpos( $html, 'tzsem-plan-actions' ) < strpos( $html, 'value="tzsem_central_check_plan"' ) && false !== strpos( $html, 'Review connection settings' ) && false !== strpos( $html, 'does not purchase or activate a subscription' ) );
+$GLOBALS['tz_denied_caps'] = array( 'manage_options' );
+$staff_html = render_page();
+check( 'paired staff sees no plan check form', false === strpos( $staff_html, 'value="tzsem_central_check_plan"' ) );
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( '_wpnonce' => 'fixture-nonce' );
+check( 'staff valid nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+unset( $GLOBALS['tz_denied_caps'] );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+check( 'owner valid nonce GET cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_GET = array( '_wpnonce' => 'fixture-nonce' ); $_POST = array();
+check( 'owner query-only nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_GET = array(); $_POST = array( '_wpnonce' => array( 'fixture-nonce' ) );
+check( 'owner array nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_POST = array( '_wpnonce' => 'fixture-nonce' ); $GLOBALS['tz_nonce_ok'] = false;
+check( 'owner invalid nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$GLOBALS['tz_nonce_ok'] = true;
+$pair_record = get_option( TZSEM_Central_Tenant::OPTION ); $expired = $pair_record; $expired['expires_at'] = time() - 1;
+update_option( TZSEM_Central_Tenant::OPTION, $expired, false );
+check( 'expired pairing hides owner check and refuses stale form', false === strpos( render_page(), 'value="tzsem_central_check_plan"' ) && false !== strpos( run_handler( array( $P, 'handle_check_plan' ) ), 'plan_not_paired' ) );
+update_option( TZSEM_Central_Tenant::OPTION, $pair_record, false ); $_POST = array();
+
 // Titan Central: setup steps, address, Site ID, plan and Central's refusals in plain words.
 $_GET = array();
 $GLOBALS['tz_opts'] = array();
@@ -354,17 +402,22 @@ foreach ( array( 'company_change_required' => 'pair_company', 'rate_limited' => 
     $_GET['tzsem_ai'] = $code;
     check( "notice {$code} is shown", false !== strpos( render_page(), 'notice-success' ) );
 }
-foreach ( array( 'ok' => 'plan_ok', 'not_paired' => 'plan_not_paired', 'offline' => 'plan_offline', 'unavailable' => 'plan_offline', 'unauthenticated' => 'plan_unauthenticated', 'invalid_response' => 'plan_failed', 'raw_thing' => 'plan_failed' ) as $st => $code ) {
+foreach ( array( 'ok' => 'plan_ok', 'not_paired' => 'plan_not_paired', 'origin_mismatch' => 'plan_origin_mismatch', 'offline' => 'plan_offline', 'unavailable' => 'plan_offline', 'unauthenticated' => 'plan_unauthenticated', 'invalid_response' => 'plan_failed', 'raw_thing' => 'plan_failed' ) as $st => $code ) {
     check( "plan status {$st} maps to {$code}", $code === TZSEM_AI_Services_Page::plan_notice( $st ) );
 }
 $_GET = array();
 $levels = TZSEM_AI_Services::descriptors()['levels'];
 check( 'plan text: not checked yet', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => '', 'checked_at' => 0, 'plan_level' => '' ), $levels ), 'Not checked yet' ) );
 check( 'plan text: an ok check names the plan and the time', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team' ), $levels ), $levels['agent_team']['label'] ) );
+check( 'plan text: signed success can claim confirmation', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team', 'signature_verified' => true ), $levels ), 'confirmed by Titan Zero' ) );
+check( 'plan text: unsigned or historic unknown success is not signed confirmation', false === strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'free', 'signature_verified' => false ), $levels ), 'confirmed by Titan Zero' ) );
+
 check( 'plan text: unauthenticated says the site is on Free', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unauthenticated', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'on Free' ) );
 check( 'plan text: offline says the last plan stays until it expires', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'offline', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'stays until it expires' ) );
 check( 'plan text: an unsigned paid plan says it was not applied (issue #551)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_paid_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so it was not applied' ) );
 check( 'plan text: an unsigned answer says it was not used (issue #551 strict default)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so the answer was not used' ) );
+
+check( 'plan text: origin mismatch tells owner to pair again without any transport', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'origin_mismatch', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'Nothing was sent' ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

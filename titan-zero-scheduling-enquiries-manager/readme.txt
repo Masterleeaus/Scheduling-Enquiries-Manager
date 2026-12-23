@@ -12,11 +12,9 @@ Local bookings, enquiries, calendars and Smart Tasks for service businesses. Opt
 
 == Description ==
 
-Titan Zero Scheduling & Enquiries Manager has its own WordPress admin menu and can run standalone, without any other Titan Zero plugin.
+Scheduling & Enquiries Manager gives reception staff a standalone WordPress booking workspace with local business context, customer records and service catalogue. Optional Titan Zero integrations extend those capabilities. No other plugin, quotes or invoices are needed for booking.
 
-Titan Zero Scheduling & Enquiries Manager gives reception staff a place to take and manage bookings in WordPress. Scheduling & Enquiries Manager includes a local company context, customer records and service catalogue. Optional Titan Zero integrations can extend those capabilities. Quotes and invoices are not required for booking.
-
-It is built for service businesses: plumbers, cleaners, salons, tutors, clinics and similar. You define your services, durations, working hours and staff or resource capacity, and customers pick a free time slot from your booking form.
+Built for service businesses, including plumbers, cleaners, salons, tutors and clinics. Set services, durations, hours and staff/resource capacity; customers choose free booking slots.
 
 Main features
 
@@ -36,13 +34,11 @@ Main features
 
 * Personal data exporter for the WordPress Export Personal Data tool
 
-Compatibility modules. In this version these are kept from earlier releases. The Add-ons screen does not list them, so a new install cannot switch them on there. Where they were already switched on, they keep working: the WhatsApp and SMS buttons below the booking form, a webhook that sends signed booking-created and booking-status events to an HTTPS endpoint you choose, and an activity log of booking additions, status changes and deletions.
+Legacy modules are not listed in Add-ons for new installs. If already enabled, WhatsApp/SMS form buttons, signed booking-event HTTPS webhooks and the booking activity log remain available.
 
-Scheduling & Enquiries Manager is a free, GPL-licensed plugin. Nothing in it is locked behind a paid version or licence key.
+This free GPL plugin has no paid upgrade or licence-key requirement. Admin reminders appear only on Scheduling & Enquiries Manager screens; the availability reminder can be dismissed for 30 days.
 
-The plugin has no paid upgrade requirement. Reminders, when enabled, appear only to administrators on Scheduling & Enquiries Manager screens. The booking availability reminder can be set aside for 30 days.
-
-Optional external industry presets are examples; native service setup does not require Workspace. The services, answers and prices in a preset are starting points written for a typical business. Check and change them before you publish your booking form.
+Optional industry presets contain examples; review services, answers and prices before publishing. Local setup does not require Workspace.
 
 == Installation ==
 
@@ -70,7 +66,7 @@ No.
 
 = Do my customers need an account to use the client portal? =
 
-No. They enter the email address they booked with, and we send them a sign-in link. The link works once and expires after 20 minutes. Signing in lasts 2 hours. The cancel and reschedule links in booking emails do not expire; they work for as long as the booking stays open.
+No. They enter the email address they booked with, and we send them a sign-in link. The link works once and expires after 20 minutes. Signing in lasts 2 hours. Cancel and reschedule links expire after 14 days or sooner if the booking changes or closes.
 
 = Does it send my customers' data anywhere? =
 
@@ -112,16 +108,16 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 == Hosted AI ==
 
-The standalone plugin requires no Titan Zero account, licence key or hosted AI. Its local rules, booking and enquiry tools remain available without a connection. The paid service architecture is documented at https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579 and is subject to separate activation tests. Do not rely on unverified hosted capabilities.
+Standalone rules, booking and enquiry tools need no Titan Zero account or hosted AI. Paid architecture: https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579. Separate activation tests are required; do not rely on unverified hosted capabilities.
 
-Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. Paid AI is Titan-managed by default, or uses optional discounted customer-owned AI keys (BYOK). Both require an owner-set monthly business AI budget and domain-specific request limits, enforced by Titan Zero. Managed AI also requires an internal cost ceiling; included allowances are pending approval. BYOK has no fixed Titan plan-level provider allowance. Local workflows remain available at budget exhaustion. Supported non-voice communications accounts are customer-owned and billed directly by their providers; no included communications usage. Phone, voice reception and missed-call automation are excluded from the Titan Zero subscription offer. Any legacy local third-party gateway integration is separate. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
+Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. Planned monthly AUD prices: Assistant A$79 and Agent Team A$199. Sales remain gated until separate activation tests and owner approval. AI is customer-funded only: supply and pay for your own provider key (BYOK); no AI calls or usage credits are included. Both plans require an owner-set monthly business AI budget and domain-specific request limits, enforced by Titan Zero. Local workflows remain available at budget exhaustion. Supported non-voice communications accounts are customer-owned and billed directly by their providers; no included communications usage. Phone, voice reception and missed-call automation are excluded from the Titan Zero subscription offer. Any legacy local third-party gateway integration is separate. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
 
 Terms: https://titanzero.io/scheduling-enquiries-terms/
 Privacy: https://titanzero.io/privacy/
 
 == External services ==
 
-Scheduling & Enquiries Manager contacts the services below only when an administrator sets one up. Nothing is sent to the plugin author by default, and public pages load no scripts, fonts or images from outside services. Items 6 to 9 are the optional Titan Zero services; the plugin works without any of them.
+Services below are optional and administrator-configured. By default nothing goes to the plugin author; public pages load no external scripts, fonts or images. Titan Zero services are items 6–9.
 
 1. Legacy local SMS gateway and phone-system integration (optional; not included in Titan Zero subscriptions)
 
@@ -203,13 +199,13 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
    Purpose: letting the paid hosted services read your services, opening details and bookings.
 
-9. Titan Zero connected booking forms (optional, off unless set in wp-config.php)
+9. Titan Zero connected booking forms (optional, off unless explicitly configured)
 
-   What it is: Titan Zero (titanzero.pro) stores bookings for forms mapped to a Titan Zero calendar in TZSEM_CONNECTED_BOOKING_FORMS (wp-config.php). The site must be paired and have a separate Titan Zero connected-booking grant. Other forms stay local.
+   What it is: Titan Zero (titanzero.pro) stores bookings for forms explicitly mapped to a Titan Zero calendar on the Connected booking setup screen. An administrator pairs the site at the canonical origin, receives a separate connected-booking grant, reads the signed catalogue and reviews an empty local form before saving its mapping. Legacy wp-config.php mappings remain supported. Other forms stay local.
 
-   Sent: when a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name and the email address and/or phone number when supplied, signed with this site's key. This site keeps no booking for that form.
+   Sent: when the administrator reads the catalogue, the site sends its signed site identity to https://titanzero.pro/api/tzfd/v1/booking-catalogue. When a visitor requests times on a mapped form, the site sends signed calendar/service identifiers and the requested date range to https://titanzero.pro/api/tzfd/v1/booking-availability; no customer records are sent on these read paths. When a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name and the email address and/or phone number when supplied, signed with this site's key. This site keeps no booking for that form.
 
-   How to stop it: remove the form from that constant, or disconnect. Mention it in your privacy policy first.
+   How to stop it: revoke the connected-booking grant or disconnect. Connected forms do not fall back to local bookings; reconcile any outstanding and historical native bookings before remapping. The browser tab stores only a random recovery token. WordPress retains the exact original request encrypted in a non-autoloaded option for 30 minutes, with scheduled deletion. If confirmation was lost, recover the original booking in that tab. Missing or expired recovery does not imply failure; contact the business before another request. Mention it in your privacy policy first.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 

@@ -52,7 +52,7 @@ class TZSEM_Privacy_Exporter {
 		$sections = array(
 			array(
 				__( 'Bookings and booking forms', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'Each booking or form submission stores what the customer entered, such as name, email address, phone number, address, booking date and time, and the answers to the form fields. While the setting "Store user\'s IP address?" is on (it is on by default), the IP address of the request is stored with the booking too. The activity log records booking changes with the booking number, the time and the logged-in user who made the change. Booking records are kept until you delete them in Scheduling & Enquiries Manager. Calendar invitation files that contain booking details are saved in your uploads folder and are normally deleted once the email is sent.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Each booking or form submission stores what the customer entered, such as name, email address, phone number, address, booking date and time, and the answers to the form fields. While the setting "Store user\'s IP address?" is on (it is on by default), the IP address of the request is stored with the booking too. The activity log records booking changes with the booking number, the time and the logged-in user who made the change. Booking records are kept until you delete them in Scheduling & Enquiries Manager. If a customer explicitly joins the waitlist for a released booking, that record also stores their consent, the offered time and expiry, withdrawal or accepted booking reference. An offer does not reserve a slot or send an email. Calendar invitation files that contain booking details are saved in your uploads folder and are normally deleted once the email is sent.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Guided booking and the change-or-cancel assistant', 'titan-zero-scheduling-enquiries-manager' ),
@@ -60,7 +60,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Customer photos', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved on your site in a private folder inside your uploads folder. They are not sent to any outside service and have no public address. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. They are kept with the booking, deleted when the booking is deleted, included by name in the export tool and deleted by the erase tool.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved only when a private non-webroot directory has been configured by the administrator. They are not sent to any outside service. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. The export tool includes verified photo bytes as Base64 text, and reports an error if the private receipt is unavailable. The erase tool retains booking identity when photo cleanup cannot be verified.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-scheduling-enquiries-manager' ),
@@ -319,6 +319,12 @@ class TZSEM_Privacy_Exporter {
 			'exporter_friendly_name' => __( 'Scheduling & Enquiries Manager bookings', 'titan-zero-scheduling-enquiries-manager' ),
 			'callback'               => array( __CLASS__, 'export' ),
 		);
+		if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
+			$exporters['tzsem-booking-photos'] = array(
+				'exporter_friendly_name' => __( 'Scheduling & Enquiries Manager photo files', 'titan-zero-scheduling-enquiries-manager' ),
+				'callback' => array( __CLASS__, 'export_photos' ),
+			);
+		}
 		foreach ( self::email_tables() as $tzsem_key => $tzsem_table ) {
 			$exporters[ 'tzsem-' . $tzsem_key ] = array(
 				'exporter_friendly_name' => $tzsem_table['label'],
@@ -469,6 +475,13 @@ class TZSEM_Privacy_Exporter {
 				$removed = self::add_counts( $removed, $dependents );
 			}
 			foreach ( $batch as $booking_id ) {
+				if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
+					$row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, posted_data FROM %i WHERE id=%d AND LOWER(notifyto)=%s', $table, $booking_id, $email_address ) );
+					$booking = is_object( $row ) ? self::decode_booking( $row->posted_data ) : null;
+					if ( ! empty( $wpdb->last_error ) || ! TZSEM_Booking_Uploads::erase_receipt( $booking_id, $booking ) ) {
+						return self::erase_unavailable( $removed );
+					}
+				}
 				$wpdb->last_error = '';
 				$deleted = $wpdb->delete( $table, array( 'id' => $booking_id ), array( '%d' ) );
 				if ( 1 !== $deleted || ! empty( $wpdb->last_error ) ) {
@@ -687,6 +700,50 @@ class TZSEM_Privacy_Exporter {
 	 * @param int    $page          One-based page number.
 	 * @return array|WP_Error
 	 */
+	/** One exact file per export page; never accumulate a whole customer's photo library in memory. */
+	public static function export_photos( $email_address, $page = 1 ) {
+		global $wpdb;
+		if ( ! is_string( $email_address ) ) { return array( 'data' => array(), 'done' => true ); }
+		$email_address = strtolower( trim( $email_address ) );
+		if ( '' === $email_address || ! is_email( $email_address ) || sanitize_email( $email_address ) !== $email_address ) { return array( 'data' => array(), 'done' => true ); }
+		if ( ( ! is_int( $page ) && ! is_string( $page ) ) || false === filter_var( $page, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) ) { return self::storage_error(); }
+		if ( ! class_exists( 'TZSEM_Booking_Uploads' ) || ! is_object( $wpdb ) || ! isset( $wpdb->prefix ) || ! preg_match( '/^[A-Za-z0-9_]+$/D', $wpdb->prefix ) ) { return self::storage_error(); }
+		$remaining = (int) $page - 1;
+		$table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
+		$after = 0;
+		while ( true ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, posted_data FROM %i WHERE LOWER(notifyto)=%s AND id>%d ORDER BY id ASC LIMIT 50', $table, $email_address, $after ) );
+			if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) { return self::storage_error(); }
+			foreach ( $rows as $row ) {
+				$after = (int) $row->id;
+				$booking = self::decode_booking( $row->posted_data );
+				if ( null === $booking ) { return self::storage_error(); }
+				$receipt_refs = TZSEM_Booking_Uploads::receipt_refs( $booking );
+				if ( false === $receipt_refs ) { return self::storage_error(); }
+				foreach ( $receipt_refs as $list ) {
+					foreach ( $list as $ref ) {
+						if ( $remaining > 0 ) { --$remaining; continue; }
+						$path = TZSEM_Booking_Uploads::receipt_path( $after, $booking, $ref );
+						if ( '' === $path ) { return self::storage_error(); }
+						$bytes = file_get_contents( $path, false, null, 0, TZSEM_Booking_Uploads::MAX_BYTES + 1 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- bounded, scoped local file, never URL.
+						if ( ! is_string( $bytes ) || strlen( $bytes ) !== $ref['size'] || ! hash_equals( $ref['sha256'], hash( 'sha256', $bytes ) ) ) { return self::storage_error(); }
+						return array( 'data' => array( array(
+							'group_id' => 'tzsem-booking-photos', 'group_label' => __( 'Booking photo files', 'titan-zero-scheduling-enquiries-manager' ),
+							'item_id' => 'photo-' . $after . '-' . $ref['id'],
+							'data' => array(
+								array( 'name' => __( 'Filename', 'titan-zero-scheduling-enquiries-manager' ), 'value' => sanitize_text_field( $ref['name'] ) ),
+								array( 'name' => __( 'MIME type', 'titan-zero-scheduling-enquiries-manager' ), 'value' => $ref['mime'] ),
+								array( 'name' => 'SHA-256', 'value' => $ref['sha256'] ),
+								array( 'name' => __( 'File bytes (Base64)', 'titan-zero-scheduling-enquiries-manager' ), 'value' => base64_encode( $bytes ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- binary-to-text privacy export, not executable.
+							),
+						) ), 'done' => false );
+					}
+				}
+			}
+			if ( count( $rows ) < 50 ) { return array( 'data' => array(), 'done' => true ); }
+		}
+	}
+
 	public static function export( $email_address, $page = 1 ) {
 		global $wpdb;
 
@@ -745,7 +802,29 @@ class TZSEM_Privacy_Exporter {
 				}
 			}
 
+			unset( $tzsem_local_form['fields']['tzsem_upload_stage'], $tzsem_local_form['fields']['tzsem_uploads'], $tzsem_local_form['fields']['tzsem_local_waitlist_v1'] );
 			$fields = self::submitted_fields( $booking, $tzsem_local_form['fields'] );
+            // Waitlist metadata is kept within the original booking, so existing booking erasure removes it.
+            // Export the person's data, not the internal signature/configuration hash.
+            $waitlist = $booking['tzsem_local_waitlist_v1'] ?? null;
+            if ( is_array( $waitlist ) ) {
+                $labels = array(
+                    'state' => __( 'Waitlist state', 'titan-zero-scheduling-enquiries-manager' ),
+                    'joined_at' => __( 'Waitlist consent time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'consent_version' => __( 'Waitlist consent version', 'titan-zero-scheduling-enquiries-manager' ),
+                    'offered_at' => __( 'Waitlist offer time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'date' => __( 'Waitlist offered date', 'titan-zero-scheduling-enquiries-manager' ),
+                    'slot' => __( 'Waitlist offered slot', 'titan-zero-scheduling-enquiries-manager' ),
+                    'expires_at' => __( 'Waitlist expiry (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'withdrawn_at' => __( 'Waitlist withdrawal time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'accepted_at' => __( 'Waitlist acceptance time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'accepted_id' => __( 'Waitlist new booking reference', 'titan-zero-scheduling-enquiries-manager' ),
+                );
+                foreach ( $labels as $key => $label ) {
+                    if ( isset( $waitlist[$key] ) && is_scalar( $waitlist[$key] ) ) { $fields[] = array( 'name'=>$label, 'value'=>self::plain_text( (string)$waitlist[$key] ) ); }
+                }
+            }
+
 			if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
 				$fields = array_merge( $fields, TZSEM_Booking_Uploads::export_items( $booking ) );
 			}

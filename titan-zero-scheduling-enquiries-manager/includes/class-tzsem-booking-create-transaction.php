@@ -10,11 +10,53 @@ require_once __DIR__ . '/class-tzsem-recurring-series.php';
 require_once __DIR__ . '/class-tzsem-connected-booking.php';
 
 final class TZSEM_Booking_Create_Transaction {
+    /** Only a real, wholly approved appointment booking is a confirmed outcome. */
+    private static function confirmation_eligible( array $params, $intake_mode ) {
+        if ( TZSEM_Intake_Mode::MODE_INSTANT !== $intake_mode ||
+             empty( $params['apps'] ) || ! is_array( $params['apps'] ) ) { return false; }
+        foreach ( $params['apps'] as $appointment ) {
+            if ( ! is_array( $appointment ) || ! array_key_exists( 'cancelled', $appointment ) ||
+                 '' !== $appointment['cancelled'] ) { return false; }
+        }
+        return true;
+    }
+
+    /** The receipt writer uses the global WP connection; a mismatched connection is never atomic. */
+    private static function confirmation_table( $db ) {
+        global $wpdb;
+        if ( $db !== $wpdb || ! class_exists( 'TZSEM_Smart_Task_Outbox' ) ||
+             ! TZSEM_Smart_Task_Outbox::installed() ) { return null; }
+        return TZSEM_Smart_Task_Outbox::table();
+    }
+
+    private static function stage_confirmation( $company_id, $booking_id ) {
+        return TZSEM_Smart_Task_Outbox::enqueue( $company_id, 'booking.confirmed',
+            'booking:confirmed:' . $booking_id, 0, 0, '', false );
+    }
+
+    /** Never release routing authority while a transaction may still contain an uncommitted booking.
+     * An acknowledged rollback closes the transaction, but does not prove a previous unknown COMMIT failed.
+     * If rollback cannot be acknowledged, close the actual WP connection (server rolls back anything open)
+     * or leave the advisory locks held until that connection ends. No explicit unlock on uncertain cleanup.
+     */
+    private static function finish_authority( $db, array $locks, $committed ) {
+        if ( ! $committed ) {
+            try { $rolled_back = false !== $db->query( 'ROLLBACK' ) && empty( $db->last_error ); }
+            catch ( Throwable $ignored ) { $rolled_back = false; }
+            if ( ! $rolled_back ) {
+                try { if ( $db instanceof wpdb ) { $db->close(); } } catch ( Throwable $ignored ) { /* Keep locks until connection termination. */ }
+                return false;
+            }
+        }
+        TZSEM_Connected_Booking::unlock_forms( $db, $locks );
+        return true;
+    }
+
     /**
      * Result is success, failed or unknown. An unknown COMMIT acknowledgement
      * is not proof of a rollback and MUST NOT invite an automatic retry.
      */
-    public static function create( $db, $company_id, array $initial_row, array $params, $intake_mode ) {
+    public static function create( $db, $company_id, array $initial_row, array $params, $intake_mode, $waitlist_claim = null ) {
         if ( ! is_object( $db ) || ! method_exists( $db, 'query' ) || ! method_exists( $db, 'insert' ) ||
              ! isset( $db->prefix ) || ! is_string( $db->prefix ) ||
              ! is_int( $company_id ) || $company_id < 1 ||
@@ -26,14 +68,27 @@ final class TZSEM_Booking_Create_Transaction {
             return array( 'status' => 'failed', 'id' => 0 );
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
-        if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table ), $db ) ) {
+        $receipt_table = self::confirmation_eligible( $params, $intake_mode ) ? self::confirmation_table( $db ) : null;
+        // The narrow, trusted waitlist acceptance callback must share this exact booking/receipt transaction.
+        if ( null !== $waitlist_claim && ( null === $receipt_table || ! is_array($waitlist_claim) ||
+             ! is_callable($waitlist_claim['check'] ?? null) || ! is_callable($waitlist_claim['stage'] ?? null) ) ) {
             return array( 'status' => 'failed', 'id' => 0 );
         }
+        $transaction_tables = null === $receipt_table ? array( $table ) : array( $table, $receipt_table );
+        if ( ! TZSEM_Transaction_Storage::require_innodb( $transaction_tables, $db ) ) {
+            return array( 'status' => 'failed', 'id' => 0 );
+        }
+        $authority_locks = TZSEM_Connected_Booking::lock_local_forms( $db, array( $initial_row['formid'] ) );
+        if ( false === $authority_locks ) { return array( 'status' => 'failed', 'id' => 0 ); }
         $started = false;
         $commit_attempted = false;
+        $commit_confirmed = false;
+        $id = 0;
         try {
             $started = false !== $db->query( 'START TRANSACTION' ) && empty( $db->last_error );
             if ( ! $started ) { return array( 'status' => 'failed', 'id' => 0 ); }
+            // A local blocked-time writer also takes routing authority; recheck after obtaining it.
+            if ( null !== $waitlist_claim && true !== call_user_func($waitlist_claim['check']) ) { return array('status'=>'failed','id'=>0); }
             $initial_row['company_id'] = $company_id;
             if ( false === $db->insert( $table, $initial_row ) || empty( $db->insert_id ) || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'failed', 'id' => 0 );
@@ -47,19 +102,27 @@ final class TZSEM_Booking_Create_Transaction {
             if ( ! TZSEM_Final_Booking_Write::persist( $db, $id, $company_id, serialize( $params ) ) ) {
                 return array( 'status' => 'failed', 'id' => 0 );
             }
+            if ( null !== $receipt_table && ! self::stage_confirmation( $company_id, $id ) ) {
+                return array( 'status' => 'failed', 'id' => 0 );
+            }
+            if ( null !== $waitlist_claim && true !== call_user_func( $waitlist_claim['stage'], $id ) ) {
+                return array( 'status' => 'failed', 'id' => 0 );
+            }
             // The acknowledgement can be lost even if the database committed.
             $commit_attempted = true;
             $committed = $db->query( 'COMMIT' );
             if ( false === $committed || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'unknown', 'id' => $id );
             }
+            $commit_confirmed = true;
+            if ( null !== $receipt_table ) {
+                try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) { /* Committed; cron can recover. */ }
+            }
             return array( 'status' => 'success', 'id' => $id, 'params' => $params );
         } catch ( Throwable $exception ) {
-            return array( 'status' => $commit_attempted ? 'unknown' : 'failed', 'id' => 0 );
+            return array( 'status' => $commit_attempted ? 'unknown' : 'failed', 'id' => $commit_attempted ? $id : 0 );
         } finally {
-            if ( $started && ! $commit_attempted ) {
-                try { $db->query( 'ROLLBACK' ); } catch ( Throwable $ignored ) { /* Preserve original failure. */ }
-            }
+            if ( ! self::finish_authority( $db, $authority_locks, $commit_confirmed ) ) { return array( 'status' => 'unknown', 'id' => $id, 'authority_unresolved' => true ); }
         }
     }
 
@@ -91,11 +154,22 @@ final class TZSEM_Booking_Create_Transaction {
                  ! TZSEM_Connected_Booking::local_write_allowed( $job['initial_row']['formid'] ?? null ) ) { return $refused; }
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
-        if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table ), $db ) ) {
+        $receipt_table = null;
+        foreach ( $jobs as $job ) {
+            if ( is_array( $job['params'] ?? null ) && self::confirmation_eligible( $job['params'], $intake_mode ) ) {
+                $receipt_table = self::confirmation_table( $db );
+                break;
+            }
+        }
+        $transaction_tables = null === $receipt_table ? array( $table ) : array( $table, $receipt_table );
+        if ( ! TZSEM_Transaction_Storage::require_innodb( $transaction_tables, $db ) ) {
             return $refused;
         }
+        $authority_locks = TZSEM_Connected_Booking::lock_local_forms( $db, array_map( function( $job ) { return $job['initial_row']['formid']; }, $jobs ) );
+        if ( false === $authority_locks ) { return $refused; }
         $started          = false;
         $commit_attempted = false;
+        $commit_confirmed = false;
         $ids              = array();
         $payloads         = array();
         try {
@@ -121,6 +195,8 @@ final class TZSEM_Booking_Create_Transaction {
                 if ( ! TZSEM_Final_Booking_Write::persist( $db, $id, $company_id, serialize( $params ) ) ) {
                     return $refused;
                 }
+                if ( null !== $receipt_table && self::confirmation_eligible( $params, $intake_mode ) &&
+                     ! self::stage_confirmation( $company_id, $id ) ) { return $refused; }
                 $ids[]      = $id;
                 $payloads[] = $params;
             }
@@ -129,13 +205,15 @@ final class TZSEM_Booking_Create_Transaction {
             if ( false === $committed || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'unknown', 'ids' => $ids );
             }
+            $commit_confirmed = true;
+            if ( null !== $receipt_table ) {
+                try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) { /* Committed; cron can recover. */ }
+            }
             return array( 'status' => 'success', 'ids' => $ids, 'params' => $payloads );
         } catch ( Throwable $exception ) {
             return array( 'status' => $commit_attempted ? 'unknown' : 'failed', 'ids' => $commit_attempted ? $ids : array() );
         } finally {
-            if ( $started && ! $commit_attempted ) {
-                try { $db->query( 'ROLLBACK' ); } catch ( Throwable $ignored ) { /* Preserve original failure. */ }
-            }
+            if ( ! self::finish_authority( $db, $authority_locks, $commit_confirmed ) ) { return array( 'status' => 'unknown', 'ids' => $ids ); }
         }
     }
 }

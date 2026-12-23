@@ -114,7 +114,7 @@ final class TZSEM_Setup_Page {
 		$manual = get_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array() );
 		$detected = TZSEM_Setup_Checklist::facts();
 		$state    = TZSEM_Setup_Checklist::evaluate( $detected, is_array( $manual ) ? $manual : array() );
-		$consent = true === get_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false );
+		$consent = TZSEM_Setup_Checklist::stored_opt_in( get_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false ) );
 		$record  = get_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, array() );
 		$record  = TZSEM_Setup_Checklist::record( $consent, is_array( $record ) ? $record : array(), $state['steps'], time() );
 		if ( $consent ) { update_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, $record, false ); }
@@ -219,9 +219,8 @@ final class TZSEM_Setup_Page {
 		echo '</ul>';
 
 		// Discovery links: off by default, shown only after the administrator opts in and the plugin is in use.
-		$discovery = get_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION, false );
-		$opt_in    = true === $discovery;
-		if ( TZSEM_Setup_Checklist::discovery_visible( $discovery, $detected ) ) {
+		$opt_in = TZSEM_Setup_Checklist::stored_opt_in( get_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION, false ) );
+		if ( TZSEM_Setup_Checklist::discovery_visible( $opt_in, $detected ) ) {
 			echo '<h3>' . esc_html__( 'Links to optional services', 'titan-zero-scheduling-enquiries-manager' ) . '</h3><ul>';
 			foreach ( TZSEM_Setup_Checklist::discovery_links() as $link ) {
 				echo '<li><a href="' . esc_url( admin_url( 'admin.php?page=' . $link['page'] ) ) . '">' . esc_html( $link['label'] ) . '</a><br><span class="description">' . esc_html( $link['hint'] ) . '</span></li>';

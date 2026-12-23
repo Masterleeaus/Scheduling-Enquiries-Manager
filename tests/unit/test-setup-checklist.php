@@ -116,6 +116,11 @@ function tzsem_test_setup_checklist() {
 	tzsem_assert( false === $C::measures( 'not-an-array', true )['converted'] && 0 === $C::measures( 'not-an-array', true )['steps_done'], 'a non-array record measures as empty' );
 	// Discovery links (issue #366): off by default, after opt-in and activation only, no registration.
 	$active = array( 'services' => true, 'calendar' => false );
+	tzsem_assert( true === $C::stored_opt_in( true ), 'same-request explicit opt-in is accepted' );
+	tzsem_assert( true === $C::stored_opt_in( '1' ), 'persisted WordPress explicit opt-in is accepted' );
+	foreach ( array( false, null, '', '0', 'yes', 'true', 1, array( 1 ) ) as $not_opted_in ) {
+		tzsem_assert( false === $C::stored_opt_in( $not_opted_in ), 'absence or malformed value stays off' );
+	}
 	tzsem_assert( false === $C::discovery_visible( null, $active ), 'discovery links are off when the option was never set' );
 	tzsem_assert( false === $C::discovery_visible( false, $active ), 'discovery links stay off when the administrator has not opted in' );
 	tzsem_assert( false === $C::discovery_visible( 'yes', $active ), 'a truthy non-boolean option does not turn discovery on' );

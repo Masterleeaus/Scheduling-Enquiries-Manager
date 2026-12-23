@@ -1,14 +1,11 @@
 <?php
 /**
  * "Your plan" summary (issue #558, plugin side of #584). The rows are a pure function of the cached payload, the
- * resolved level and the last plan check: Free shows what is included and nothing counted; a paid plan shows key
- * mode, usage, renewal and add-ons only when the stored payload carries them, and "Not available yet" otherwise.
+ * resolved level and the last plan check: Free shows local features without hosted metering; signed paid tier is shown,
+ * but the current contract does not authenticate funding, usage, renewals or add-ons, so they stay unavailable.
  * The card makes no network call.
  */
 require_once __DIR__ . '/wp-stubs.php';
-if ( ! function_exists( '_n' ) ) {
-	function _n( $one, $many, $n, $domain = '' ) { return 1 === (int) $n ? $one : $many; }
-}
 if ( ! function_exists( 'number_format_i18n' ) ) {
 	function number_format_i18n( $n ) { return number_format( (float) $n ); }
 }
@@ -17,7 +14,6 @@ function tzsem_test_plan_summary() {
 	$root = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/';
 	require_once $root . 'class-tzsem-ai-services.php';
 	require_once $root . 'class-tzsem-plan-summary.php';
-	require_once $root . 'class-tzsem-titan-zero-links.php';
 	$S   = 'TZSEM_Plan_Summary';
 	$now = 1798000000;
 	$by  = static function ( array $rows ) {
@@ -28,22 +24,22 @@ function tzsem_test_plan_summary() {
 	$free     = array( 'level' => 'free_ai', 'reason' => 'no_entitlement' );
 	$asst     = array( 'level' => 'assistant', 'reason' => 'active' );
 	$team     = array( 'level' => 'agent_team', 'reason' => 'grace' );
-	$check    = array( 'status' => 'ok', 'checked_at' => 1797990000, 'plan_level' => 'assistant' );
-	$base     = array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'assistant' ), 'expires_at' => $now + 3600, 'plan_level' => 'assistant' );
+	$check    = array( 'status' => 'ok', 'checked_at' => 1797990000, 'plan_level' => 'assistant', 'signature_verified' => true );
+	$base     = array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'assistant' ), 'expires_at' => $now + 3600, 'plan_level' => 'assistant', 'checked_at' => 1797990000 );
 
 	// Free: plan name, what is included, how to get a paid plan. No paid-only rows.
 	$r = $by( $S::rows( null, $free, array(), false, $now ) );
 	tzsem_assert_same( 'Free', $r['plan']['value'], 'Free shows the Free plan' );
-	tzsem_assert( isset( $r['included'] ) && false !== strpos( $r['included']['value'], 'Nothing is counted or sent off the site' ), 'Free says nothing is counted or sent off the site' );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'connect this site below' ), 'an unpaired Free site is told to subscribe in Titan Zero, then connect' );
+	tzsem_assert( isset( $r['included'] ) && false !== strpos( $r['included']['value'], 'Local records and receipts are separate from hosted AI metering' ), 'Free distinguishes local records from hosted AI metering' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Connect this site below' ), 'an unpaired Free site is told how to connect' );
 	tzsem_assert( ! isset( $r['usage'] ) && ! isset( $r['key_mode'] ) && ! isset( $r['renews'] ) && ! isset( $r['addons'] ), 'Free shows no usage, key mode, renewal or add-on rows' );
 	$r = $by( $S::rows( null, $free, array(), true, $now ) );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'check your plan again here' ), 'a paired Free site is told to check its plan again after subscribing' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'once Titan Zero confirms it' ), 'a paired Free site waits for Titan Zero to confirm a paid plan' );
 	$r = $by( $S::rows( $base + array( 'usage' => array( array( 'label' => 'X', 'used' => 1, 'limit' => 2 ) ) ), $free, $check, true, $now ) );
 	tzsem_assert( ! isset( $r['usage'] ), 'a Free level never shows usage, even if a stale payload holds some' );
 
 	// Paid plan with today's reply (plan level only): every extra field reads "Not available yet".
-	$r = $by( $S::rows( $base, $asst, $check, true, $now ) );
+	$r = $by( $S::rows( $base, $asst, $check, true, $now, true ) );
 	tzsem_assert_same( 'Assistant', $r['plan']['value'], 'the Assistant plan is named' );
 	foreach ( array( 'key_mode', 'usage', 'renews', 'addons' ) as $k ) {
 		tzsem_assert( false === $r[ $k ]['available'] && 0 === strpos( $r[ $k ]['value'], 'Not available yet.' ), "$k says not available yet when Titan Zero does not send it" );
@@ -55,60 +51,63 @@ function tzsem_test_plan_summary() {
 		'key_mode'  => 'own_key',
 		'renews_at' => $now + 86400 * 10,
 		'addons'    => array( array( 'id' => 'sites', 'label' => 'Extra sites' ), array( 'id' => 'x', 'label' => '<b>Voice</b>' ) ),
+		'usage_period' => gmdate( 'Y-m', $now ),
 		'usage'     => array( array( 'label' => 'Assistant interactions', 'used' => 1250, 'limit' => 5000 ), array( 'label' => 'AI tokens', 'used' => 99, 'limit' => null ), array( 'label' => '', 'used' => 1 ), array( 'label' => 'Bad', 'used' => -4 ), 'junk' ),
 	);
-	$r = $by( $S::rows( $full, $asst, $check, true, $now ) );
-	tzsem_assert_same( 'Your own AI provider key', $r['key_mode']['value'], 'own key mode is shown' );
-	tzsem_assert_same( "Assistant interactions: 1,250 of 5,000\nAI tokens: 99 used, no plan limit", $r['usage']['value'], 'usage lists valid allowances only, with and without a limit' );
-	tzsem_assert_same( gmdate( 'j M Y', $now + 86400 * 10 ), $r['renews']['value'], 'the renewal date is shown' );
-	tzsem_assert_same( 'Extra sites, Voice', $r['addons']['value'], 'add-on names are shown without markup' );
-	$r = $by( $S::rows( array( 'key_mode' => 'managed', 'addons' => array(), 'renews_at' => $now - 5 ) + $base, $team, $check, true, $now ) );
+	$r = $by( $S::rows( $full, $asst, $check, true, $now, true ) );
+	tzsem_assert( false === $r['key_mode']['available'] && false === strpos( $r['key_mode']['value'], 'provider charges' ), 'cache extras do not establish actual provider funding details' );
+	tzsem_assert( false === $r['usage']['available'] && false === strpos( $r['usage']['value'], '1,250' ), 'even current-month cache extras are not part of the signed plan-level contract' );
+	tzsem_assert( false === $r['renews']['available'], 'cache extras do not establish renewal date' );
+	tzsem_assert( false === $r['addons']['available'] && false === strpos( $r['addons']['value'], 'Voice' ), 'unapproved add-on catalogue does not advertise voice or other offers' );
+	$r = $by( $S::rows( array( 'key_mode' => 'managed', 'addons' => array(), 'renews_at' => $now - 5 ) + $base, $team, $check, true, $now, true ) );
 	tzsem_assert_same( 'Agent Team', $r['plan']['value'], 'the Agent Team plan is named' );
-	tzsem_assert_same( 'Managed AI, included in your plan', $r['key_mode']['value'], 'managed AI is shown' );
-	tzsem_assert_same( 'None', $r['addons']['value'], 'an empty add-on list reads None' );
+	tzsem_assert( false === $r['key_mode']['available'] && false === strpos( $r['key_mode']['value'], 'included in your plan' ), 'managed AI never advertises included provider calls' );
+	tzsem_assert( false === $r['addons']['available'], 'empty add-on cache does not prove there are none' );
 	tzsem_assert( false === $r['renews']['available'], 'a renewal date in the past is not shown' );
 	tzsem_assert( isset( $r['grace'] ), 'a grace period is called out' );
-	$r = $by( $S::rows( array( 'key_mode' => 'free_tokens', 'renews_at' => '2027-01-01' ) + $base, $asst, $check, true, $now ) );
+	$r = $by( $S::rows( array( 'key_mode' => 'free_tokens', 'renews_at' => '2027-01-01' ) + $base, $asst, $check, true, $now, true ) );
 	tzsem_assert( false === $r['key_mode']['available'] && false === $r['renews']['available'], 'unknown key modes and non-numeric dates are not guessed' );
 
-	// Trials, site limits and plan scope (owner and Titan Zero decisions, 2026-12-23).
-	$r = $by( $S::rows( null, $free, array(), false, $now ) );
-	tzsem_assert( false !== strpos( $r['trials']['value'], 'Assistant: 25 requests. Agent Team: 10 workflows.' ), 'Free shows the trial allowances' );
-	tzsem_assert( false !== strpos( $r['trials']['value'], 'Titan Zero runs and counts the trial' ), 'the trial is run by Titan Zero, not this site' );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'up to 3 WordPress sites and Agent Team up to 10' ), 'Free names the site limits of each paid plan' );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Phone and voice are not included' ), 'Free says phone and voice are not included' );
-	$r = $by( $S::rows( $base, $asst, $check, true, $now ) );
-	tzsem_assert( 0 === strpos( $r['sites']['value'], 'Up to 3 WordPress sites' ), 'Assistant shows 3 connected sites' );
-	$r = $by( $S::rows( $base, $team, $check, true, $now ) );
-	tzsem_assert( 0 === strpos( $r['sites']['value'], 'Up to 10 WordPress sites' ), 'Agent Team shows 10 connected sites' );
-	$plugin = (string) file_get_contents( $root . 'class-tzsem-plan-summary.php' );
-	tzsem_assert( false === strpos( $plugin, 'trial_used' ) && false === strpos( $plugin, 'update_option' ), 'the card keeps no trial count or other stored state' );
-
-	// Buttons: buying is for administrators, checking again needs a pairing; links come from one place.
-	$labels = static function ( array $acts ) { return array_map( static function ( $a ) { return $a['type'] . ':' . $a['label']; }, $acts ); };
-	$urls = $S::action_urls();
-	tzsem_assert_same( array( 'link:Subscribe to Assistant', 'link:Subscribe to Agent Team', 'link:Try Assistant free (25 requests)', 'link:Try Agent Team free (10 workflows)', 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, $urls ) ), 'an unpaired Free admin can subscribe, start a trial and connect' );
-	$paired_free = $labels( $S::actions( 'free_ai', true, true, true, $urls ) );
-	tzsem_assert_same( 'check:Check my plan again', end( $paired_free ), 'a paired Free admin can check the plan again' );
-	tzsem_assert_same( array( 'link:Upgrade to Agent Team', 'link:Manage subscription', 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, true, true, $urls ) ), 'an Assistant admin can upgrade, manage and check' );
-	tzsem_assert_same( array( 'link:Manage subscription', 'check:Check my plan again' ), $labels( $S::actions( 'agent_team', true, true, true, $urls ) ), 'an Agent Team admin can manage and check' );
-	tzsem_assert_same( array( 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, false, true, $urls ) ), 'staff can check the plan again but not buy' );
-	tzsem_assert_same( array(), $labels( $S::actions( 'free_ai', false, false, true, $urls ) ), 'staff on an unpaired site get no buttons' );
-	tzsem_assert_same( array( 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, array() ) ), 'an invalid Titan Zero address shows no subscribe or trial link' );
-
-	$L = 'TZSEM_Titan_Zero_Links';
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade?plan=assistant', $L::upgrade_url( 'assistant' ), 'Subscribe to Assistant opens the planned upgrade page for Assistant' );
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade?plan=agent_team', $L::upgrade_url( 'agent_team' ), 'Agent Team links carry plan=agent_team' );
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade', $L::upgrade_url( 'enterprise' ), 'an unknown plan adds nothing' );
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/trial?plan=assistant', $L::trial_url( 'assistant' ), 'the trial link opens Titan Zero\'s trial page' );
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/connect', $L::connect_url(), 'connect opens Titan Zero\'s Front Desk settings' );
-	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade', $L::billing_url(), 'manage subscription opens the upgrade page until Titan Zero confirms a billing page' );
-	$keys = array_map( static function ( $a ) { return $a['key'] . '=' . $a['status']; }, $L::all() );
-	tzsem_assert_same( array( 'sign_in=confirmed', 'pairing=confirmed', 'plan_check=confirmed', 'upgrade=planned', 'trial=planned', 'connect=planned', 'billing=not_confirmed' ), $keys, 'every Titan Zero address is listed in one place with its status' );
-	$links = (string) file_get_contents( $root . 'class-tzsem-titan-zero-links.php' );
-	foreach ( array( 'wp_remote_', 'site_id', 'update_option' ) as $needle ) {
-		tzsem_assert( false === strpos( $links, $needle ), "the links code does not use $needle" );
+	// A cache is not itself evidence of current signed site/company authority.
+	$r = $by( $S::rows( $full, $asst, $check, true, $now ) );
+	tzsem_assert_same( 'Free', $r['plan']['value'], 'unverified cache does not present a paid site plan' );
+	tzsem_assert( isset( $r['cached'] ) && false !== strpos( $r['cached']['value'], 'not confirmed for this site' ) && ! isset( $r['usage'], $r['key_mode'] ), 'cached tier is explicitly unconfirmed and reveals no paid metadata' );
+	$r = $by( $S::rows( $full, $asst, $check, false, $now, true ) );
+	tzsem_assert_same( 'Free', $r['plan']['value'], 'unpaired site cannot display verified paid plan even with a true flag' );
+	foreach ( array( 'cache_expired', 'company_mismatch', 'revoked', 'over_budget', 'cancelled' ) as $reason ) {
+		$r = $by( $S::rows( $full, array( 'level' => 'free_ai', 'reason' => $reason ), $check, true, $now, true ) );
+		tzsem_assert( 'Free' === $r['plan']['value'] && ! isset( $r['usage'], $r['renews'], $r['key_mode'] ), $reason . ' preserves Free and hides paid-only details' );
 	}
+
+	foreach ( array( '', '2025-12', '2099-01', array( '2026-12' ) ) as $period ) {
+		$stale = $full; $stale['usage_period'] = $period;
+		$r = $by( $S::rows( $stale, $asst, $check, true, $now, true ) );
+		tzsem_assert( false === $r['usage']['available'], 'absent, stale, future or malformed usage month is unavailable' );
+	}
+	$unknown_limits = $full;
+	$unknown_limits['usage'] = array(
+		array( 'label' => 'Missing limit', 'used' => 1 ),
+		array( 'label' => 'Zero limit', 'used' => 2, 'limit' => 0 ),
+		array( 'label' => 'Negative limit', 'used' => 3, 'limit' => -1 ),
+		array( 'label' => 'Text limit', 'used' => 4, 'limit' => '500' ),
+		array( 'label' => 'Explicit null', 'used' => 5, 'limit' => null ),
+		array( 'label' => '<b></b>', 'used' => 6, 'limit' => 1 ),
+	);
+	$r = $by( $S::rows( $unknown_limits, $asst, $check, true, $now, true ) );
+	tzsem_assert( false === $r['usage']['available'] && false === strpos( $r['usage']['value'], 'no plan limit' ) && false === strpos( $r['usage']['value'], '6 of' ), 'missing, null, malformed, zero and negative limits cannot be marketed as unlimited' );
+
+	foreach ( array( 'offline', 'invalid_response', 'unsigned_refused', 'rate_limited', 'unavailable' ) as $status ) {
+		$r = $by( $S::rows( $full, $asst, array( 'status' => $status, 'checked_at' => $now - 10, 'plan_level' => 'assistant' ), true, $now, true ) );
+		tzsem_assert( false === $r['attempt']['available'] && 'Last plan check' === $r['attempt']['label'] && false === strpos( $r['attempt']['value'], 'confirmed by Titan Zero' ) && false !== strpos( $r['checked']['value'], '2026-12-23 01:40 UTC' ), $status . ' timestamp is an attempt, not confirmation' );
+	}
+	$r = $by( $S::rows( $full, $asst, array( 'status' => 'ok', 'checked_at' => $now - 10, 'plan_level' => 'agent_team' ), true, $now, true ) );
+	tzsem_assert( false === $r['attempt']['available'] && true === $r['checked']['available'], 'successful check for another tier remains an attempt alongside prior signed cache confirmation' );
+	$r = $by( $S::rows( $full, $asst, array( 'status' => 'ok', 'checked_at' => $now + 10, 'plan_level' => 'assistant' ), true, $now, true ) );
+	tzsem_assert( ! isset( $r['attempt'] ) && false !== strpos( $r['checked']['value'], '2026-12-23 01:40 UTC' ), 'future check timestamp is ignored and prior signed confirmation remains' );
+	$r = $by( $S::rows( $full, $asst, array( 'status' => 'ok', 'checked_at' => $now - 10, 'plan_level' => 'assistant', 'signature_verified' => false ), true, $now, true ) );
+	tzsem_assert( isset( $r['attempt'] ) && false === $r['attempt']['available'], 'unsigned success cannot advance last signed confirmation' );
+	$r = $by( $S::rows( $full, $team, $check, true, $now, true ) );
+	tzsem_assert( false === strpos( $r['grace']['value'], 'keep working' ) && false !== strpos( $r['grace']['value'], 'does not grant hosted access' ), 'grace language does not promise authorization' );
 
 	// Wiring: the Intelligence page renders the card, and the card code makes no network call.
 	$page = (string) file_get_contents( $root . 'class-tzsem-ai-services-page.php' );

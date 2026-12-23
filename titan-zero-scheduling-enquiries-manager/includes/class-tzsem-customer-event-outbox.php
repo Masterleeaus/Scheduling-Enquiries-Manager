@@ -223,6 +223,25 @@ final class TZSEM_Customer_Event_Outbox {
         }
     }
 
+    /**
+     * The leased customer event has already passed company/form/booking checks.
+     * Its identity and creation time are the immutable committed outcome, not
+     * the current dispatch time. Retrying the lease must enqueue the same receipt.
+     */
+    private static function record_booking_completion( $row ) {
+        if ( ! class_exists( 'TZSEM_Smart_Task_Outbox' ) ||
+             ! in_array( $row['event_type'], array( 'cancelled', 'rescheduled' ), true ) ||
+             ! is_string( $row['identity_hash'] ?? null ) ||
+             ! preg_match( '/^[a-f0-9]{64}$/D', $row['identity_hash'] ) ||
+             ! is_string( $row['created'] ?? null ) ) { return false; }
+        $created = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $row['created'], new DateTimeZone( 'UTC' ) );
+        if ( ! $created || $created->format( 'Y-m-d H:i:s' ) !== $row['created'] ) { return false; }
+        $type = 'booking.' . $row['event_type'];
+        $key  = 'booking:' . $row['event_type'] . ':' . (int) $row['booking_id'] . ':' . $row['identity_hash'];
+        // No inferred time savings and no customer contact information in the task.
+        return TZSEM_Smart_Task_Outbox::enqueue( (int) $row['company_id'], $type, $key, 0, 0, $created->format( 'Y-m-d\TH:i:s\Z' ) );
+    }
+
     private static function dispatch_company( $company, $limit, $background ) {
         global $wpdb;
         $counts = array( 'dispatched' => 0, 'retried' => 0, 'failed' => 0 );
@@ -294,7 +313,14 @@ final class TZSEM_Customer_Event_Outbox {
                 if ( ! is_array( $payload ) ) { $error = 'invalid_payload'; }
                 else {
                     try {
-                        if ( 'cancelled' === $row['event_type'] ) {
+                        // These are committed booking outcomes, independent of the downstream
+                        // notification. Persist the receipt before invoking legacy hooks; if
+                        // the receipt store is unavailable, retry this durable event instead
+                        // of acknowledging it as complete or repeating notification side effects.
+                        if ( in_array( $row['event_type'], array( 'cancelled', 'rescheduled' ), true ) &&
+                             ! self::record_booking_completion( $row ) ) {
+                            $error = 'smart_task_enqueue_failed';
+                        } elseif ( 'cancelled' === $row['event_type'] ) {
                             // do_action() succeeds silently if no listener is registered.
                             // Treat the missing integration as retryable, not as delivery.
                             if ( false === has_action( 'tzsem_update_status' ) ) {
@@ -306,6 +332,9 @@ final class TZSEM_Customer_Event_Outbox {
                             if ( false === has_action( 'tzsem_booking_rescheduled' ) ) {
                                 $error = 'hook_unavailable';
                             } else {
+                                // The authoritative event already queued its own receipt.
+                                // Preserve the legacy callback contract without a second count.
+                                $payload['tzsem_local_receipt_recorded'] = true;
                                 do_action( 'tzsem_booking_rescheduled', (int) $row['booking_id'], (int) $row['form_id'], $payload );
                             }
                         } elseif ( 'reschedule_email' === $row['event_type'] ) {

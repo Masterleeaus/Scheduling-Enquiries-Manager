@@ -192,6 +192,15 @@ final class TZSEM_Enquiry_Review {
         foreach ( self::STATUSES as $s ) { echo '<option value="' . esc_attr( $s ) . '"' . selected( $filter, $s, false ) . '>' . esc_html( ucfirst( $s ) ) . '</option>'; }
         echo '</select> <button class="button" type="submit">' . esc_html__( 'Filter', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
         $rows = self::list_for_company( $company, $filter );
+        if ( class_exists( 'TZSEM_Paid_AI_Workspace' ) && TZSEM_Paid_AI_Workspace::can_manage() ) {
+            // One contextual option for a visible quote request, never an advertisement per row.
+            foreach ( $rows as $quote_row ) {
+                if ( '' !== self::quote_draft_html( $quote_row ) ) {
+                    echo wp_kses( TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' ), array( 'p' => array( 'class' => true ), 'a' => array( 'href' => true ) ) );
+                    break;
+                }
+            }
+        }
         $triage_map = class_exists( 'TZSEM_Enquiry_Triage' ) ? TZSEM_Enquiry_Triage::map_for_company( $company, array_map( static function ( $r ) { return (int) $r->id; }, $rows ) ) : array();
         echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Received', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Name', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Contact', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Enquiry', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Source', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Status', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Change', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
         if ( empty( $rows ) ) { echo '<tr><td colspan="7">' . esc_html__( 'No enquiries.', 'titan-zero-scheduling-enquiries-manager' ) . '</td></tr>'; }

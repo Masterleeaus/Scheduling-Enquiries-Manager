@@ -6,6 +6,9 @@
  * The card makes no network call.
  */
 require_once __DIR__ . '/wp-stubs.php';
+if ( ! function_exists( '_n' ) ) {
+	function _n( $one, $many, $n, $domain = '' ) { return 1 === (int) $n ? $one : $many; }
+}
 if ( ! function_exists( 'number_format_i18n' ) ) {
 	function number_format_i18n( $n ) { return number_format( (float) $n ); }
 }
@@ -14,6 +17,7 @@ function tzsem_test_plan_summary() {
 	$root = dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/';
 	require_once $root . 'class-tzsem-ai-services.php';
 	require_once $root . 'class-tzsem-plan-summary.php';
+	require_once $root . 'class-tzsem-titan-zero-links.php';
 	$S   = 'TZSEM_Plan_Summary';
 	$now = 1798000000;
 	$by  = static function ( array $rows ) {
@@ -67,25 +71,42 @@ function tzsem_test_plan_summary() {
 	$r = $by( $S::rows( array( 'key_mode' => 'free_tokens', 'renews_at' => '2027-01-01' ) + $base, $asst, $check, true, $now ) );
 	tzsem_assert( false === $r['key_mode']['available'] && false === $r['renews']['available'], 'unknown key modes and non-numeric dates are not guessed' );
 
+	// Trials, site limits and plan scope (owner and Titan Zero decisions, 2026-12-23).
+	$r = $by( $S::rows( null, $free, array(), false, $now ) );
+	tzsem_assert( false !== strpos( $r['trials']['value'], 'Assistant: 25 requests. Agent Team: 10 workflows.' ), 'Free shows the trial allowances' );
+	tzsem_assert( false !== strpos( $r['trials']['value'], 'Titan Zero runs and counts the trial' ), 'the trial is run by Titan Zero, not this site' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'up to 3 WordPress sites and Agent Team up to 10' ), 'Free names the site limits of each paid plan' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Phone and voice are not included' ), 'Free says phone and voice are not included' );
+	$r = $by( $S::rows( $base, $asst, $check, true, $now ) );
+	tzsem_assert( 0 === strpos( $r['sites']['value'], 'Up to 3 WordPress sites' ), 'Assistant shows 3 connected sites' );
+	$r = $by( $S::rows( $base, $team, $check, true, $now ) );
+	tzsem_assert( 0 === strpos( $r['sites']['value'], 'Up to 10 WordPress sites' ), 'Agent Team shows 10 connected sites' );
+	$plugin = (string) file_get_contents( $root . 'class-tzsem-plan-summary.php' );
+	tzsem_assert( false === strpos( $plugin, 'trial_used' ) && false === strpos( $plugin, 'update_option' ), 'the card keeps no trial count or other stored state' );
+
 	// Buttons: buying is for administrators, checking again needs a pairing; links come from one place.
 	$labels = static function ( array $acts ) { return array_map( static function ( $a ) { return $a['type'] . ':' . $a['label']; }, $acts ); };
-	$up = 'https://titanzero.pro'; $bill = 'https://titanzero.pro';
-	tzsem_assert_same( array( 'link:Subscribe in Titan Zero', 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, $up, $bill ) ), 'an unpaired Free admin can subscribe and connect' );
-	tzsem_assert_same( array( 'link:Subscribe in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'free_ai', true, true, true, $up, $bill ) ), 'a paired Free admin can subscribe and check the plan again' );
-	tzsem_assert_same( array( 'link:Upgrade to Agent Team in Titan Zero', 'link:Manage subscription in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, true, true, $up, $bill ) ), 'an Assistant admin can upgrade, manage and check' );
-	tzsem_assert_same( array( 'link:Manage subscription in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'agent_team', true, true, true, $up, $bill ) ), 'an Agent Team admin can manage and check' );
-	tzsem_assert_same( array( 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, false, true, $up, $bill ) ), 'staff can check the plan again but not buy' );
-	tzsem_assert_same( array(), $labels( $S::actions( 'free_ai', false, false, true, $up, $bill ) ), 'staff on an unpaired site get no buttons' );
-	tzsem_assert_same( array( 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, '', '' ) ), 'an invalid Titan Zero address shows no subscribe link' );
+	$urls = $S::action_urls();
+	tzsem_assert_same( array( 'link:Subscribe to Assistant', 'link:Subscribe to Agent Team', 'link:Try Assistant free (25 requests)', 'link:Try Agent Team free (10 workflows)', 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, $urls ) ), 'an unpaired Free admin can subscribe, start a trial and connect' );
+	$paired_free = $labels( $S::actions( 'free_ai', true, true, true, $urls ) );
+	tzsem_assert_same( 'check:Check my plan again', end( $paired_free ), 'a paired Free admin can check the plan again' );
+	tzsem_assert_same( array( 'link:Upgrade to Agent Team', 'link:Manage subscription', 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, true, true, $urls ) ), 'an Assistant admin can upgrade, manage and check' );
+	tzsem_assert_same( array( 'link:Manage subscription', 'check:Check my plan again' ), $labels( $S::actions( 'agent_team', true, true, true, $urls ) ), 'an Agent Team admin can manage and check' );
+	tzsem_assert_same( array( 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, false, true, $urls ) ), 'staff can check the plan again but not buy' );
+	tzsem_assert_same( array(), $labels( $S::actions( 'free_ai', false, false, true, $urls ) ), 'staff on an unpaired site get no buttons' );
+	tzsem_assert_same( array( 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, array() ) ), 'an invalid Titan Zero address shows no subscribe or trial link' );
 
-	require_once $root . 'class-tzsem-titan-zero-links.php';
 	$L = 'TZSEM_Titan_Zero_Links';
-	tzsem_assert_same( TZSEM_AI_Pairing::central_url(), $L::upgrade_url(), 'until Titan Zero confirms a subscribe page, the link opens Titan Zero sign-in' );
-	tzsem_assert( false === $L::is_dedicated( 'upgrade' ) && false === $L::is_dedicated( 'billing' ), 'the subscribe and billing pages are marked not confirmed' );
-	$keys = array_map( static function ( $a ) { return $a['key']; }, $L::all() );
-	tzsem_assert_same( array( 'sign_in', 'pairing', 'plan_check', 'upgrade', 'billing' ), $keys, 'every Titan Zero address is listed in one place' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade?plan=assistant', $L::upgrade_url( 'assistant' ), 'Subscribe to Assistant opens the planned upgrade page for Assistant' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade?plan=agent_team', $L::upgrade_url( 'agent_team' ), 'Agent Team links carry plan=agent_team' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade', $L::upgrade_url( 'enterprise' ), 'an unknown plan adds nothing' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/trial?plan=assistant', $L::trial_url( 'assistant' ), 'the trial link opens Titan Zero\'s trial page' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/connect', $L::connect_url(), 'connect opens Titan Zero\'s Front Desk settings' );
+	tzsem_assert_same( 'https://titanzero.pro/app/front-desk/upgrade', $L::billing_url(), 'manage subscription opens the upgrade page until Titan Zero confirms a billing page' );
+	$keys = array_map( static function ( $a ) { return $a['key'] . '=' . $a['status']; }, $L::all() );
+	tzsem_assert_same( array( 'sign_in=confirmed', 'pairing=confirmed', 'plan_check=confirmed', 'upgrade=planned', 'trial=planned', 'connect=planned', 'billing=not_confirmed' ), $keys, 'every Titan Zero address is listed in one place with its status' );
 	$links = (string) file_get_contents( $root . 'class-tzsem-titan-zero-links.php' );
-	foreach ( array( 'wp_remote_', 'site_id' ) as $needle ) {
+	foreach ( array( 'wp_remote_', 'site_id', 'update_option' ) as $needle ) {
 		tzsem_assert( false === strpos( $links, $needle ), "the links code does not use $needle" );
 	}
 

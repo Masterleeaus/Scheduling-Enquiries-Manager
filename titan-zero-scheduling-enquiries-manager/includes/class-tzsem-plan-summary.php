@@ -47,11 +47,20 @@ final class TZSEM_Plan_Summary {
             $rows[] = self::row( 'included', __( 'Included', 'titan-zero-scheduling-enquiries-manager' ),
                 __( 'Bookings, enquiries, customers, calendars, approved FAQ answers and Smart Tasks, all on this site with no limits. Nothing is counted or sent off the site.', 'titan-zero-scheduling-enquiries-manager' ), true );
             $rows[] = self::row( 'paid_plans', __( 'Paid plans', 'titan-zero-scheduling-enquiries-manager' ),
-                $paired
+                ( $paired
                     ? __( 'Assistant and Agent Team are optional. Subscribe in Titan Zero, then check your plan again here.', 'titan-zero-scheduling-enquiries-manager' )
-                    : __( 'Assistant and Agent Team are optional. Subscribe in Titan Zero, then connect this site below so it can read your plan.', 'titan-zero-scheduling-enquiries-manager' ), true );
+                    : __( 'Assistant and Agent Team are optional. Subscribe in Titan Zero, then connect this site below so it can read your plan.', 'titan-zero-scheduling-enquiries-manager' ) )
+                . "\n" . self::plan_scope_text(), true );
+            $rows[] = self::row( 'trials', __( 'Free trials', 'titan-zero-scheduling-enquiries-manager' ),
+                /* translators: 1: number of Assistant requests, 2: number of Agent Team workflows */
+                sprintf( __( 'Assistant: %1$d requests. Agent Team: %2$d workflows. Titan Zero runs and counts the trial; nothing on this site changes when it ends.', 'titan-zero-scheduling-enquiries-manager' ),
+                    TZSEM_Titan_Zero_Links::TRIAL_ASSISTANT_REQUESTS, TZSEM_Titan_Zero_Links::TRIAL_TEAM_WORKFLOWS ), true );
             return $rows;
         }
+
+        $sites = TZSEM_AI_Services::LEVEL_AGENT_TEAM === $level ? TZSEM_Titan_Zero_Links::SITES_AGENT_TEAM : TZSEM_Titan_Zero_Links::SITES_ASSISTANT;
+        /* translators: %d: number of WordPress sites */
+        $rows[] = self::row( 'sites', __( 'Connected sites', 'titan-zero-scheduling-enquiries-manager' ), sprintf( __( 'Up to %d WordPress sites', 'titan-zero-scheduling-enquiries-manager' ), $sites ) . "\n" . self::plan_scope_text( false ), true );
 
         $mode = self::key_mode( $data );
         $rows[] = self::row( 'key_mode', __( 'How AI is paid for', 'titan-zero-scheduling-enquiries-manager' ), '' !== $mode ? $mode : $na, '' !== $mode );
@@ -74,6 +83,16 @@ final class TZSEM_Plan_Summary {
             $rows[] = self::row( 'grace', __( 'Payment', 'titan-zero-scheduling-enquiries-manager' ), __( 'In a grace period. Hosted features keep working for now; check billing in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ), true );
         }
         return $rows;
+    }
+
+    /** What one paid plan covers (Titan Zero decisions of 2026-12-23). $limits adds the site limits per plan. */
+    public static function plan_scope_text( $limits = true ) {
+        $text = __( 'One plan covers AI in the Titan Zero app and on this site, from one budget. Phone and voice are not included.', 'titan-zero-scheduling-enquiries-manager' );
+        if ( $limits ) {
+            /* translators: 1: sites on Assistant, 2: sites on Agent Team */
+            $text = sprintf( __( 'Assistant connects up to %1$d WordPress sites and Agent Team up to %2$d.', 'titan-zero-scheduling-enquiries-manager' ), TZSEM_Titan_Zero_Links::SITES_ASSISTANT, TZSEM_Titan_Zero_Links::SITES_AGENT_TEAM ) . ' ' . $text;
+        }
+        return $text;
     }
 
     public static function plan_name( $level ) {
@@ -138,23 +157,33 @@ final class TZSEM_Plan_Summary {
      * @param bool   $paired    Whether the site holds a Titan Zero pairing.
      * @param bool   $can_buy   Whether the user may subscribe or manage billing (manage_options).
      * @param bool   $can_check Whether the user may ask for the plan again.
-     * @param string $upgrade   Subscribe or upgrade address ('' when not valid).
-     * @param string $billing   Manage subscription address ('' when not valid).
+     * @param array  $urls      Addresses from TZSEM_Titan_Zero_Links: upgrade_assistant, upgrade_agent_team,
+     *                          trial_assistant, trial_agent_team, billing. A missing or '' address hides its button.
      * @return array List of array( 'type' => link|check|anchor, 'label', 'url', 'primary' ).
      */
-    public static function actions( $level, $paired, $can_buy, $can_check, $upgrade, $billing ) {
-        $out = array();
-        $paid_team = TZSEM_AI_Services::LEVEL_AGENT_TEAM === $level;
-        $paid_asst = TZSEM_AI_Services::LEVEL_ASSISTANT === $level;
+    public static function actions( $level, $paired, $can_buy, $can_check, array $urls ) {
+        $out  = array();
+        $team = TZSEM_AI_Services::LEVEL_AGENT_TEAM === $level;
+        $asst = TZSEM_AI_Services::LEVEL_ASSISTANT === $level;
+        $link = static function ( $key, $label, $primary ) use ( $urls, &$out ) {
+            if ( ! empty( $urls[ $key ] ) && is_string( $urls[ $key ] ) ) {
+                $out[] = array( 'type' => 'link', 'label' => $label, 'url' => $urls[ $key ], 'primary' => $primary );
+            }
+        };
         if ( $can_buy ) {
-            if ( ! $paid_team && ! $paid_asst && '' !== $upgrade ) {
-                $out[] = array( 'type' => 'link', 'label' => __( 'Subscribe in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $upgrade, 'primary' => true );
+            if ( ! $team && ! $asst ) {
+                $link( 'upgrade_assistant', __( 'Subscribe to Assistant', 'titan-zero-scheduling-enquiries-manager' ), true );
+                $link( 'upgrade_agent_team', __( 'Subscribe to Agent Team', 'titan-zero-scheduling-enquiries-manager' ), false );
+                /* translators: %d: number of requests in the trial */
+                $link( 'trial_assistant', sprintf( __( 'Try Assistant free (%d requests)', 'titan-zero-scheduling-enquiries-manager' ), TZSEM_Titan_Zero_Links::TRIAL_ASSISTANT_REQUESTS ), false );
+                /* translators: %d: number of workflows in the trial */
+                $link( 'trial_agent_team', sprintf( __( 'Try Agent Team free (%d workflows)', 'titan-zero-scheduling-enquiries-manager' ), TZSEM_Titan_Zero_Links::TRIAL_TEAM_WORKFLOWS ), false );
             }
-            if ( $paid_asst && '' !== $upgrade ) {
-                $out[] = array( 'type' => 'link', 'label' => __( 'Upgrade to Agent Team in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $upgrade, 'primary' => true );
+            if ( $asst ) {
+                $link( 'upgrade_agent_team', __( 'Upgrade to Agent Team', 'titan-zero-scheduling-enquiries-manager' ), true );
             }
-            if ( ( $paid_asst || $paid_team ) && '' !== $billing ) {
-                $out[] = array( 'type' => 'link', 'label' => __( 'Manage subscription in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $billing, 'primary' => false );
+            if ( $asst || $team ) {
+                $link( 'billing', __( 'Manage subscription', 'titan-zero-scheduling-enquiries-manager' ), false );
             }
         }
         if ( $paired && $can_check ) {
@@ -163,6 +192,19 @@ final class TZSEM_Plan_Summary {
             $out[] = array( 'type' => 'anchor', 'label' => __( 'Connect this site', 'titan-zero-scheduling-enquiries-manager' ), 'url' => '#tzsem-intelligence-connection', 'primary' => false );
         }
         return $out;
+    }
+
+    /** The addresses actions() needs, from TZSEM_Titan_Zero_Links. */
+    public static function action_urls() {
+        if ( ! class_exists( 'TZSEM_Titan_Zero_Links' ) ) { return array(); }
+        $L = 'TZSEM_Titan_Zero_Links';
+        return array(
+            'upgrade_assistant'  => $L::upgrade_url( 'assistant' ),
+            'upgrade_agent_team' => $L::upgrade_url( 'agent_team' ),
+            'trial_assistant'    => $L::trial_url( 'assistant' ),
+            'trial_agent_team'   => $L::trial_url( 'agent_team' ),
+            'billing'            => $L::billing_url(),
+        );
     }
 
     /**
@@ -188,9 +230,7 @@ final class TZSEM_Plan_Summary {
         }
         echo '</tbody></table>';
         $level   = isset( $resolved['level'] ) ? (string) $resolved['level'] : '';
-        $upgrade = class_exists( 'TZSEM_Titan_Zero_Links' ) ? TZSEM_Titan_Zero_Links::upgrade_url() : '';
-        $billing = class_exists( 'TZSEM_Titan_Zero_Links' ) ? TZSEM_Titan_Zero_Links::billing_url() : '';
-        $actions = self::actions( $level, (bool) $paired, current_user_can( 'manage_options' ), current_user_can( 'tz_sem_access' ) && ! empty( $form['action'] ), $upgrade, $billing );
+        $actions = self::actions( $level, (bool) $paired, current_user_can( 'manage_options' ), current_user_can( 'tz_sem_access' ) && ! empty( $form['action'] ), self::action_urls() );
         if ( $actions ) {
             echo '<div class="tzsem-plan-actions tzsem-actions">';
             foreach ( $actions as $a ) {

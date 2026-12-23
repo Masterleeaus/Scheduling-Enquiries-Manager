@@ -19,6 +19,7 @@ require_once __DIR__ . '/class-tzsem-ai-pairing.php';
 require_once __DIR__ . '/class-tzsem-central-entitlements.php';
 require_once __DIR__ . '/class-tzsem-paid-ai-workspace.php';
 require_once __DIR__ . '/class-tzsem-plan-summary.php';
+require_once __DIR__ . '/class-tzsem-titan-zero-links.php';
 
 final class TZSEM_AI_Services_Page {
     const SLUG   = 'tzsem-ai-services';
@@ -459,7 +460,9 @@ final class TZSEM_AI_Services_Page {
                 <p class="description"><?php esc_html_e( 'Optional. Booking, customers, calendars and FAQ work without it. Read the hosted AI consent below before you connect. Enter the pairing code shown by Titan Zero. Each code works once.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p><strong><?php esc_html_e( 'How to connect this site to Titan Zero', 'titan-zero-scheduling-enquiries-manager' ); ?></strong></p>
                 <ol>
-                    <li><?php esc_html_e( 'In Titan Zero, open Settings and create a WordPress site connection. It shows the site secret and a pairing code once.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
+                    <li><?php esc_html_e( 'In Titan Zero, open Settings > Front Desk and create a WordPress site connection. It shows the site secret and a pairing code once. Business owners and admins can do this, and a business without a paid plan can connect one site.', 'titan-zero-scheduling-enquiries-manager' ); ?>
+                        <?php $tz_connect = class_exists( 'TZSEM_Titan_Zero_Links' ) ? TZSEM_Titan_Zero_Links::connect_url() : ''; ?>
+                        <?php if ( '' !== $tz_connect ) : ?><br /><a href="<?php echo esc_url( $tz_connect ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Open Front Desk settings in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ); ?><span class="screen-reader-text"> <?php esc_html_e( '(opens in a new tab)', 'titan-zero-scheduling-enquiries-manager' ); ?></span></a><?php endif; ?></li>
                     <li><?php esc_html_e( 'Add the secret to wp-config.php as TZSEM_CENTRAL_SITE_SECRET. Never paste it into a page or a setting. TZSEM_SUPERCHARGED_URL changes the Titan Zero address if you were given another one.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
                     <li><?php esc_html_e( 'Enter the code below and press Connect hosted account. Then grant consent. Your plan (Free, AI Assistant or AI Agent Team) is read from Titan Zero and checked every hour.', 'titan-zero-scheduling-enquiries-manager' ); ?></li>
                 </ol>

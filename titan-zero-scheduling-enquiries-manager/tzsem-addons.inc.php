@@ -178,7 +178,7 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 				<div class="tzsemad-ad-tile-top">
 					<h3><?php echo esc_html( $tzsem_obj->get_addon_name() ); ?></h3>
 					<label class="tzsemad-switch" title="<?php echo esc_attr__( 'Turn on or off', 'titan-zero-scheduling-enquiries-manager' ); ?>">
-						<input type="checkbox" id="<?php echo esc_attr( $tzsem_local_id ); ?>" name="tz_sem_addons" value="<?php echo esc_attr( $tzsem_local_id ); ?>" <?php checked( $tzsem_on ); ?>>
+						<input type="checkbox" id="<?php echo esc_attr( $tzsem_local_id ); ?>" name="tz_sem_addons" value="<?php echo esc_attr( $tzsem_local_id ); ?>" aria-label="<?php echo esc_attr( $tzsem_obj->get_addon_name() ); ?>" <?php checked( $tzsem_on ); ?>>
 						<span class="tzsemad-slider"></span>
 					</label>
 				</div>
@@ -225,7 +225,7 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 			<div class="tzsemad-ad-row-side">
 				<span class="tzsemad-pill <?php echo $tzsem_on ? 'tzsemad-pill-on' : 'tzsemad-pill-off'; ?>"><?php echo $tzsem_on ? esc_html__( 'On', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Off', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
 				<label class="tzsemad-switch" title="<?php echo esc_attr__( 'Turn on or off', 'titan-zero-scheduling-enquiries-manager' ); ?>">
-					<input type="checkbox" id="<?php echo esc_attr( $tzsem_local_id ); ?>" name="tz_sem_addons" value="<?php echo esc_attr( $tzsem_local_id ); ?>" <?php checked( $tzsem_on ); ?>>
+					<input type="checkbox" id="<?php echo esc_attr( $tzsem_local_id ); ?>" name="tz_sem_addons" value="<?php echo esc_attr( $tzsem_local_id ); ?>" aria-label="<?php echo esc_attr( $tzsem_obj->get_addon_name() ); ?>" <?php checked( $tzsem_on ); ?>>
 					<span class="tzsemad-slider"></span>
 				</label>
 			</div>

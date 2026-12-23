@@ -368,7 +368,13 @@ final class TZSEM_Admin_Layout {
 .tzsem-screen .tzsem-adintsection-container, .tzsem-screen .tzsemnoprint.tablenav { background:var(--tz-panel,#232834) !important; color:var(--tz-text,#f2f4f8); border-color:var(--tz-border,#333a48); }
 .tzsem-screen #wpbody-content table.widefat tbody + tfoot td, .tzsem-screen #wpbody-content .tzsem-orders-list td[colspan] { background-color:var(--tz-panel,#232834) !important; }
 .tzsem-screen #wpbody-content table.widefat tr.tzsem-orders-empty td, .tzsem-screen #wpbody-content .tzsem-orders-list tr.no-items td { background-color:var(--tz-panel,#232834) !important; }
-.tzsem-screen .tzsem-setup-flow img, .tzsem-screen .tzsem-workflow img { border:1px solid var(--tz-border,#333a48); }';
+.tzsem-screen .tzsem-setup-flow img, .tzsem-screen .tzsem-workflow img { border:1px solid var(--tz-border,#333a48); }
+/* Narrow screens (#558 screen check): long button labels wrap instead of running off the page, and wide
+   report tables scroll sideways inside the page. WordPress list tables keep their own stacked layout. */
+@media screen and (max-width:600px) {
+  .tzsem-screen #wpbody-content .button { white-space:normal; height:auto; max-width:100%; text-align:center; }
+  .tzsem-screen #wpbody-content table.widefat:not(.wp-list-table) { display:block; max-width:100%; overflow-x:auto; }
+}';
     }
 
 

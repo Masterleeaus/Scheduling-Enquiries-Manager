@@ -36,6 +36,7 @@ $GLOBALS['tz_can']      = true; // Capability switch for the handler tests. Defa
 $GLOBALS['tz_nonce_ok'] = true; // Nonce switch for the handler tests. Defaults to valid.
 function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can'] && ! in_array( $cap, $GLOBALS['tz_denied_caps'] ?? array(), true ); }
 function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && 'tzsem_ai_connector_admin' === $action; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
 // Real WordPress exits after a redirect. The shim throws instead, so a handler's redirect URL can be read in a test.
@@ -364,6 +365,27 @@ check( 'the saved pairing fixture is active for this site', 'active' === TZSEM_C
 $html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
 check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Titan Zero' ) ) );
+
+check( 'owner plan check is a single explicit POST by the plan card', 1 === substr_count( $html, 'value="tzsem_central_check_plan"' ) && strpos( $html, 'tzsem-plan-actions' ) < strpos( $html, 'value="tzsem_central_check_plan"' ) && false !== strpos( $html, 'Review connection settings' ) && false !== strpos( $html, 'does not purchase or activate a subscription' ) );
+$GLOBALS['tz_denied_caps'] = array( 'manage_options' );
+$staff_html = render_page();
+check( 'paired staff sees no plan check form', false === strpos( $staff_html, 'value="tzsem_central_check_plan"' ) );
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( '_wpnonce' => 'fixture-nonce' );
+check( 'staff valid nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+unset( $GLOBALS['tz_denied_caps'] );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+check( 'owner valid nonce GET cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_GET = array( '_wpnonce' => 'fixture-nonce' ); $_POST = array();
+check( 'owner query-only nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_GET = array(); $_POST = array( '_wpnonce' => array( 'fixture-nonce' ) );
+check( 'owner array nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$_POST = array( '_wpnonce' => 'fixture-nonce' ); $GLOBALS['tz_nonce_ok'] = false;
+check( 'owner invalid nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+$GLOBALS['tz_nonce_ok'] = true;
+$pair_record = get_option( TZSEM_Central_Tenant::OPTION ); $expired = $pair_record; $expired['expires_at'] = time() - 1;
+update_option( TZSEM_Central_Tenant::OPTION, $expired, false );
+check( 'expired pairing hides owner check and refuses stale form', false === strpos( render_page(), 'value="tzsem_central_check_plan"' ) && false !== strpos( run_handler( array( $P, 'handle_check_plan' ) ), 'plan_not_paired' ) );
+update_option( TZSEM_Central_Tenant::OPTION, $pair_record, false ); $_POST = array();
 
 // Titan Central: setup steps, address, Site ID, plan and Central's refusals in plain words.
 $_GET = array();

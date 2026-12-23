@@ -50,9 +50,10 @@ $status = static function ( $id, $index = 0 ) use ( $wpdb, $table, $company ) {
 $original_post = $_POST; $original_request = $_SERVER['REQUEST_METHOD'] ?? null;
 $option = TZSEM_Scoped_Store::option_name( 'tzsem_addon_reminder_form_' . $form, $company );
 $default = new stdClass(); $old = get_option( $option, $default );
+$follow_option=TZSEM_Scoped_Store::option_name('tzsem_addon_followup_form_'.$form,$company);$old_follow=get_option($follow_option,$default);
 $active_option = TZSEM_Scoped_Store::option_name( 'tz_sem_addons_active_list', $company );
 $old_active = get_option( $active_option, $default );
-$defaults = array( 'hours'=>24, 'subject'=>'Synthetic reminder', 'body'=>'Synthetic body' );
+$defaults = array( 'hours'=>1, 'subject'=>'Synthetic reminder', 'body'=>'Synthetic body' );
 $accept = false; $mail_calls=0;
 $mail = static function () use ( &$accept, &$mail_calls ) { ++$mail_calls; return $accept; };
 add_filter( 'pre_wp_mail', $mail, PHP_INT_MAX );
@@ -115,9 +116,20 @@ try {
     $legacy_data=TZSEM_Stored_Data::decode_booking($wpdb->get_var($wpdb->prepare('SELECT posted_data FROM %i WHERE id=%d AND company_id=%d',$table,$legacy_lock,$company)));
     $legacy_data['lock']=true;$wpdb->update($table,array('posted_data'=>serialize($legacy_data)),array('id'=>$legacy_lock,'company_id'=>$company));
     $ok('legacy top-level lock row releases without receipt',$tzsem_plugin->update_status($legacy_lock,'Cancelled')&&'Cancelled'===$status($legacy_lock)&&0===$count($legacy_lock,'booking.cancelled'));
-    $rid = $seed(array(''));
+    // Use actual due appointment windows, not future bookings passed directly to a cron worker.
+    $make_due=static function($id,$kind,$shift=0)use($wpdb,$table,$company){
+        $tz=wp_timezone();$now=time();$point=(int)(floor($now/60)*60)-60+$shift;
+        $start='reminder'===$kind?$point+HOUR_IN_SECONDS:$point-HOUR_IN_SECONDS-60;
+        $end=$start+60;$date=wp_date('Y-m-d',$start,$tz);
+        $end_label=wp_date('Y-m-d',$end,$tz)===$date?wp_date('H:i',$end,$tz):'24:00';
+        $data=TZSEM_Stored_Data::decode_booking($wpdb->get_var($wpdb->prepare('SELECT posted_data FROM %i WHERE id=%d AND company_id=%d',$table,$id,$company)));
+        $data['apps'][0]['date']=$date;$data['apps'][0]['slot']=wp_date('H:i',$start,$tz).'/'.$end_label;
+        $wpdb->update($table,array('posted_data'=>serialize($data)),array('id'=>$id,'company_id'=>$company));
+    };
+    $rid = $seed(array(''));$make_due($rid,'reminder');
     update_option( $active_option, array_values( array_unique( array_merge( is_array( $old_active ) ? $old_active : array(), array( 'tzsem-Reminder', 'tzsem-FollowUp' ) ) ) ), false );
     TZSEM_Addon_Support::save_form_settings('reminder',$form,$defaults,$defaults);
+    TZSEM_Addon_Support::save_form_settings('followup',$form,$defaults,$defaults);
     wp_set_current_user(0);
     $mail_calls = 0;
     $deliver = static function($booking,$key='reminder') use ($defaults,$company) {
@@ -127,19 +139,18 @@ try {
     $ok( 'rejected email never counts an accepted reminder', false===$r && 1===$mail_calls && 0===$count($rid,'booking.reminder_delivered') );
     $accept = true;
     $ok( 'accepted mail produces one local receipt', $deliver($rid) && 2===$mail_calls && 1===$count($rid,'booking.reminder_delivered') );
-    $ok( 'replayed accepted reminder preserves one original outcome', $deliver($rid) && 3===$mail_calls && 1===$count($rid,'booking.reminder_delivered') );
-    $ok( 'follow-up acceptance does not count a reminder', $deliver($rid,'followup') && 4===$mail_calls && 1===$count($rid,'booking.reminder_delivered') );
-    $different = TZSEM_Stored_Data::decode_booking( $wpdb->get_var( $wpdb->prepare( 'SELECT posted_data FROM %i WHERE id=%d AND company_id=%d', $table, $rid, $company ) ) );
-    $different['apps'][0]['date'] = '2032-03-02';
-    $wpdb->update( $table, array('posted_data'=>serialize($different)), array('id'=>$rid,'company_id'=>$company) );
-    $ok( 'new appointment window has a distinct accepted reminder outcome', $deliver($rid) && 5===$mail_calls && 2===$count($rid,'booking.reminder_delivered') );
-    $mail_failure = $seed(array(''));
+    $ok( 'replayed accepted reminder suppresses duplicate mail and preserves original outcome', ! $deliver($rid) && 2===$mail_calls && 1===$count($rid,'booking.reminder_delivered') );
+    $follow=$seed(array(''));$make_due($follow,'followup');
+    $ok( 'only due follow-up sends, acceptance does not count a reminder', $deliver($follow,'followup') && 3===$mail_calls && 0===$count($follow,'booking.reminder_delivered') );
+    $make_due($rid,'reminder',-60);
+    $ok( 'new due appointment window has a distinct accepted reminder outcome', $deliver($rid) && 4===$mail_calls && 2===$count($rid,'booking.reminder_delivered') );
+    $mail_failure = $seed(array(''));$make_due($mail_failure,'reminder');
     add_filter('query',$deny);
     $result = $deliver($mail_failure);
     remove_filter('query',$deny);
-    $ok( 'accepted mail stays accepted even if accounting write fails; no false receipt', $result && 6===$mail_calls && 0===$count($mail_failure,'booking.reminder_delivered') );
+    $ok( 'accepted mail stays accepted even if accounting write fails; no false receipt', $result && 5===$mail_calls && 0===$count($mail_failure,'booking.reminder_delivered') && !$deliver($mail_failure) && 5===$mail_calls );
     $pending = $seed(array('Pending'));
-    $ok( 'pending and foreign scope refuse before mail', false===$deliver($pending) && false===TZSEM_Timed_Notices::deliver('reminder',$rid,0,array(''),$defaults,$company+1) && 6===$mail_calls );
+    $ok( 'pending and foreign scope refuse before mail', false===$deliver($pending) && false===TZSEM_Timed_Notices::deliver('reminder',$rid,0,array(''),$defaults,$company+1) && 5===$mail_calls );
     wp_set_current_user( 1 );
     ob_start();
     TZSEM_AI_Services_Page::render();
@@ -154,11 +165,13 @@ try {
     $_POST=$original_post;
     if ( null === $original_request ) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD']=$original_request; }
     if ( $old === $default ) { delete_option($option); } else { update_option($option,$old); }
+    if ( $old_follow === $default ) { delete_option($follow_option); } else { update_option($follow_option,$old_follow); }
     if ( $old_active === $default ) { delete_option( $active_option ); } else { update_option( $active_option, $old_active, false ); }
     foreach ( $ids as $id ) {
         $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE company_id=%d AND (task_key=%s OR task_key LIKE %s)', $outbox,$company,'booking:confirmed:'.$id,$wpdb->esc_like('booking:reminder:'.$id.':').'%'));
         $wpdb->delete($outbox,array('company_id'=>$company,'task_key'=>'booking:cancelled:'.$id.':local-status'));
         $wpdb->delete($table,array('company_id'=>$company,'formid'=>$form,'id'=>$id));
+        TZSEM_Timed_Notice_Attempt::forget_deleted_booking($id);
     }
     $wpdb->delete($forms,array('id'=>$form,'company_id'=>$company));
 }

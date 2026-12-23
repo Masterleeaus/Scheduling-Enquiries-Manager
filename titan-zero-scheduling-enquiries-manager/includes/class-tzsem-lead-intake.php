@@ -36,7 +36,7 @@ final class TZSEM_Lead_Intake {
         $out .= '<label>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'email', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Email', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $req . ' <input required aria-required="true" type="email" maxlength="190" name="email" autocomplete="email"></label>';
         $out .= '<label>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'phone', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Phone (optional)', 'titan-zero-scheduling-enquiries-manager' ) . ' <input maxlength="60" name="phone" autocomplete="tel"></label>';
         $out .= '<label>' . esc_html__( 'How can we help?', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $req . ' <textarea required aria-required="true" maxlength="5000" name="enquiry"></textarea></label>';
-        // Privacy consent is required before submit. The wording is PLACEHOLDER text pending owner review (filter: tzsem_enquiry_consent_text).
+        // Privacy consent is required before submit. Wording approved by the owner on 2026-12-23 (filter: tzsem_enquiry_consent_text).
         $out .= '<label class="tzsem-consent"><input required type="checkbox" name="privacy_consent" value="1"> ' . esc_html( self::consent_text() ) . '</label>';
         $out .= '<div class="tzsem-hp" aria-hidden="true" style="position:absolute;left:-9999px"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>';
         $out .= '<button type="submit">' . esc_html__( 'Send enquiry', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
@@ -77,9 +77,9 @@ final class TZSEM_Lead_Intake {
         exit;
     }
 
-    /** Placeholder consent wording. Owner review pending; override with the tzsem_enquiry_consent_text filter. */
+    /** Consent wording, approved by the owner on 2026-12-23. Override with the tzsem_enquiry_consent_text filter. */
     public static function consent_text() {
-        $default = '[PLACEHOLDER - pending owner review] I agree that my details may be used to reply to this enquiry.';
+        $default = 'I agree that my details may be used to reply to this enquiry.';
         $text    = apply_filters( 'tzsem_enquiry_consent_text', $default );
         return is_string( $text ) && '' !== trim( $text ) ? $text : $default;
     }

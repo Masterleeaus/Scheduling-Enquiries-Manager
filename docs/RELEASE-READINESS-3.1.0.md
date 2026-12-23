@@ -46,9 +46,9 @@ Close to ready. Two items block the release and one needs Jason's word:
    every WordPress job; it is corrected.
    Because this changes the shipped code, the candidate ZIP hash changes once this PR merges; the final hash is the
    one the clean-install job prints on that merge.
-2. **Blocker, Jason's answer:** the public enquiry form's consent line still reads
-   `[PLACEHOLDER - pending owner review] I agree that my details may be used to reply to this enquiry.`
-   (`includes/class-tzsem-lead-intake.php`). The coordinator has asked Jason for the wording.
+2. **Resolved, Jason's answer (2026-12-23):** the public enquiry form's consent line keeps its wording without the
+   placeholder tag: `I agree that my details may be used to reply to this enquiry.`
+   (`includes/class-tzsem-lead-intake.php`). This changes shipped code, so the candidate ZIP hash changes on merge.
 3. **Jason's decision:** customer photos are listed in a privacy export by name, type and size, but the photo files
    themselves are not included. Erase and delete remove the files.
 

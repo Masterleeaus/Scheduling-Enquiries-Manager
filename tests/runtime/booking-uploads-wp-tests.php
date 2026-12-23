@@ -41,6 +41,11 @@ $bu_tmp     = static function ( $content ) {
 $bu_copy = static function () {
 	return copy( ...func_get_args() );
 };
+if ( '' !== get_option( $bu_U::DIR_OPTION, '' ) || '' !== get_option( $bu_U::KEY_OPTION, '' ) ) {
+    tzsem_bu_check( 'fixture owns a new store, not an existing directory or key', false );
+    tzsem_bu_summary();
+    return;
+}
 $bu_dir = sys_get_temp_dir() . '/tzsem-wp-photo-' . bin2hex( random_bytes( 12 ) );
 wp_mkdir_p( $bu_dir );
 define( 'TZSEM_PRIVATE_UPLOAD_ROOT', $bu_dir );
@@ -191,8 +196,16 @@ tzsem_bu_check( 'M1 without a test mover, a file that was not sent by HTTP uploa
 tzsem_bu_check( 'M1 the refused file leaves no staging folder behind', array() === array_diff( (array) $bu_staging_after, (array) $bu_staging_before ) );
 tzsem_bu_check( 'M1 the temp file is not moved anywhere', is_file( $bu_png_path ) );
 
-$bu_U::delete_all();
-rmdir( $bu_dir );
+$bu_store_erased = $bu_base === realpath( $bu_dir ) . '/' . $bu_name
+    && $bu_name === get_option( $bu_U::DIR_OPTION, '' )
+    && $bu_U::delete_all() && ! file_exists( $bu_base );
+tzsem_bu_check( 'R4 fixture private store erased before removing its own directory/key options', $bu_store_erased );
+if ( $bu_store_erased ) {
+    delete_option( $bu_U::DIR_OPTION );
+    delete_option( $bu_U::KEY_OPTION );
+    rmdir( $bu_dir );
+}
+tzsem_bu_check( 'R4 fixture directory/key options are cleared', '' === get_option( $bu_U::DIR_OPTION, '' ) && '' === get_option( $bu_U::KEY_OPTION, '' ) );
 wp_delete_file( $bu_png_path );
 wp_delete_file( $bu_text_path );
 tzsem_bu_summary();

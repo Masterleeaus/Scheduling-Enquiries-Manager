@@ -59,6 +59,12 @@ else
   bad "U4 discarding removes the staged photo" "$OUT"
 fi
 
+if [ "$(field store_erased <<< "$OUT")" = "true" ] && [ "$(field fixture_options_cleared <<< "$OUT")" = "true" ]; then
+  ok "U6 verified synthetic store erased before clearing its own directory and key options" "gone"
+else
+  bad "U6 verified synthetic store erased before clearing its own directory and key options" "$OUT"
+fi
+
 OUT2="$(curl -s --max-time 60 -F "photo=@$WORK/fake.png;type=image/png" "$URL" || true)"
 if [ "$(field checked <<< "$OUT2")" = "false" ] && [ "$(field code <<< "$OUT2")" = "type" ]; then
   ok "U5 a text file named .png is refused by the content check" "code type"

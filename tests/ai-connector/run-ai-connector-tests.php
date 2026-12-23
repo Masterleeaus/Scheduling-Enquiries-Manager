@@ -812,7 +812,7 @@ $GLOBALS['tz_plan_reply'] = null;
 $GLOBALS['tz_plan_gets']  = 0;
 add_filter( 'tzsem_central_entitlements_transport', function ( $raw, $request ) {
     $GLOBALS['tz_plan_gets']++;
-    return null === $GLOBALS['tz_plan_reply'] ? array( 'error' => 'offline' ) : $GLOBALS['tz_plan_reply'];
+    return is_callable( $GLOBALS['tz_plan_reply'] ) ? ($GLOBALS['tz_plan_reply'])( $request ) : ( null === $GLOBALS['tz_plan_reply'] ? array( 'error' => 'offline' ) : $GLOBALS['tz_plan_reply'] );
 }, 10, 2 );
 
 foreach ( array( 400 => 'stale clock', 409 => 'replayed nonce' ) as $code => $label ) {
@@ -927,5 +927,30 @@ $GLOBALS['tz_reply'] = function ( $req ) {
 $r = $C::request( 'assistant.turn', array( 'text' => 'hi' ) );
 check( 'budget_exhausted on an AI Assistant turn: reason passed to the caller', 'allowance_exhausted' === $r['status'] && array( 'reason' => 'budget_exhausted' ) === $r['data'] );
 
+
+// Simulate same ownership but a new valid pairing while old entitlement probe is in flight.
+reset_state();
+connect_all();
+$GLOBALS['tz_reply'] = array( 'status_code' => 401, 'headers' => array(), 'body' => '' );
+$GLOBALS['tz_plan_reply'] = function ( $request ) {
+    pair_site( '3f2b8c1e-5d4a-4b7e-9c1f-0a1b2c3d4e5f', 'site-new' );
+    TZSEM_AI_Connector::configure( 'https://ai.example.test/v1/request', 'site-new', SECRET );
+    return array( 'status_code' => 401, 'headers' => array(), 'body' => '' );
+};
+$r = $C::request( 'faq.answer' );
+check( 'in-flight stale plan probe cannot revoke new valid pairing', 'site-new' === TZSEM_Central_Tenant::status()['site_id'] && ! empty(TZSEM_Central_Tenant::status()['connected']) && 'site-new' === $C::status()['site_id'] );
+
+// Provisioned credentials may be supplied by an operator filter instead of the stored key.
+reset_state();
+connect_all();
+$GLOBALS['tz_operator_secret'] = SECRET;
+add_filter( 'tzsem_central_site_secret', function () { return $GLOBALS['tz_operator_secret']; } );
+$GLOBALS['tz_plan_reply'] = function ( $request ) {
+    $GLOBALS['tz_operator_secret'] = bin2hex( random_bytes( 32 ) );
+    return array( 'status_code' => 401, 'headers' => array(), 'body' => '' );
+};
+$check = TZSEM_Central_Entitlements::refresh();
+check( 'old plan 401 cannot revoke after the provisioned credential changes during transport', 'pairing_changed' === $check['status'] && ! empty( TZSEM_Central_Tenant::status()['connected'] ) );
+$GLOBALS['tz_filters']['tzsem_central_site_secret'] = array();
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

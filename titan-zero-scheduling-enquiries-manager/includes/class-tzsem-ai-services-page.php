@@ -60,17 +60,8 @@ final class TZSEM_AI_Services_Page {
 
     /** Forget the cached hosted entitlement on this site. Local data and features are untouched. */
     public static function handle_local_downgrade() {
-        if ( ! current_user_can( 'tz_sem_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
-        }
-        check_admin_referer( self::NONCE );
-        delete_option( TZSEM_AI_Services::OPTION );
-        // Hosted use stops at once on a local downgrade (docs/AI-SERVICES-ENTITLEMENT-AND-DOWNGRADE.md, decision 5).
-        // Revoking the connector consent means no hosted request is sent, even if the Titan account still shows a plan.
-        // Local data and the pairing record are not touched; the revocation is written to the connection history.
-        if ( TZSEM_AI_Connector::status()['consent'] ) {
-            TZSEM_AI_Connector::revoke_consent();
-        }
+        self::guard_connector_request( self::NONCE );
+        if ( ! TZSEM_AI_Connector::local_downgrade() ) { self::redirect_notice( 'binding_busy' ); }
         wp_safe_redirect( add_query_arg( array( 'page' => self::SLUG, 'tzsem_ai' => 'local_free' ), admin_url( 'admin.php' ) ) );
         exit;
     }
@@ -83,14 +74,14 @@ final class TZSEM_AI_Services_Page {
         if ( array() === $scopes ) {
             self::redirect_notice( 'consent_none' );
         }
-        TZSEM_AI_Connector::grant_consent( $scopes, '1' === self::post_string( 'answer_box_fallback' ) );
+        if ( ! TZSEM_AI_Connector::grant_consent( $scopes, '1' === self::post_string( 'answer_box_fallback' ) ) ) { self::redirect_notice( 'binding_busy' ); }
         self::redirect_notice( 'consent_saved' );
     }
 
     /** Immediate revocation. The connector makes no transport call after this. */
     public static function handle_revoke() {
         self::guard_connector_request();
-        TZSEM_AI_Connector::revoke_consent();
+        if ( ! TZSEM_AI_Connector::revoke_consent() ) { self::redirect_notice( 'binding_busy' ); }
         self::redirect_notice( 'consent_revoked' );
     }
 
@@ -296,7 +287,7 @@ final class TZSEM_AI_Services_Page {
     /** Removes the secret, endpoint and consent. Usage history and the event log are kept. */
     public static function handle_disconnect() {
         self::guard_connector_request();
-        TZSEM_AI_Connector::disconnect();
+        if ( ! TZSEM_AI_Connector::disconnect() ) { self::redirect_notice( 'binding_busy' ); }
         self::redirect_notice( 'disconnected' );
     }
 
@@ -323,12 +314,7 @@ final class TZSEM_AI_Services_Page {
         if ( $url ) { echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a> '; }
     }
 
-    private static function render_intelligence_hub( array $resolved, array $health ) {
-        $owner = TZSEM_Paid_AI_Workspace::can_manage();
-        $assistant = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'assistant.turn' );
-        $team = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' );
-        echo '<p><strong>' . esc_html__( 'Titan Zero connection:', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> ' . esc_html( self::pairing_health_text( $health ) ) . ' <a href="#tzsem-intelligence-connection">' . esc_html__( 'Connection settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
-        echo '<div class="tzsem-intelligence-grid">';
+    private static function render_local_intelligence_card() {
         echo '<section class="tzsem-card"><h2>' . esc_html__( 'Smart Tasks', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Free — local automation', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Rules, enquiry triage, booking workflows and reminders work locally. Hosted AI is optional.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p><a class="button button-primary" href="#tzsem-smart-task-activity">' . esc_html__( 'Task activity', 'titan-zero-scheduling-enquiries-manager' ) . '</a> ';
         self::intelligence_link( 'tz_sem_addons', __( 'Automation settings', 'titan-zero-scheduling-enquiries-manager' ) );
         self::intelligence_link( 'tz_sem_enquiries', __( 'Enquiries and triage', 'titan-zero-scheduling-enquiries-manager' ) );
@@ -336,6 +322,15 @@ final class TZSEM_AI_Services_Page {
         self::intelligence_link( 'tzsem-ai-faq-review', __( 'FAQ review', 'titan-zero-scheduling-enquiries-manager' ) );
         self::intelligence_link( 'tzsem-monthly-insights', __( 'Monthly insights', 'titan-zero-scheduling-enquiries-manager' ) );
         echo '</p></section>';
+    }
+
+    private static function render_intelligence_hub( array $resolved, array $health ) {
+        $owner = TZSEM_Paid_AI_Workspace::can_manage();
+        $assistant = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'assistant.turn' );
+        $team = $owner && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' );
+        echo '<p><strong>' . esc_html__( 'Titan Zero connection:', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> ' . esc_html( self::pairing_health_text( $health ) ) . ' <a href="#tzsem-intelligence-connection">' . esc_html__( 'Connection settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+        echo '<div class="tzsem-intelligence-grid">';
+        self::render_local_intelligence_card();
         echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $assistant ? __( 'Ready to request drafts', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['assistant'] ) ? __( 'Assistant plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
         if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Assistant workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
         echo '<a href="#tzsem-intelligence-consent">' . esc_html__( 'Hosted permissions', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></section>';
@@ -382,6 +377,15 @@ final class TZSEM_AI_Services_Page {
         if ( ! current_user_can( 'tz_sem_access' ) ) {
             wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
+        // Staff may use local Intelligence without reading site-wide connector state,
+        // receiving mutation nonces or seeing hosted plan and consent controls.
+        if ( ! TZSEM_Paid_AI_Workspace::can_manage() ) {
+            echo '<div class="wrap tzsem-admin-page tzsem-ai-services"><h1>' . esc_html__( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+            self::render_local_intelligence_card();
+            self::render_smart_task_activity();
+            echo '</div>';
+            return;
+        }
         $payload  = get_option( TZSEM_AI_Services::OPTION, null );
         $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 1;
         $resolved = TZSEM_AI_Services::resolve( $payload, $company );
@@ -402,7 +406,7 @@ final class TZSEM_AI_Services_Page {
             <p><?php esc_html_e( 'Scheduling & Enquiries Manager is one plugin. Booking, customers, calendars, rules, FAQ and reports always work on this site. Hosted AI is optional.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
 
             <?php if ( isset( $notices[ $notice ] ) ) : ?>
-                <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
+                <div class="notice <?php echo 'binding_busy' === $notice ? 'notice-error' : 'notice-success'; ?>"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
             <?php if ( TZSEM_Paid_AI_Workspace::can_manage() ) : ?>
@@ -808,6 +812,7 @@ final class TZSEM_AI_Services_Page {
     /** @return array<string, string> */
     private static function notice_texts() {
         return array(
+            'binding_busy'      => __( 'The connection change could not be confirmed. Reload and retry if it is still needed; do not assume hosted AI has stopped.', 'titan-zero-scheduling-enquiries-manager' ),
             'local_free'        => __( 'Hosted AI is switched off on this site. Your bookings, customers and settings were not changed.', 'titan-zero-scheduling-enquiries-manager' ),
             'consent_saved'     => __( 'Hosted AI consent saved for the scopes you ticked.', 'titan-zero-scheduling-enquiries-manager' ),
             'consent_none'      => __( 'No consent saved. Tick at least one data class to grant consent.', 'titan-zero-scheduling-enquiries-manager' ),
@@ -843,12 +848,18 @@ final class TZSEM_AI_Services_Page {
         return is_string( $raw ) ? trim( $raw ) : '';
     }
 
-    /** Capability and nonce check for every connector form. Stops the request when either fails. */
-    private static function guard_connector_request() {
-        if ( ! current_user_can( 'tz_sem_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+    /** A site administrator alone can change the site-wide connector. Only accept a nonce in the POST body. */
+    private static function guard_connector_request( $nonce_action = self::CONNECTOR_NONCE ) {
+        if ( ! TZSEM_Paid_AI_Workspace::can_manage() ) {
+            wp_die( esc_html__( 'Site administrator access is required to change hosted AI settings.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
-        check_admin_referer( self::CONNECTOR_NONCE );
+        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+            wp_die( esc_html__( 'Submit the hosted AI settings form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
+        }
+        $nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
+        if ( ! wp_verify_nonce( $nonce, $nonce_action ) ) {
+            wp_die( esc_html__( 'This hosted AI settings form expired. Reload the Intelligence page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
     }
 
     private static function redirect_notice( $code ) {

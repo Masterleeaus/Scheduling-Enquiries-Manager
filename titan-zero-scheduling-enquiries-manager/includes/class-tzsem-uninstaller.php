@@ -68,6 +68,9 @@ final class TZSEM_Uninstaller {
         'tz_sem_ai_api_key',
         'tz_sem_ai_local_key',
         'tzsem_ai_budget_lock',
+        'tzsem_ai_binding_epoch',
+        'tzsem_ai_unauthorised_probe',
+        'tzsem_ai_last_service_error',
         'tz_sem_migration_lock_v1',
         'tz_sem_setup_draft',
     );

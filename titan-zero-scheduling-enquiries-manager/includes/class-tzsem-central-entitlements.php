@@ -44,6 +44,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-ai-services.php';
 
+require_once __DIR__ . '/class-tzsem-ai-binding-guard.php';
+
 final class TZSEM_Central_Entitlements {
     const CONTRACT           = 'tzfd-entitlements/1';
     const PATH               = '/api/tzfd/entitlements';
@@ -187,7 +189,11 @@ final class TZSEM_Central_Entitlements {
      *                 unavailable|replayed|rejected|invalid_response, plan_level?: string, http_status?: int }
      *               Never contains the secret or the response body.
      */
-    public static function refresh( $now = null ) {
+    public static function refresh( $now = null, $expected_generation = null ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return array( 'status' => 'busy' ); }
+        try {
+        $generation = TZSEM_AI_Binding_Guard::generation();
+        if ( '' === $generation || ( null !== $expected_generation && ! hash_equals( $generation, $expected_generation ) ) ) { return array( 'status' => 'pairing_changed' ); }
         $now  = null === $now ? time() : (int) $now;
         $site = self::paired_site_id();
         if ( '' === $site ) { return self::finish( 'not_paired', $now ); }
@@ -211,12 +217,17 @@ final class TZSEM_Central_Entitlements {
             'redirection' => 0,
         );
         $nonce = $request['headers']['X-TZFD-Nonce'];
+        } finally { TZSEM_AI_Binding_Guard::release(); }
         try {
             $raw = self::transport( $request );
         } catch ( Throwable $e ) {
             $raw = array( 'error' => 'offline' );
         }
         $request = array();
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return array( 'status' => 'busy' ); }
+        try {
+        $fresh = TZSEM_AI_Binding_Guard::generation();
+        if ( '' === $fresh || ! hash_equals( $generation, $fresh ) || ! hash_equals( $secret, self::secret() ) || ! hash_equals( $url, self::endpoint() ) ) { return array( 'status' => 'pairing_changed' ); }
         if ( ! is_array( $raw ) || isset( $raw['error'] ) ) { return self::finish( 'offline', $now ); }
 
         $http = (int) ( $raw['status_code'] ?? 0 );
@@ -241,7 +252,7 @@ final class TZSEM_Central_Entitlements {
             // dropped. The pairing, secret, endpoint, consent and cached plan are removed and the revocation is
             // recorded for the AI Services screen. The owner pairs again with a new code. Local data is not touched.
             if ( class_exists( 'TZSEM_AI_Connector' ) ) {
-                TZSEM_AI_Connector::pairing_revoked();
+                if ( ! TZSEM_AI_Connector::pairing_revoked() ) { return array( 'status' => 'busy' ); }
             } else {
                 self::forget();
                 if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::revoke( $now ); }
@@ -251,6 +262,7 @@ final class TZSEM_Central_Entitlements {
         $map    = array( 429 => 'rate_limited', 503 => 'unavailable', 409 => 'replayed' );
         $status = isset( $map[ $http ] ) ? $map[ $http ] : 'rejected';
         return self::finish( $status, $now, array( 'http_status' => $http ) );
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /**
@@ -308,10 +320,13 @@ final class TZSEM_Central_Entitlements {
 
     /** Removes the cached plan and the last check. Called on 401 and when the site is disconnected. */
     public static function forget() {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
         delete_option( TZSEM_AI_Services::OPTION );
         delete_option( self::STATE_OPTION );
         delete_option( self::SIGNATURE_OPTION );
         if ( class_exists( 'TZSEM_AI_Connector' ) ) { TZSEM_AI_Connector::set_entitlements( array() ); }
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** The last check for the admin screen: status, checked_at, plan_level. Never a secret. */

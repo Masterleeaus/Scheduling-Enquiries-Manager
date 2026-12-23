@@ -9,10 +9,10 @@ if ( 'cleanup' === getenv( 'TZSEM_PORTAL_CACHE_MODE' ) ) {
     $saved = get_option( $option, array() );
     foreach ( $saved['posts'] ?? array() as $id ) { wp_delete_post( (int) $id, true ); }
     foreach ( $saved['bookings'] ?? array() as $id ) { $wpdb->delete( $wpdb->prefix . TZSEM_Bookings::TABLE, array( 'id' => (int) $id ), array( '%d' ) ); }
-    foreach ( $saved['sessions'] ?? array() as $token ) { delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $token ) ); }
+    foreach ( $saved['sessions'] ?? array() as $token ) { TZSEM_Portal_Identity_Store::revoke( 'session', $token ); }
     $extra_session = (string) getenv( 'TZSEM_PORTAL_CACHE_NEW_SESSION' );
-    if ( TZSEM_Client_Portal::is_token( $extra_session ) ) { delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $extra_session ) ); }
-    if ( isset( $saved['link'] ) ) { delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $saved['link'] ) ); }
+    if ( TZSEM_Client_Portal::is_token( $extra_session ) ) { TZSEM_Portal_Identity_Store::revoke( 'session', $extra_session ); }
+    if ( isset( $saved['link'] ) ) { TZSEM_Portal_Identity_Store::revoke( 'link', $saved['link'] ); }
     if ( array_key_exists( 'portal', $saved ) ) {
         if ( null === $saved['portal'] ) { delete_option( TZSEM_Client_Portal::OPT_PORTAL_PAGE ); }
         else { update_option( TZSEM_Client_Portal::OPT_PORTAL_PAGE, $saved['portal'] ); }
@@ -37,7 +37,7 @@ update_option( TZSEM_Client_Portal::OPT_PORTAL_PAGE, $state['posts'][0], false )
 foreach ( array( 'a', 'b' ) as $who ) {
     $email = 'portal-' . $who . '-' . $key . '@example.test';
     $data = serialize( array( 'name' => 'Portal fixture', 'email' => $email, 'apps' => array( array( 'date' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ), 'slot' => '09:00/10:00', 'service' => 'Portal unique visit ' . strtoupper( $who ) . ' ' . $key ) ) ) );
-    if ( 1 !== $wpdb->insert( $wpdb->prefix . TZSEM_Bookings::TABLE, array( 'formid' => $form, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $email, 'posted_data' => $data, 'data' => 'PORTAL_FIXTURE', 'whoadded' => '1' ) ) ) {
+    if ( 1 !== $wpdb->insert( $wpdb->prefix . TZSEM_Bookings::TABLE, array( 'company_id' => $co, 'formid' => $form, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $email, 'posted_data' => $data, 'data' => 'PORTAL_FIXTURE', 'whoadded' => '1' ) ) ) {
         throw new RuntimeException( 'Could not insert fixture' );
     }
     $state['bookings'][] = (int) $wpdb->insert_id;
@@ -50,7 +50,7 @@ foreach ( array( 'a', 'b' ) as $who ) {
 $foreign = TZSEM_Client_Portal::open_session( array( 'email' => 'portal-b-' . $key . '@example.test', 'company_id' => $co + 999 ) );
 $state['sessions'][] = $foreign;
 $link = wp_generate_password( 40, false, false );
-set_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $link ), array( 'email' => 'portal-a-' . $key . '@example.test', 'company_id' => $co ), TZSEM_Client_Portal::LINK_TTL );
+TZSEM_Portal_Identity_Store::create( 'link', $link, array( 'email' => 'portal-a-' . $key . '@example.test', 'company_id' => $co ), TZSEM_Client_Portal::LINK_TTL );
 $state['link'] = $link;
 update_option( $option, $state, false );
 echo 'X=' . $foreign . "\n";

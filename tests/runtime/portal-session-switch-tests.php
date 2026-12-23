@@ -38,7 +38,8 @@ $tzsem_ps_email_b = 'portal-b-' . substr( md5( $tzsem_ps_b ), 0, 8 ) . '@example
 $tzsem_ps_cookie  = TZSEM_Client_Portal::COOKIE;
 
 $tzsem_ps_store = function ( $token, $identity ) {
-	set_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $token ), $identity, TZSEM_Client_Portal::SESSION_TTL );
+	if ( is_array( $identity ) ) { TZSEM_Portal_Identity_Store::create( 'session', $token, $identity, TZSEM_Client_Portal::SESSION_TTL ); }
+	else { set_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $token ), $identity, TZSEM_Client_Portal::SESSION_TTL ); }
 };
 $tzsem_ps_read_as = function ( $token ) use ( $tzsem_ps_cookie ) {
 	$_COOKIE[ $tzsem_ps_cookie ] = $token;
@@ -78,7 +79,7 @@ TZSEM_Client_Portal::open_session( array( 'email' => $tzsem_ps_email_b, 'company
 tzsem_ps_check( 'P6 an empty previous cookie leaves other sessions alone', $tzsem_ps_read_as( $tzsem_ps_other ) === $tzsem_ps_email_a );
 
 // P7: sign-out ends the session (the logout handler deletes the same transient).
-delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $tzsem_ps_new_b ) );
+TZSEM_Portal_Identity_Store::revoke( 'session', $tzsem_ps_new_b );
 tzsem_ps_check( 'P7 after sign-out the client B session returns no email', '' === $tzsem_ps_read_as( $tzsem_ps_new_b ) );
 
 // P8: a session for one client never returns another client's bookings. The portal reads only session_email().
@@ -96,18 +97,27 @@ $tzsem_ps_when   = gmdate( 'Y-m-d', strtotime( '+30 days' ) );
 $tzsem_ps_ids    = array();
 foreach ( array( $tzsem_ps_email_a, $tzsem_ps_email_b ) as $tzsem_ps_mail ) {
 	$tzsem_ps_posted = serialize( array( 'name' => 'Portal ' . $tzsem_ps_mail, 'email' => $tzsem_ps_mail, 'apps' => array( array( 'date' => $tzsem_ps_when, 'slot' => '', 'service' => 'Visit' ) ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- plugin's own stored format
-	$wpdb->insert( $tzsem_ps_table, array( 'formid' => $tzsem_ps_form, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $tzsem_ps_mail, 'posted_data' => $tzsem_ps_posted, 'data' => 'PORTAL', 'whoadded' => '1' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture row
+	$wpdb->insert( $tzsem_ps_table, array( 'company_id' => $tzsem_ps_company, 'formid' => $tzsem_ps_form, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $tzsem_ps_mail, 'posted_data' => $tzsem_ps_posted, 'data' => 'PORTAL', 'whoadded' => '1' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture row
 	$tzsem_ps_ids[ $tzsem_ps_mail ] = (int) $wpdb->insert_id;
 }
+// A corrupt/mis-mapped booking is not the form owner's record merely because it references that form.
+$tzsem_ps_foreign_posted = serialize( array( 'email' => $tzsem_ps_email_a, 'apps' => array( array( 'date' => $tzsem_ps_when, 'slot' => '09:00/10:00', 'service' => 'Foreign visit' ) ) ) );
+$wpdb->insert( $tzsem_ps_table, array( 'company_id' => $tzsem_ps_company + 999, 'formid' => $tzsem_ps_form, 'time' => current_time( 'mysql' ), 'ipaddr' => '127.0.0.1', 'notifyto' => $tzsem_ps_email_a, 'posted_data' => $tzsem_ps_foreign_posted, 'data' => 'PORTAL_FOREIGN', 'whoadded' => '1' ) );
+$tzsem_ps_foreign_id = (int) $wpdb->insert_id;
 $tzsem_ps_ids_a = wp_list_pluck( TZSEM_Client_Portal::records_for( $tzsem_ps_email_a )['bookings'], 'booking_id' );
 $tzsem_ps_ids_b = wp_list_pluck( TZSEM_Client_Portal::records_for( $tzsem_ps_email_b )['bookings'], 'booking_id' );
 tzsem_ps_check( 'P9 client A sees their own booking', in_array( $tzsem_ps_ids[ $tzsem_ps_email_a ], array_map( 'intval', $tzsem_ps_ids_a ), true ), 'ids=' . implode( ',', $tzsem_ps_ids_a ) );
 tzsem_ps_check( 'P10 client A does not see client B booking', ! in_array( $tzsem_ps_ids[ $tzsem_ps_email_b ], array_map( 'intval', $tzsem_ps_ids_a ), true ) );
 tzsem_ps_check( 'P10 client B sees their own booking and not client A', in_array( $tzsem_ps_ids[ $tzsem_ps_email_b ], array_map( 'intval', $tzsem_ps_ids_b ), true ) && ! in_array( $tzsem_ps_ids[ $tzsem_ps_email_a ], array_map( 'intval', $tzsem_ps_ids_b ), true ) );
+tzsem_ps_check( 'P11 mismatched foreign booking owner cannot borrow the current company form to leak records', $tzsem_ps_foreign_id > 0 && ! in_array( $tzsem_ps_foreign_id, array_map( 'intval', $tzsem_ps_ids_a ), true ) );
+$wpdb->delete( $tzsem_ps_table, array( 'id' => $tzsem_ps_foreign_id ) );
 foreach ( $tzsem_ps_ids as $tzsem_ps_row_id ) {
 	$wpdb->delete( $tzsem_ps_table, array( 'id' => $tzsem_ps_row_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- removes this test's fixture rows
 }
 
+TZSEM_Portal_Identity_Store::erase_for( $tzsem_ps_email_a );
+TZSEM_Portal_Identity_Store::erase_for( $tzsem_ps_email_b );
+delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $tzsem_ps_legacy ) );
 unset( $_COOKIE[ $tzsem_ps_cookie ] );
 echo "\nSummary (portal-session-switch-tests): " . (int) $GLOBALS['tzsem_ps']['PASS'] . ' passed, ' . (int) $GLOBALS['tzsem_ps']['FAIL'] . " failed\n";
 exit( $GLOBALS['tzsem_ps']['FAIL'] > 0 ? 1 : 0 );

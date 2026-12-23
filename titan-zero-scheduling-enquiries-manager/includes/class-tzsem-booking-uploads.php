@@ -4,11 +4,8 @@
  *
  * Free and local: files stay on this site and nothing is sent anywhere.
  *   - Only JPEG, PNG and WebP images, checked by content, up to MAX_BYTES each and MAX_FILES per field.
- *   - Stored under the uploads folder in a private folder with an unguessable name. Every folder the plugin makes
- *     there (the private folder, staging folders and each booking's folder) gets deny rules for Apache and IIS and
- *     empty index.php and index.html pages, so a server with folder listing on shows nothing. Each booking's
- *     folder name is a keyed hash of the booking number, so it cannot be guessed by counting booking numbers.
- *     File names are random and have no image extension, so a web server never runs them.
+ *   - Requires a dedicated administrator-provisioned non-webroot directory, with no public alias.
+ *     Private storage is fail-closed without explicit configuration. Never rely on secret URLs.
  *   - Staff with the plugin's page capability open a file through an authenticated, nonce-checked admin request
  *     for a booking of their own business. No public URL exists.
  *   - Files are kept per booking (b-<keyed hash>) and removed with the booking, by privacy erase, by "delete all",
@@ -25,7 +22,7 @@ final class TZSEM_Booking_Uploads {
     const DIR_OPTION   = 'tzsem_private_uploads_dir';
     const KEY_OPTION   = 'tzsem_private_uploads_key';
     const ACTION       = 'tzsem_booking_file';
-    const STAGING_TTL  = 86400;
+    const RECONCILE    = 'tzsem_booking_photo_reconcile';
     const FILE_SUFFIX  = '.upload';
 
     /** Allowed types: extension => MIME type. Checked against the file's content, not its name. */
@@ -35,6 +32,7 @@ final class TZSEM_Booking_Uploads {
 
     public static function register() {
         add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle_download' ) );
+        add_action( 'admin_post_' . self::RECONCILE, array( __CLASS__, 'handle_reconcile' ) );
         add_action( 'tzsem_item_deleted', array( __CLASS__, 'delete_for_booking' ), 10, 1 );
     }
 
@@ -200,24 +198,59 @@ final class TZSEM_Booking_Uploads {
         return $out;
     }
 
+    /** Strict receipt inventory: privacy/recovery must not silently omit malformed stored files. */
+    public static function receipt_refs( $booking ) {
+        if ( ! is_array( $booking ) ) { return false; }
+        if ( ! array_key_exists( self::REFS_KEY, $booking ) ) { return array(); }
+        $raw = $booking[ self::REFS_KEY ];
+        if ( ! is_array( $raw ) ) { return false; }
+        $refs = self::refs( $booking );
+        $seen = array();
+        foreach ( $raw as $field => $list ) {
+            if ( ! is_string( $field ) || ! is_array( $list ) || count( $list ) !== count( $refs[ $field ] ?? array() ) ) { return false; }
+            foreach ( $refs[ $field ] ?? array() as $ref ) {
+                if ( isset( $seen[ $ref['id'] ] ) || ! is_string( $ref['sha256'] ?? null ) ||
+                    1 !== preg_match( '/^[a-f0-9]{64}$/D', $ref['sha256'] ) || $ref['size'] < 1 || $ref['size'] > self::MAX_BYTES ) { return false; }
+                $seen[ $ref['id'] ] = true;
+            }
+        }
+        return $refs;
+    }
+
     /* ------------------------------------------------------------------
      * Storage
      * ---------------------------------------------------------------- */
 
     /** Absolute path of the private folder, created with its deny files on first use. '' when unavailable. */
     public static function base_dir( $create = true ) {
-        if ( ! function_exists( 'wp_upload_dir' ) || ! function_exists( 'get_option' ) ) { return ''; }
+        if ( ! defined( 'TZSEM_PRIVATE_UPLOAD_ROOT' ) || ! function_exists( 'wp_upload_dir' ) || ! function_exists( 'get_option' ) ) { return ''; }
+        $configured = TZSEM_PRIVATE_UPLOAD_ROOT;
+        if ( ! is_string( $configured ) || '' === $configured || ! is_dir( $configured ) || is_link( $configured ) ) { return ''; }
+        $root = realpath( $configured );
         $uploads = wp_upload_dir( null, false );
-        $root    = is_array( $uploads ) && ! empty( $uploads['basedir'] ) ? rtrim( (string) $uploads['basedir'], '/\\' ) : '';
-        if ( '' === $root ) { return ''; }
+        // A deployment administrator must provision a dedicated non-public directory. Refuse uncertain web roots.
+        $docroot = isset( $_SERVER['DOCUMENT_ROOT'] ) && is_string( $_SERVER['DOCUMENT_ROOT'] ) && '' !== $_SERVER['DOCUMENT_ROOT'] ? realpath( $_SERVER['DOCUMENT_ROOT'] ) : false; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- filesystem comparison, not rendered.
+        $declared = defined( 'TZSEM_PRIVATE_UPLOAD_WEB_ROOT' ) && is_string( TZSEM_PRIVATE_UPLOAD_WEB_ROOT ) ? realpath( TZSEM_PRIVATE_UPLOAD_WEB_ROOT ) : false;
+        if ( false === $docroot && false === $declared ) { return ''; }
+        if ( defined( 'TZSEM_PRIVATE_UPLOAD_WEB_ROOT' ) && false === $declared ) { return ''; }
+        $public = array( realpath( ABSPATH ), false !== $docroot ? $docroot : $declared, isset( $uploads['basedir'] ) ? realpath( $uploads['basedir'] ) : false );
+        if ( false !== $declared ) { $public[] = $declared; }
+        if ( false === $root || DIRECTORY_SEPARATOR === $root ) { return ''; }
+        foreach ( $public as $dir ) {
+            if ( false === $dir || $root === $dir || 0 === strpos( $root, $dir . DIRECTORY_SEPARATOR ) || 0 === strpos( $dir, $root . DIRECTORY_SEPARATOR ) ) { return ''; }
+        }
         $name = get_option( self::DIR_OPTION, '' );
         if ( ! is_string( $name ) || 1 !== preg_match( '/^tzsem-private-[a-z0-9]{24}$/D', $name ) ) {
-            if ( ! $create ) { return ''; }
-            $name = 'tzsem-private-' . strtolower( wp_generate_password( 24, false, false ) );
-            update_option( self::DIR_OPTION, $name, false );
+            if ( ! $create || '' !== $name ) { return ''; }
+            add_option( self::DIR_OPTION, 'tzsem-private-' . strtolower( wp_generate_password( 24, false, false ) ), '', false );
+            $name = get_option( self::DIR_OPTION, '' );
+            if ( ! is_string( $name ) || 1 !== preg_match( '/^tzsem-private-[a-z0-9]{24}$/D', $name ) ) { return ''; }
         }
+        // Never silently switch an existing public-root store to empty private storage.
+        if ( is_dir( rtrim( $uploads['basedir'], '/\\' ) . '/' . $name ) ) { return ''; }
         $dir = $root . '/' . $name;
-        if ( $create && ! self::protect( $dir ) ) { return ''; }
+        if ( is_link( $dir ) || ( $create && ! self::protect( $dir ) ) ) { return ''; }
+        if ( realpath( $dir ) !== $dir ) { return ''; }
         return $dir;
     }
 
@@ -226,14 +259,15 @@ final class TZSEM_Booking_Uploads {
         $key = get_option( self::KEY_OPTION, '' );
         if ( is_string( $key ) && 1 === preg_match( '/^[a-f0-9]{64}$/D', $key ) ) { return $key; }
         if ( ! $create ) { return ''; }
-        $key = bin2hex( random_bytes( 32 ) );
-        update_option( self::KEY_OPTION, $key, false );
-        return $key;
+        if ( '' !== $key ) { return ''; }
+        add_option( self::KEY_OPTION, bin2hex( random_bytes( 32 ) ), '', false );
+        $key = get_option( self::KEY_OPTION, '' );
+        return is_string( $key ) && 1 === preg_match( '/^[a-f0-9]{64}$/D', $key ) ? $key : '';
     }
 
     /** Creates a folder with deny rules for Apache and IIS and empty index pages. Returns false when it cannot. */
     private static function protect( $dir ) {
-        if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) { return false; }
+        if ( is_link( $dir ) || ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) || realpath( $dir ) !== $dir ) { return false; }
         $files = array(
             '.htaccess'  => "# Scheduling & Enquiries Manager private uploads.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n",
             'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n",
@@ -258,11 +292,10 @@ final class TZSEM_Booking_Uploads {
      * Moves the checked files into a staging folder before the booking is saved. Returns array( 'token', 'refs' )
      * or null when any file cannot be stored (nothing is left behind).
      */
-    public static function stage( array $pending ) {
+    public static function stage( array $pending, $mover = null ) {
         if ( ! $pending ) { return array( 'token' => '', 'refs' => array() ); }
         $base = self::base_dir();
         if ( '' === $base ) { return null; }
-        self::sweep_staging( $base );
         $token = bin2hex( random_bytes( 16 ) );
         $dir   = $base . '/staging/' . $token;
         if ( ! self::protect( $base . '/staging' ) || ! self::protect( $dir ) ) {
@@ -274,7 +307,8 @@ final class TZSEM_Booking_Uploads {
             foreach ( $files as $file ) {
                 $id   = bin2hex( random_bytes( 16 ) );
                 $path = $dir . '/' . $id . self::FILE_SUFFIX;
-                if ( ! self::move( $file['tmp_name'], $path ) ) {
+                $hash = hash_file( 'sha256', $file['tmp_name'] );
+                if ( ! is_string( $hash ) || ! self::move( $file['tmp_name'], $path, $mover ) || ! is_file( $path ) || is_link( $path ) || ! hash_equals( $hash, (string) hash_file( 'sha256', $path ) ) || (int) $file['size'] !== filesize( $path ) ) {
                     self::remove_tree( $dir );
                     return null;
                 }
@@ -287,68 +321,163 @@ final class TZSEM_Booking_Uploads {
         return array( 'token' => $token, 'refs' => $refs );
     }
 
-    /** Moves an uploaded temp file. Tests can supply their own mover through the filter. */
-    private static function move( $from, $to ) {
-        $mover = apply_filters( 'tzsem_booking_upload_mover', null );
-        $ok = is_callable( $mover ) ? (bool) call_user_func( $mover, $from, $to ) : self::handle_upload( $from, $to );
-        if ( $ok ) { @chmod( $to, 0640 ); } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- best effort; some hosts refuse chmod.
+    /** Copy a genuine PHP upload straight into the dedicated private root, without media upload hooks.
+     * PHP removes its own request temp file. The explicit mover argument is used only by isolated fixtures.
+     */
+    private static function move( $from, $to, $mover = null ) {
+        if ( file_exists( $to ) || is_link( $to ) ) { return false; }
+        $ok = is_callable( $mover ) ? (bool) call_user_func( $mover, $from, $to ) :
+            ( is_uploaded_file( $from ) && copy( $from, $to ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_copy -- direct private upload, never expose customer image bytes to public media hooks.
+        if ( $ok ) { @chmod( $to, 0640 ); } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- private permissions.
         return $ok;
     }
 
-    /**
-     * Moves one uploaded temp file to $to through WordPress's own upload handler, which still requires a real
-     * HTTP upload (is_uploaded_file). The file type was already checked by content, so the handler's type test is
-     * off; the target folder and the random file name are fixed here, so nothing lands in the public uploads folder.
-     */
-    private static function handle_upload( $from, $to ) {
-        if ( ! function_exists( 'wp_handle_upload' ) ) {
-            require_once ABSPATH . 'wp-admin/includes/file.php';
-        }
-        $dir  = dirname( $to );
-        $name = basename( $to );
-        $size = @filesize( $from ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a missing temp file is refused below.
-        if ( false === $size ) { return false; }
-        $target = static function ( $uploads ) use ( $dir ) {
-            $uploads['path']   = $dir;
-            $uploads['url']    = '';
-            $uploads['subdir'] = '';
-            $uploads['error']  = false;
-            return $uploads;
-        };
-        $keep_name = static function () use ( $name ) { return $name; };
-        add_filter( 'upload_dir', $target, PHP_INT_MAX );
-        // wp_handle_upload() takes the file array by reference, so it must be a variable.
-        $upload = array( 'name' => $name, 'type' => 'application/octet-stream', 'tmp_name' => $from, 'error' => 0, 'size' => (int) $size );
-        $result = wp_handle_upload( $upload, array( 'test_form' => false, 'test_type' => false, 'unique_filename_callback' => $keep_name ) );
-        remove_filter( 'upload_dir', $target, PHP_INT_MAX );
-        if ( ! is_array( $result ) || ! empty( $result['error'] ) || empty( $result['file'] ) ) { return false; }
-        if ( wp_normalize_path( (string) $result['file'] ) !== wp_normalize_path( $to ) ) {
-            wp_delete_file( (string) $result['file'] );
-            return false;
-        }
-        return true;
+    /** Serialize finalization and erasure for the same booking; lock names reveal no booking identifiers. */
+    private static function with_booking_lock( $base, $booking_id, $callback ) {
+        $key = self::key( true );
+        if ( '' === $base || '' === $key || (int) $booking_id < 1 || ! self::protect( $base . '/locks' ) ) { return false; }
+        $lock = $base . '/locks/' . hash_hmac( 'sha256', 'receipt|' . (int) $booking_id, $key ) . '.lock';
+        if ( is_link( $lock ) ) { return false; }
+        $handle = fopen( $lock, 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- local private coordination lock.
+        if ( false === $handle ) { return false; }
+        try {
+            if ( ! flock( $handle, LOCK_EX ) ) { return false; }
+            try { return call_user_func( $callback ); }
+            finally { flock( $handle, LOCK_UN ); }
+        } finally { fclose( $handle ); } // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- close local lock.
     }
 
     /** After the booking is saved, the staged files become that booking's files. */
-    public static function commit( $token, $booking_id ) {
+    public static function commit( $token, $booking_id, array $refs, $repair_conflict = false ) {
         $booking_id = (int) $booking_id;
         if ( '' === $token || $booking_id < 1 || 1 !== preg_match( '/^[a-f0-9]{32}$/D', (string) $token ) ) { return false; }
         $base = self::base_dir();
-        if ( '' === $base ) { return false; }
+        return self::with_booking_lock( $base, $booking_id, static function () use ( $base, $token, $booking_id, $refs, $repair_conflict ) {
+            return self::commit_locked( $base, $token, $booking_id, $refs, $repair_conflict );
+        } );
+    }
+
+    private static function commit_locked( $base, $token, $booking_id, array $refs, $repair_conflict ) {
         $from = $base . '/staging/' . $token;
         $to   = self::booking_dir( $base, $booking_id, true );
         if ( '' === $to || ! is_dir( $from ) ) { return false; }
-        // The staging folder already holds its deny files and index pages, so a whole-folder move keeps them.
-        if ( ! is_dir( $to ) ) {
-            if ( @rename( $from, $to ) ) { return self::protect( $to ); } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- same-filesystem move inside the private folder; failure falls back below.
+        if ( ! self::protect( $to ) || realpath( $from ) !== $from ) { return false; }
+        // Keep any unfinalized bytes for an operator/retry. Never delete staged data on a partial move.
+        foreach ( $refs as $list ) {
+            foreach ( $list as $ref ) {
+                if ( ! self::valid_id( $ref['id'] ?? null ) || ! is_string( $ref['sha256'] ?? null ) ) { return false; }
+                $src = $from . '/' . $ref['id'] . self::FILE_SUFFIX;
+                $dst = $to . '/' . $ref['id'] . self::FILE_SUFFIX;
+                if ( $repair_conflict && is_file( $dst ) && ! is_link( $dst ) &&
+                    ! hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $dst ) ) &&
+                    is_file( $src ) && ! is_link( $src ) && filesize( $src ) === $ref['size'] &&
+                    hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $src ) ) ) {
+                    // Explicit owner recovery only: retain the mismatched private bytes for investigation/erasure.
+                    $quarantine = $to . '/quarantine';
+                    if ( ! self::protect( $quarantine ) || ! @rename( $dst, $quarantine . '/' . $ref['id'] . '-' . bin2hex( random_bytes( 16 ) ) . self::FILE_SUFFIX ) ) { return false; } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- exact private receipt only.
+                }
+                if ( ! file_exists( $dst ) ) {
+                    if ( is_link( $src ) || ! is_file( $src ) || ! hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $src ) ) ||
+                        ! @rename( $src, $dst ) ) { return false; } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- private same-filesystem move.
+                }
+                if ( is_link( $dst ) || ! is_file( $dst ) || ! hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $dst ) ) || filesize( $dst ) !== $ref['size'] ) { return false; }
+            }
         }
-        if ( ! self::protect( $to ) ) { return false; }
-        $ok = true;
-        foreach ( (array) glob( $from . '/*' . self::FILE_SUFFIX ) as $file ) {
-            $ok = @rename( $file, $to . '/' . basename( $file ) ) && $ok; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- see above.
-        }
+        if ( glob( $from . '/*' . self::FILE_SUFFIX ) ) { return false; }
         self::remove_tree( $from );
-        return $ok;
+        return true;
+    }
+
+    /** Exact private source for a confirmed booking's recorded receipt (final or retained stage). */
+    public static function receipt_path( $booking_id, $booking, array $ref ) {
+        if ( ! self::valid_id( $ref['id'] ?? null ) || ! is_string( $ref['sha256'] ?? null ) ||
+            ! is_int( $ref['size'] ?? null ) || $ref['size'] < 1 || $ref['size'] > self::MAX_BYTES ) { return ''; }
+        $paths = array( self::file_path( $booking_id, $ref['id'] ) );
+        $base = self::base_dir( false );
+        $token = is_array( $booking ) ? ( $booking['tzsem_upload_stage'] ?? '' ) : '';
+        if ( '' !== $base && self::valid_id( $token ) ) {
+            $dir = $base . '/staging/' . $token;
+            if ( realpath( $dir ) === $dir ) { $paths[] = $dir . '/' . $ref['id'] . self::FILE_SUFFIX; }
+        }
+        foreach ( $paths as $path ) {
+            if ( '' !== $path && ! is_link( $path ) && realpath( $path ) === $path &&
+                is_file( $path ) && filesize( $path ) === $ref['size'] && hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $path ) ) ) { return $path; }
+        }
+        return '';
+    }
+
+    /** Read and authorize on a live owner-scoped row, never from a request-supplied receipt. */
+    public static function reconcile_booking( $booking_raw, $nonce, $apply = false ) {
+        if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ) { return array( 'ok' => false, 'status' => 403 ); }
+        $id = is_scalar( $booking_raw ) && 1 === preg_match( '/^[1-9][0-9]{0,18}$/D', (string) $booking_raw ) ? (int) $booking_raw : 0;
+        if ( $id < 1 || ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, self::RECONCILE . '_' . $id ) ) { return array( 'ok' => false, 'status' => 403 ); }
+        $company = class_exists( 'TZSEM_Scoped_Store' ) ? (int) TZSEM_Scoped_Store::company_id() : 0;
+        if ( $company < 1 ) { return array( 'ok' => false, 'status' => 403 ); }
+        global $wpdb;
+        $row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, posted_data FROM %i WHERE id=%d AND company_id=%d', $wpdb->prefix . TZSEM_Tables::BOOKINGS, $id, $company ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- live scoped record.
+        if ( ! is_object( $row ) || (int) $row->id !== $id ) { return array( 'ok' => false, 'status' => 404 ); }
+        $booking = TZSEM_Stored_Data::decode_booking( (string) $row->posted_data );
+        $refs = self::receipt_refs( $booking );
+        $token = $booking['tzsem_upload_stage'] ?? '';
+        if ( ! $refs || ! self::valid_id( $token ) ) { return array( 'ok' => false, 'status' => 404 ); }
+        $all_final = true;
+        foreach ( $refs as $list ) {
+            foreach ( $list as $ref ) {
+                $path = self::receipt_path( $id, $booking, $ref );
+                if ( '' === $path ) { return array( 'ok' => false, 'status' => 409 ); }
+                $all_final = $all_final && $path === self::file_path( $id, $ref['id'] );
+            }
+        }
+        if ( ! $apply || $all_final ) { return array( 'ok' => true, 'status' => 200, 'complete' => $all_final ); }
+        // Finalization never writes a booking or triggers confirmations; a conflicting destination is quarantined, never overwritten.
+        $complete = self::commit( $token, $id, $refs, true );
+        return array( 'ok' => $complete, 'status' => $complete ? 200 : 409, 'complete' => $complete );
+    }
+
+    public static function handle_reconcile() {
+        $post = 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' );
+        $request = $post ? $_POST : $_GET;
+        $id = isset( $request['booking'] ) && is_scalar( $request['booking'] ) ? sanitize_text_field( wp_unslash( (string) $request['booking'] ) ) : '';
+        $nonce = isset( $request['_wpnonce'] ) && is_string( $request['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $request['_wpnonce'] ) ) : '';
+        // Reject untrusted direct entry before the scoped helper revalidates the same authority.
+        if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ||
+             ! preg_match( '/^[1-9][0-9]{0,18}$/D', $id ) || ! wp_verify_nonce( $nonce, self::RECONCILE . '_' . (int) $id ) ) {
+            wp_die( esc_html__( 'Photo receipt review is not authorised.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
+        $result = self::reconcile_booking( $id, $nonce, $post );
+        if ( empty( $result['ok'] ) ) { wp_die( esc_html__( 'The exact receipt could not be verified or finalized. No booking was created. Preserve the staged photos and contact the administrator.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => (int) $result['status'] ) ); }
+        if ( ! empty( $result['complete'] ) ) { wp_die( esc_html__( 'The photo receipt is complete. No booking was created or resent.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 200 ) ); }
+        $html = '<p>' . esc_html__( 'Finalize only the exact staged photos for this existing booking. Conflicting private files are retained in quarantine. This does not create a booking or send notifications.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><form action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" method="post"><input type="hidden" name="action" value="' . esc_attr( self::RECONCILE ) . '"><input type="hidden" name="booking" value="' . esc_attr( $id ) . '"><input type="hidden" name="_wpnonce" value="' . esc_attr( $nonce ) . '"><button type="submit">' . esc_html__( 'Finalize exact photo receipt', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+        wp_die( $html, '', array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every interpolated value is escaped at construction.
+    }
+
+    /** Erase exact booking-owned final and staged directories before removing the authoritative row. */
+    public static function erase_receipt( $booking_id, $booking ) {
+        if ( ! is_array( $booking ) ) { return false; }
+        $token = $booking['tzsem_upload_stage'] ?? '';
+        $refs = self::receipt_refs( $booking );
+        if ( false === $refs ) { return false; }
+        if ( ! $refs && '' === $token ) { return true; }
+        $base = self::base_dir( false );
+        if ( '' === $base || ( '' !== $token && ! self::valid_id( $token ) ) ) { return false; }
+        return self::with_booking_lock( $base, $booking_id, static function () use ( $base, $booking_id, $token ) {
+            return self::erase_locked( $base, $booking_id, $token );
+        } );
+    }
+
+    private static function erase_locked( $base, $booking_id, $token ) {
+        $dir = self::booking_dir( $base, $booking_id );
+        if ( '' === $dir && '' === $token ) { return false; }
+        $paths = array();
+        if ( '' !== $dir ) { $paths[] = $dir; }
+        if ( '' !== $token ) { $paths[] = $base . '/staging/' . $token; }
+        foreach ( $paths as $path ) {
+            if ( is_link( $path ) ) { return false; }
+            if ( file_exists( $path ) ) { self::remove_tree( $path ); }
+            clearstatcache( true, $path );
+            if ( file_exists( $path ) || is_link( $path ) ) { return false; }
+        }
+        return true;
     }
 
     /** A failed save leaves no file behind. */
@@ -356,15 +485,6 @@ final class TZSEM_Booking_Uploads {
         if ( 1 !== preg_match( '/^[a-f0-9]{32}$/D', (string) $token ) ) { return; }
         $base = self::base_dir( false );
         if ( '' !== $base ) { self::remove_tree( $base . '/staging/' . $token ); }
-    }
-
-    /** Staged folders older than a day come from saves that never finished; remove them. */
-    private static function sweep_staging( $base ) {
-        foreach ( (array) glob( $base . '/staging/*', GLOB_ONLYDIR ) as $dir ) {
-            if ( 1 === preg_match( '/\/[a-f0-9]{32}$/D', (string) $dir ) && filemtime( $dir ) < time() - self::STAGING_TTL ) {
-                self::remove_tree( $dir );
-            }
-        }
     }
 
     /** Path of one stored file, or '' when it is missing or outside the private folder. */
@@ -375,8 +495,7 @@ final class TZSEM_Booking_Uploads {
         if ( '' === $dir ) { return ''; }
         $path = $dir . '/' . $id . self::FILE_SUFFIX;
         $real = realpath( $path );
-        $root = realpath( $base );
-        return ( false !== $real && false !== $root && 0 === strpos( $real, $root . DIRECTORY_SEPARATOR ) && is_file( $real ) ) ? $real : '';
+        return ( ! is_link( $path ) && false !== $real && realpath( $dir ) === $dir && $real === $path && is_file( $real ) ) ? $real : '';
     }
 
     /** Removes one booking's files. Runs on tzsem_item_deleted, after a delete or a privacy erase. */
@@ -401,8 +520,13 @@ final class TZSEM_Booking_Uploads {
 
     /** Uninstall with data deletion: the whole private folder goes. */
     public static function delete_all() {
+        // An unavailable configured/legacy store must not lose its key or booking identity during uninstall.
+        if ( '' === get_option( self::DIR_OPTION, '' ) ) { return true; }
         $base = self::base_dir( false );
-        if ( '' !== $base ) { self::remove_tree( $base ); }
+        if ( '' === $base ) { return false; }
+        self::remove_tree( $base );
+        clearstatcache( true, $base );
+        return ! file_exists( $base ) && ! is_link( $base );
     }
 
     /** Deletes a folder inside the private folder, and only there. */
@@ -410,7 +534,7 @@ final class TZSEM_Booking_Uploads {
         $base = self::base_dir( false );
         $root = '' !== $base ? realpath( $base ) : false;
         $real = realpath( (string) $dir );
-        if ( false === $root || false === $real || ( $real !== $root && 0 !== strpos( $real, $root . DIRECTORY_SEPARATOR ) ) ) { return; }
+        if ( is_link( $dir ) || false === $root || false === $real || ( $real !== $root && 0 !== strpos( $real, $root . DIRECTORY_SEPARATOR ) ) ) { return; }
         $items = scandir( $real );
         foreach ( is_array( $items ) ? $items : array() as $item ) {
             if ( '.' === $item || '..' === $item ) { continue; }
@@ -418,7 +542,7 @@ final class TZSEM_Booking_Uploads {
             if ( is_dir( $path ) && ! is_link( $path ) ) {
                 self::remove_tree( $path );
             } else {
-                wp_delete_file( $path );
+                unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- delete only the verified private path; no external media filter may redirect deletion.
             }
         }
         @rmdir( $real ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- the folder may already be gone.
@@ -460,6 +584,10 @@ final class TZSEM_Booking_Uploads {
                 $links[] = '<a href="' . esc_url( self::download_url( $booking_id, $ref['id'] ) ) . '">' . esc_html( $ref['name'] ) . '</a>';
             }
         }
+        if ( current_user_can( 'manage_options' ) && self::valid_id( $booking['tzsem_upload_stage'] ?? null ) ) {
+            $url = add_query_arg( array( 'action' => self::RECONCILE, 'booking' => (int) $booking_id, '_wpnonce' => wp_create_nonce( self::RECONCILE . '_' . (int) $booking_id ) ), admin_url( 'admin-post.php' ) );
+            $links[] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Review photo receipt', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+        }
         return '<div class="tzsem-booking-files"><span class="dashicons dashicons-format-image" aria-hidden="true"></span> ' .
             esc_html__( 'Photos:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . implode( ', ', $links ) . '</div>';
     }
@@ -480,11 +608,16 @@ final class TZSEM_Booking_Uploads {
         $row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, posted_data FROM %i WHERE id=%d AND company_id=%d', $wpdb->prefix . TZSEM_Tables::BOOKINGS, $booking_id, $company ) );
         if ( ! is_object( $row ) || (int) $row->id !== $booking_id ) { return array( 'ok' => false, 'status' => 404 ); }
         $booking = class_exists( 'TZSEM_Stored_Data' ) ? TZSEM_Stored_Data::decode_booking( (string) $row->posted_data ) : null;
-        foreach ( self::refs( $booking ) as $list ) {
+        $refs = self::receipt_refs( $booking );
+        if ( false === $refs ) { return array( 'ok' => false, 'status' => 404 ); }
+        foreach ( $refs as $list ) {
             foreach ( $list as $ref ) {
                 if ( hash_equals( $ref['id'], $id ) ) {
                     $path = self::file_path( $booking_id, $id );
-                    return '' === $path ? array( 'ok' => false, 'status' => 404 ) : array( 'ok' => true, 'path' => $path, 'ref' => $ref );
+                    if ( '' === $path || ! is_string( $ref['sha256'] ?? null ) ||
+                        ! hash_equals( $ref['sha256'], (string) hash_file( 'sha256', $path ) ) ||
+                        $ref['size'] !== filesize( $path ) ) { return array( 'ok' => false, 'status' => 404 ); }
+                    return array( 'ok' => true, 'path' => $path, 'ref' => $ref );
                 }
             }
         }

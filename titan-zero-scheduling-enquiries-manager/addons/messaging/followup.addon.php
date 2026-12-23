@@ -26,7 +26,7 @@ if( !class_exists( 'TZSEM_FollowUp' ) )
         function __construct()
         {
 			$this->description = $this->tr_apply("The add-on emails customers a follow-up a set number of hours after each appointment ends.", 'titan-zero-scheduling-enquiries-manager' );
-            if ( ! $this->addon_is_active() ) return;
+            // Register local callbacks regardless of the request company; each worker verifies the actual booking company.
 
             add_action( 'tzsem_process_data', array( $this, 'schedule_followups' ), 40, 1 );
             add_action( self::HOOK, array( $this, 'send_followup' ), 10, 3 );

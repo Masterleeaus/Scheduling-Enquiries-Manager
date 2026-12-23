@@ -128,15 +128,50 @@ final class TZSEM_AI_Widget {
 		return wp_hash( $ip );
 	}
 
-	/** @return string Booking page URL supplied by the site, or empty. */
+	/** Read only a tracked public page with a live shortcode. Never discover or publish pages here. */
+	private static function managed_page_url( $id, $shortcode ) {
+		$id = (int) $id;
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post || 'page' !== $post->post_type || 'publish' !== $post->post_status || '' !== (string) $post->post_password ||
+			! shortcode_exists( $shortcode ) || ! preg_match_all( '/' . get_shortcode_regex( array( $shortcode ) ) . '/', (string) $post->post_content, $matches, PREG_SET_ORDER ) ) { return ''; }
+		foreach ( $matches as $match ) {
+			if ( '[' === $match[1] && ']' === $match[6] ) { continue; }
+			$url = get_permalink( $id );
+			$parts = is_string( $url ) ? wp_parse_url( $url ) : false;
+			$home = wp_parse_url( home_url( '/' ) );
+			if ( ! is_array( $parts ) || ! is_array( $home ) || ! in_array( $parts['scheme'] ?? '', array( 'http', 'https' ), true ) ||
+				strtolower( $parts['host'] ?? '' ) !== strtolower( $home['host'] ?? '' ) ||
+				( $parts['scheme'] ?? '' ) !== ( $home['scheme'] ?? '' ) || ( $parts['port'] ?? null ) !== ( $home['port'] ?? null ) ) { return ''; }
+			return $url;
+		}
+		return '';
+	}
+
+	/** Site override remains authoritative; otherwise use the configured, published local booking page. */
 	private static function booking_url() {
-		$url = apply_filters( 'tzsem_ai_booking_url', '' );
+		$default = class_exists( 'TZSEM_Client_Portal' ) ? self::managed_page_url( get_option( TZSEM_Client_Portal::OPT_BOOKING_PAGE, 0 ), TZSEM_Client_Portal::SHORT_BOOKING ) : '';
+		// Use the same local calendar selection as the destination shortcode. A missing or unreadable
+		// calendar must not turn a published shell into a misleading booking handoff.
+		if ( '' !== $default && ( ! class_exists( 'TZSEM_Booking_View' ) || TZSEM_Client_Portal::booking_form_id() < 1 || ! TZSEM_Booking_View::calendar_names_available() ) ) {
+			$default = '';
+		}
+		$url = apply_filters( 'tzsem_ai_booking_url', $default );
 		return is_string( $url ) ? esc_url_raw( $url ) : '';
 	}
 
-	/** @return string Enquiry page URL supplied by the site, or empty. */
+	/** Site override remains authoritative; otherwise use the published, company-owned enquiry page. */
 	private static function enquiry_url() {
-		$url = apply_filters( 'tzsem_ai_enquiry_url', '' );
+		$default = '';
+		if ( class_exists( 'TZSEM_Client_Portal' ) && class_exists( 'TZSEM_Scoped_Store' ) ) {
+			$company = (int) TZSEM_Scoped_Store::company_id();
+			if ( $company > 0 ) {
+				// Builder already stores this exact scoped key. Avoid any public-request migration or provisioning.
+				$id = get_option( TZSEM_Scoped_Store::option_name( TZSEM_Client_Portal::OPT_ENQUIRY_PAGE, $company ), 0 );
+				$default = self::managed_page_url( $id, 'tzsem_enquiry_form' );
+			}
+		}
+		$url = apply_filters( 'tzsem_ai_enquiry_url', $default );
 		return is_string( $url ) ? esc_url_raw( $url ) : '';
 	}
+
 }

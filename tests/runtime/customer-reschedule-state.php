@@ -190,13 +190,60 @@ if ( 'state' === $mode ) {
 	echo 'TZSEM_RS_STATUS=' . ( $app['cancelled'] ?? '' ) . "\n";
 	echo 'TZSEM_RS_RECEIPT=' . ( is_array( $data ) && isset( $data[ TZSEM_Customer_Rescheduling::RECEIPT ] ) ? 1 : 0 ) . "\n";
 	echo 'TZSEM_RS_EVENTS=' . wp_json_encode( $events ) . "\n";
+	$tasks = $wpdb->get_results( $wpdb->prepare( 'SELECT task_type,state,manual_seconds,human_seconds FROM %i WHERE company_id=%d AND task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $company, $wpdb->esc_like( 'booking:rescheduled:' . $id . ':' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read
+	echo 'TZSEM_RS_SMART_TASKS=' . wp_json_encode( $tasks ) . "\n";
 	echo 'TZSEM_RS_REMINDERS=' . implode( ',', tzsem_rs_reminder_times( $id ) ) . "\n";
 	echo 'TZSEM_RS_REMINDER_EXPECTED=' . $expected . "\n";
 	exit( 0 );
 }
 
+// Inject one isolated Smart Task insert failure, not a booking or mail failure.
+if ( 'receipt_failure' === $mode ) {
+    $matches = 0;
+    $key = 'booking:rescheduled:' . $id . ':';
+    $fail_insert = static function ( $sql ) use ( &$matches, $wpdb, $key ) {
+        if ( 0 === stripos( ltrim( $sql ), 'INSERT INTO' ) &&
+            false !== strpos( $sql, TZSEM_Smart_Task_Outbox::table() ) && false !== strpos( $sql, $key ) ) {
+            ++$matches;
+            // Return a real zero-row query so enqueue fails without creating a receipt.
+            return $wpdb->prepare( 'UPDATE %i SET state=state WHERE 1=0', TZSEM_Smart_Task_Outbox::table() );
+        }
+        return $sql;
+    };
+    add_filter( 'query', $fail_insert, PHP_INT_MAX );
+    TZSEM_Customer_Event_Outbox::dispatch( 25 );
+    remove_filter( 'query', $fail_insert, PHP_INT_MAX );
+    $event = $wpdb->get_row( $wpdb->prepare( 'SELECT state,last_error FROM %i WHERE company_id=%d AND booking_id=%d AND event_type=%s', $outbox, $company, $id, 'rescheduled' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read
+    $tasks = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id=%d AND task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $company, $wpdb->esc_like( $key ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read
+    echo 'TZSEM_RS_FAILURE_MATCHES=' . $matches . "\n";
+    echo 'TZSEM_RS_FAILURE_STATE=' . ( $event['state'] ?? '' ) . "\n";
+    echo 'TZSEM_RS_FAILURE_REASON=' . ( $event['last_error'] ?? '' ) . "\n";
+    echo 'TZSEM_RS_FAILURE_TASKS=' . (int) $tasks . "\n";
+    echo 'TZSEM_RS_MAIL_TO=' . implode( ',', $GLOBALS['tzsem_rs_mail'] ) . "\n";
+    echo 'TZSEM_RS_MAIL=' . count( $GLOBALS['tzsem_rs_mail'] ) . "\n";
+    // Advance only this disposable retry's due time, rather than waiting for real cron.
+    $wpdb->query( $wpdb->prepare( 'UPDATE %i SET available_at=UTC_TIMESTAMP() WHERE company_id=%d AND booking_id=%d AND event_type=%s AND state=%s', $outbox, $company, $id, 'rescheduled', 'pending' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture
+    exit( 0 );
+}
+
+// Reclaim exactly one already-processed fixture event to model a worker that
+// persisted the task receipt but lost its lease before acknowledging the event.
+if ( 'receipt_reclaim' === $mode ) {
+    $changed = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET state=%s,lease_token=%s,locked_until=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE company_id=%d AND booking_id=%d AND event_type=%s AND state=%s', $outbox, 'leased', str_repeat( 'a', 64 ), $company, $id, 'rescheduled', 'dispatched' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable fixture
+    echo 'TZSEM_RS_RECLAIM_FIXTURE=' . (int) $changed . "\n";
+    // Ensure a retry using "now" would differ from the original created timestamp.
+    sleep( 2 );
+    TZSEM_Customer_Event_Outbox::dispatch( 25 );
+    TZSEM_Smart_Task_Outbox::dispatch( 50 );
+    echo 'TZSEM_RS_RECLAIM_MAIL=' . count( $GLOBALS['tzsem_rs_mail'] ) . "\n";
+    exit( 0 );
+}
+
 if ( 'dispatch' === $mode ) {
 	$counts = TZSEM_Customer_Event_Outbox::dispatch( 25 );
+	// The fixture is Free; settle the committed completion via the existing
+	// reporting gate, not a synthetic enqueue.
+	TZSEM_Smart_Task_Outbox::dispatch( 50 );
 	echo 'TZSEM_RS_DISPATCH=' . wp_json_encode( $counts ) . "\n";
 	echo 'TZSEM_RS_MAIL=' . count( $GLOBALS['tzsem_rs_mail'] ) . "\n";
 	echo 'TZSEM_RS_MAIL_TO=' . implode( ',', $GLOBALS['tzsem_rs_mail'] ) . "\n";
@@ -208,6 +255,7 @@ if ( 'restore' === $mode ) {
 		if ( class_exists( 'TZSEM_Timed_Notices' ) && class_exists( 'TZSEM_Reminder' ) ) {
 			TZSEM_Timed_Notices::clear_booking( TZSEM_Reminder::HOOK, $id, $company );
 		}
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE company_id=%d AND task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $company, $wpdb->esc_like( 'booking:rescheduled:' . $id . ':' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test cleanup
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE booking_id=%d', $outbox, $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test cleanup
 		$wpdb->delete( $bookings, array( 'id' => $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test cleanup
 	}

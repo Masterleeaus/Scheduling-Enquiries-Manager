@@ -59,6 +59,12 @@ jobs:
         run: php -d error_reporting=-1 tests/ai-connector/run-pairing-tests.php
       - name: Connected booking contract
         run: php -d error_reporting=-1 tests/ai-connector/connected-booking-tests.php
+      - name: Connected booking signed reads
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-read-tests.php
+      - name: Connected booking owner form map
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-owner-map-tests.php
+      - name: Connected booking original-request recovery
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-recovery-tests.php
       - name: Central company pairing tests (issue #376, offline)
         run: php -d error_reporting=-1 tests/central-tenant/run-central-tenant-tests.php
       - name: Central plan check tests (tzfd-entitlements/1, offline)
@@ -255,6 +261,23 @@ jobs:
           for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'connected calendar refuses local single and mixed series writes' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused' 'U2 the photo is staged in the private folder through the upload handler' 'U5 a text file named .png is refused by the content check'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
+      - name: Pipeline confirmation receipt on concurrent approvals (issue #580)
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash pipeline-approval-receipt.sh
+      - name: Legacy admin and invoicing approval capacity on concurrent requests (issue #580)
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash local-status-authority.sh
+          WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash automation-pending-revision.sh
+          php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/local-status-commit-ack-runtime.php" --user=1
+      - name: Local waitlist consent and concurrent acceptance (issues #580 and #581)
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/tests/runtime"
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash local-waitlist-fixture.sh
       - name: Hosted-service contract over HTTP with a disposable contract key (issue #458)
         run: |
           set -o pipefail

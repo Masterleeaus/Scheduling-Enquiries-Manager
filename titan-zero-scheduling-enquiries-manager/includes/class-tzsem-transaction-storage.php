@@ -5,6 +5,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  * Unknown/missing storage engines are not safe; never silently fall back to MyISAM.
  */
 final class TZSEM_Transaction_Storage {
+    /** A failed acknowledgment is not proof the transaction closed. Do not unlock a writer after it. */
+    public static function rollback_acknowledged_or_close( $db ) {
+        try { $ok = false !== $db->query('ROLLBACK') && empty($db->last_error); }
+        catch ( Throwable $error ) { $ok = false; }
+        if ( ! $ok ) {
+            try { if ( $db instanceof wpdb ) { $db->close(); } }
+            catch ( Throwable $ignored ) { /* Keep advisory locks until that connection terminates. */ }
+        }
+        return $ok;
+    }
+
     public static function require_innodb( array $tables, $connection = null ) {
         global $wpdb;
         // Use the transaction's own connection when provided; checking another

@@ -120,21 +120,15 @@ foreach ( array( 'free_ai', 'assistant', 'agent_team' ) as $level ) {
 }
 tzsem_ai_check( 'descriptor: no live price on any level before billing activation', $prices_ok );
 $commercial = $desc['commercial_catalogue'] ?? array();
-tzsem_ai_check( 'descriptor: AUD, default managed AI, customer-funded communications', 'AUD' === ( $commercial['currency'] ?? null ) && 'managed' === ( $commercial['default_ai_funding'] ?? null ) && 'customer_direct' === ( $commercial['communications_funding'] ?? null ) && 12 === ( $commercial['founding_months'] ?? null ) );
+tzsem_ai_check( 'descriptor: AUD, customer-funded AI and communications; no founding period', 'AUD' === ( $commercial['currency'] ?? null ) && 'byok' === ( $commercial['default_ai_funding'] ?? null ) && 'customer_direct' === ( $commercial['communications_funding'] ?? null ) && ! isset( $commercial['founding_months'] ) );
 $expected_plans = array(
-    'assistant' => array(
-        'managed' => array( 'monthly' => 99, 'annual' => 990, 'founding_monthly' => 79 ),
-        'byok' => array( 'monthly' => 79, 'annual' => 790, 'founding_monthly' => 59 ),
-    ),
-    'agent_team' => array(
-        'managed' => array( 'monthly' => 249, 'annual' => 2490, 'founding_monthly' => 199 ),
-        'byok' => array( 'monthly' => 199, 'annual' => 1990, 'founding_monthly' => 149 ),
-    ),
+    'assistant' => array( 'byok' => array( 'monthly' => 79 ) ),
+    'agent_team' => array( 'byok' => array( 'monthly' => 199 ) ),
 );
-tzsem_ai_check( 'descriptor: exact planned subscription prices without unapproved allowances', $expected_plans === ( $commercial['plans'] ?? null ) );
+tzsem_ai_check( 'descriptor: exact planned monthly prices only, no managed or annual options', $expected_plans === ( $commercial['plans'] ?? null ) );
 $budget = $commercial['ai_budget_policy'] ?? array();
-tzsem_ai_check( 'descriptor: both funding modes require owner-controlled monthly company budget', 'Titan Zero' === ( $budget['authority'] ?? null ) && true === ( $budget['monthly_business_budget_required'] ?? null ) && true === ( $budget['owner_controls_budget'] ?? null ) && array( 'managed', 'byok' ) === ( $budget['applies_to'] ?? null ) );
-tzsem_ai_check( 'descriptor: managed ceiling pending allowance; BYOK has no fixed Titan plan ceiling', true === ( $budget['managed_internal_cost_ceiling_required'] ?? null ) && 'pending_approval' === ( $budget['managed_included_allowance_status'] ?? null ) && false === ( $budget['byok_fixed_titan_plan_ceiling'] ?? null ) );
+tzsem_ai_check( 'descriptor: customer-funded AI requires owner-controlled monthly company budget', 'Titan Zero' === ( $budget['authority'] ?? null ) && true === ( $budget['monthly_business_budget_required'] ?? null ) && true === ( $budget['owner_controls_budget'] ?? null ) && array( 'byok' ) === ( $budget['applies_to'] ?? null ) );
+tzsem_ai_check( 'descriptor: no included AI calls; BYOK has no fixed Titan plan ceiling', 0 === ( $budget['included_provider_calls'] ?? null ) && ! isset( $budget['managed_included_allowance_status'] ) && false === ( $budget['byok_fixed_titan_plan_ceiling'] ?? null ) );
 tzsem_ai_check( 'descriptor: request limits cannot bypass company budget; local operations continue', true === ( $budget['per_request_domain_field_token_limits'] ?? null ) && true === ( $budget['exceptions_cannot_bypass_monthly_budget'] ?? null ) && true === ( $budget['local_operations_continue_at_exhaustion'] ?? null ) );
 tzsem_ai_check( 'descriptor: Free has no hosted services', array() === ( $levels['free_ai']['remote_services'] ?? null ) );
 tzsem_ai_check( 'descriptor: local features always enabled', count( array_filter( $levels, static function ( $lvl ) { return ( $lvl['local_features'] ?? '' ) !== 'always_enabled'; } ) ) === 0 );

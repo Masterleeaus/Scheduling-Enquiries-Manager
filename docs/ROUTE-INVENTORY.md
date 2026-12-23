@@ -14,7 +14,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 
 - **Access:** every admin screen asks for `tz_sem_access` or `manage_options`. `tz_sem_access` is granted to administrators and to the `titan_zero_worker` and `titan_zero_manager` roles (`TZSEM_Access`). Editors, authors, contributors and subscribers get no plugin screens.
 - **Screens not in the menu:** `tzsem-setup`, `tz-fd-smart-reply`, `tz_sem_support`, `tzsem-booking-portal-builder`, `tzsem-packs` and `tzsem-scheduling-preview` are opened from links on other screens. They still check the same capability.
-- **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. Every other REST route has its own permission check, listed in the table.
+- **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. The connected booking recovery AJAX endpoint accepts only its exact original request token and uses a short-lived encrypted envelope; it cannot create a local fallback. Every other REST route has its own permission check, listed in the table.
 - **Titan Zero:** the plan, pairing and consent actions on the Intelligence screen (`tzsem_central_check_plan`, `tzsem_ai_connector_*`) contact Titan Zero only after the site is paired. On a Free site nothing in this list contacts Titan Zero; the Free egress checks for #580 cover this.
 - **Add-on routes:** the Missed-Call Text-Back add-on adds the `missed-call` REST route only while it is on, so that row is marked. Regenerating on a site with add-ons off drops it; keep it.
 - **Not seen here:** hooks that are added only while a particular screen loads, or only during `admin_init`.
@@ -44,6 +44,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tzsem-ai-summaries` | Conversation summaries | `tzsem` | `tz_sem_access` |
 | `tzsem-booking-portal-builder` | Create & manage booking portal | `(not in the menu)` | `tz_sem_access` |
 | `tzsem-booking-report` | Booking report | `tzsem` | `manage_options` |
+| `tzsem-connected-booking` | Connected booking | `tzsem` | `manage_options` |
 | `tzsem-customer-portal-manager` | Forms & portal | `tzsem` | `tz_sem_access` |
 | `tzsem-equipment` | Equipment & rooms | `tzsem` | `tz_sem_access` |
 | `tzsem-get-started` | Get started | `tzsem` | `manage_options` |
@@ -63,6 +64,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 
 | Kind | Action | Signed-in users | Visitors | Handler |
 |---|---|---|---|---|
+| ajax | `tzsem_booking_recover` | yes | yes | `TZSEM_Connected_Booking_Recovery::ajax` |
 | form | `tz_sem_booking_portal_save_builder` | yes | no | `TZSEM_Client_Portal::handle_save_builder` |
 | form | `tz_sem_enquiry_status` | yes | no | `TZSEM_Enquiry_Review::handle_status` |
 | form | `tz_sem_enquiry_triage` | yes | no | `TZSEM_Enquiry_Triage::handle_action` |
@@ -90,6 +92,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_ai_save_languages` | yes | no | `TZSEM_AI_Language_Settings::handle_save` |
 | form | `tzsem_ai_services_local_downgrade` | yes | no | `TZSEM_AI_Services_Page::handle_local_downgrade` |
 | form | `tzsem_booking_file` | yes | no | `TZSEM_Booking_Uploads::handle_download` |
+| form | `tzsem_booking_photo_reconcile` | yes | no | `TZSEM_Booking_Uploads::handle_reconcile` |
 | form | `tzsem_booking_report_csv` | yes | no | `TZSEM_Booking_Report_Admin::handle_csv` |
 | form | `tzsem_call_lifecycle_retry` | yes | no | `TZSEM_Call_Lifecycle::handle_retry` |
 | form | `tzsem_central_check_plan` | yes | no | `TZSEM_AI_Services_Page::handle_check_plan` |
@@ -168,6 +171,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 - `tzsem_addon_followup_send`
 - `tzsem_addon_reminder_send`
 - `tzsem_booking_action_dispatch_v1`
+- `tzsem_booking_recovery_expire`
 - `tzsem_central_entitlements_refresh`
 - `tzsem_customer_event_outbox_dispatch`
 - `tzsem_customer_event_outbox_wake`
@@ -176,6 +180,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 - `tzsem_pipeline_notifications_dispatch_v1`
 - `tzsem_pipeline_notifications_wake_v1`
 - `tzsem_smart_task_outbox_dispatch_v1`
+- `tzsem_smart_task_outbox_recovery_v1`
 - `tzsem_sync_run`
 - `tzsem_telephone_delivery_dispatch_v1`
 

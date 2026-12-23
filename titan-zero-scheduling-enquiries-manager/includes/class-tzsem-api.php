@@ -2,6 +2,7 @@
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom tables. Live transactional data must not be served from cache; values are bound with prepare() or %i placeholders.
 require_once __DIR__ . '/class-tzsem-transaction-storage.php';
 require_once __DIR__ . '/class-tzsem-local-audit.php';
+require_once __DIR__ . '/class-tzsem-lifecycle-rules.php';
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzsem-workspace-customer-owner.php';
 
@@ -35,6 +36,12 @@ final class TZSEM_API {
      * @param int $customer_id tz_customers.id
      * @return array<int, array{date:string, slot:string, service:string, cancelled:string}>
      */
+    /** The registered engine is tzsem_plugin; WP-CLI and scoped bootstrap may not expose it globally. */
+    private static function scheduling_engine() {
+        if ( ! class_exists( 'TZSEM_Scheduling_Plugin' ) ) { return null; }
+        return isset( $GLOBALS['tzsem_plugin'] ) && $GLOBALS['tzsem_plugin'] instanceof TZSEM_Scheduling_Plugin ? $GLOBALS['tzsem_plugin'] : new TZSEM_Scheduling_Plugin();
+    }
+
     /** Current company from the standalone resolver (0 when none applies). */
     private static function company_id() {
         return class_exists( 'TZSEM_Scoped_Store' ) ? (int) TZSEM_Scoped_Store::company_id() : 0;
@@ -181,7 +188,7 @@ final class TZSEM_API {
             return new WP_Error( 'tzsem_no_company', __( 'No company is selected.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 403 ) );
         }
 
-        $plugin = isset( $GLOBALS['tz_plugin'] ) ? $GLOBALS['tz_plugin'] : null;
+        $plugin = self::scheduling_engine();
         if ( ! is_object( $plugin ) || ! method_exists( $plugin, 'get_status_list' )
             || ! class_exists( 'TZSEM_Lifecycle_Rules' ) || ! class_exists( 'TZSEM_Local_Audit' ) || ! method_exists( 'TZSEM_Local_Audit', 'insert' ) ) {
             return new WP_Error( 'tzsem_unavailable', __( 'Scheduling & Enquiries Manager or the audit log is not available.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 503 ) );
@@ -190,134 +197,74 @@ final class TZSEM_API {
             return new WP_Error( 'tzsem_bad_status', __( 'That booking status is not allowed.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 422 ) );
         }
 
-        $table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
+        require_once __DIR__ . '/class-tzsem-local-status-transaction.php';
         $actor = (int) get_current_user_id();
         $level = $actor ? 'user' : 'system';
-
-        // Scheduling & Enquiries Manager owns bookings; Scheduling & Enquiries Manager owns its local audit journal. A MyISAM table breaks atomic status/audit updates.
-        if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table, TZSEM_Local_Audit::table_name() ) ) ) {
-            return new WP_Error( 'tzsem_transaction_storage_required', __( 'Booking and audit tables must use InnoDB.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 503 ) );
-        }
-        try {
-            $started = $wpdb->query( 'START TRANSACTION' );
-        } catch ( Throwable $error ) {
-            $started = false;
-        }
-        if ( false === $started ) {
-            return new WP_Error( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
-        }
-
-        try {
-            $row = $wpdb->get_row( $wpdb->prepare(
-                'SELECT id, posted_data FROM %i WHERE id = %d AND company_id = %d FOR UPDATE',
-                $table, $booking_id, $company
+        $audit = static function() use ( $company, $booking_id, $actor, $level, $stored ) {
+            return TZSEM_Local_Audit::insert( $company, $actor, $level, array(
+                'plugin'=>'titan-zero-scheduling-enquiries-manager','action'=>'booking.status',
+                'entity'=>'booking','entity_id'=>$booking_id,
+                'summary'=>__( 'Booking status set to ', 'titan-zero-scheduling-enquiries-manager' ) . ( '' === $stored ? __( 'Approved', 'titan-zero-scheduling-enquiries-manager' ) : $stored ),
             ) );
-        } catch ( Throwable $error ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
-        }
-        if ( ! empty( $wpdb->last_error ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
-        }
-        if ( ! $row ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_not_found', __( 'Booking not found.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 404 ) );
-        }
-
-        $data = TZSEM_Stored_Data::decode_booking( $row->posted_data );
-        $apps_valid = is_array( $data ) && ! empty( $data['apps'] ) && is_array( $data['apps'] );
-        if ( $apps_valid ) {
-            foreach ( $data['apps'] as $app ) {
-                if ( ! is_array( $app ) ) { $apps_valid = false; break; }
-            }
-        }
-        if ( ! $apps_valid ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_no_apps', __( 'The booking has no appointments to update.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 409 ) );
-        }
-
-        $changed = false;
-        foreach ( $data['apps'] as $k => $app ) {
-            if ( ! isset( $app['cancelled'] ) || $app['cancelled'] !== $stored ) {
-                $changed = true;
-            }
-            $data['apps'][ $k ]['cancelled']         = $stored;
-            $data['app_status_' . ( (int) $k + 1 ) ] = $stored;
-        }
-        if ( ! $changed ) {
-            $wpdb->query( 'ROLLBACK' );
-            return array( 'booking_id' => $booking_id, 'status' => $label, 'changed' => false );
-        }
-
-        try {
-            $update = $wpdb->update(
-                $table,
-                array( 'posted_data' => serialize( $data ) ),
-                array( 'id' => $booking_id, 'company_id' => $company ),
-                array( '%s' ),
-                array( '%d', '%d' )
+        };
+        $result = TZSEM_Local_Status_Transaction::mutate( $wpdb, $plugin, $booking_id, $company, $stored, -1, null, $audit );
+        if ( empty( $result['ok'] ) ) {
+            $error = $result['error'] ?? 'db';
+            $errors = array(
+                'not_found'=>array( 'tzsem_not_found', __( 'Booking not found.', 'titan-zero-scheduling-enquiries-manager' ), 404 ),
+                'no_apps'=>array( 'tzsem_no_apps', __( 'The booking has no appointments to update.', 'titan-zero-scheduling-enquiries-manager' ), 409 ),
+                'capacity'=>array( 'tzsem_capacity', __( 'The appointment no longer passes scheduling and capacity checks.', 'titan-zero-scheduling-enquiries-manager' ), 409 ),
+                'released'=>array( 'tzsem_released', __( 'A released booking requires a new checked appointment.', 'titan-zero-scheduling-enquiries-manager' ), 409 ),
+                'pipeline'=>array( 'tzsem_pipeline', __( 'Use the booking Pipeline to approve this request.', 'titan-zero-scheduling-enquiries-manager' ), 409 ),
+                'unsupported'=>array( 'tzsem_unsupported', __( 'This appointment requires staff review.', 'titan-zero-scheduling-enquiries-manager' ), 409 ),
+                'busy'=>array( 'tzsem_busy', __( 'Booking capacity is busy; refresh before retrying.', 'titan-zero-scheduling-enquiries-manager' ), 503 ),
+                'authority'=>array( 'tzsem_authority', __( 'Local booking authority is unavailable.', 'titan-zero-scheduling-enquiries-manager' ), 503 ),
+                'storage'=>array( 'tzsem_transaction_storage_required', __( 'Booking and receipt tables must use InnoDB.', 'titan-zero-scheduling-enquiries-manager' ), 503 ),
+                'audit'=>array( 'tzsem_audit', __( 'The change could not be recorded, so it was not saved.', 'titan-zero-scheduling-enquiries-manager' ), 500 ),
+                'receipt'=>array( 'tzsem_receipt', __( 'The confirmation could not be recorded, so it was not saved.', 'titan-zero-scheduling-enquiries-manager' ), 500 ),
+                'commit_unknown'=>array( 'tzsem_commit_outcome_unknown', __( 'Booking update outcome is uncertain. Refresh the booking before attempting another change.', 'titan-zero-scheduling-enquiries-manager' ), 503 ),
             );
-        } catch ( Throwable $error ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
+            $failure = $errors[$error] ?? array( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), 500 );
+            return new WP_Error( $failure[0], $failure[1], array( 'status'=>$failure[2] ) );
         }
-        if ( false === $update ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_db', __( 'The booking could not be updated.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
+        if ( ! empty( $result['changed'] ) ) {
+            do_action( 'tzsem_update_status', $booking_id, $stored );
+            do_action( 'tzsem_booking_status_persisted', $booking_id, $stored, '-1' );
         }
-
-        try {
-            $audit = TZSEM_Local_Audit::insert( $company, $actor, $level, array(
-                'plugin'    => 'titan-zero-scheduling-enquiries-manager',
-                'action'    => 'booking.status',
-                'entity'    => 'booking',
-                'entity_id' => $booking_id,
-                'summary'   => __( 'Booking status set to ', 'titan-zero-scheduling-enquiries-manager' ) . ( '' === $stored ? __( 'Approved', 'titan-zero-scheduling-enquiries-manager' ) : $stored ),
-            ) );
-        } catch ( Throwable $error ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_audit', __( 'The booking change could not be audited and was rolled back.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
-        }
-        if ( true !== $audit ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'tzsem_audit', __( 'The change could not be recorded, so it was not saved.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 500 ) );
-        }
-
-        // A failed COMMIT response does not prove the server rolled back: the connection may
-        // have committed before its acknowledgement was lost. Never claim the write failed.
-        try {
-            $commit_result = $wpdb->query( 'COMMIT' );
-        } catch ( Throwable $error ) {
-            $commit_result = false;
-        }
-        if ( false === $commit_result ) {
-            return new WP_Error( 'tzsem_commit_outcome_unknown', __( 'Booking update outcome is uncertain. Refresh the booking before attempting another change.', 'titan-zero-scheduling-enquiries-manager' ), array( 'status' => 503 ) );
-        }
-
-        do_action( 'tzsem_update_status', $booking_id, $stored );
-        do_action( 'tzsem_booking_status_persisted', $booking_id, $stored, '-1' );
-
-        return array( 'booking_id' => $booking_id, 'status' => $label, 'changed' => true );
+        return array( 'booking_id'=>$booking_id, 'status'=>$label, 'changed'=>! empty( $result['changed'] ) );
     }
 
     /**
-     * The status Invoicing should set after a full payment: the Scheduling & Enquiries Manager value chosen in
-     * "Default status of paid bookings" (booking settings). Returns 'Approved' when unset or not a Scheduling & Enquiries Manager
-     * status, and null when Scheduling & Enquiries Manager is not loaded.
+     * The configured paid-booking status for a booking's own calendar. Older callers
+     * without a booking ID can read only a single, unambiguous company calendar.
+     * No active company, missing/ambiguous calendar or invalid policy returns null;
+     * an explicitly unset valid calendar setting retains the documented Approved default.
      *
+     * @param int|null $booking_id Existing local booking to resolve the calendar.
      * @return string|null
      */
-    public static function default_paid_status() {
-        $plugin = isset( $GLOBALS['tz_plugin'] ) ? $GLOBALS['tz_plugin'] : null;
-        if ( ! is_object( $plugin ) || ! method_exists( $plugin, 'get_option' ) ) { return null; }
-        $value = trim( (string) $plugin->get_option( 'defaultpaidstatus', '' ) );
-        if ( '' === $value || 'Approved' === $value || 'paid' === strtolower( $value ) ) { return 'Approved'; }
-        // Anything that is not a Scheduling & Enquiries Manager status (for example a value saved from a crafted form) falls back to Approved.
-        if ( ! method_exists( $plugin, 'get_status_list' ) || ! TZSEM_Lifecycle_Rules::is_allowed_admin_status( $value, $plugin->get_status_list() ) ) {
-            return 'Approved';
+    public static function default_paid_status( $booking_id = null ) {
+        global $wpdb;
+        $company = self::company_id();
+        $plugin = self::scheduling_engine();
+        if ( $company < 1 || ! is_object( $plugin ) ) { return null; }
+        require_once __DIR__ . '/class-tzsem-connected-booking.php';
+        $forms = $wpdb->prefix . TZSEM_Tables::FORMS;
+        if ( null !== $booking_id ) {
+            if ( ! is_int( $booking_id ) || $booking_id < 1 ) { return null; }
+            $form = $wpdb->get_var( $wpdb->prepare( 'SELECT formid FROM %i WHERE id=%d AND company_id=%d',
+                $wpdb->prefix . TZSEM_Tables::BOOKINGS, $booking_id, $company ) );
+            if ( ! $form || ! empty( $wpdb->last_error ) ) { return null; }
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,defaultpaidstatus FROM %i WHERE id=%d AND company_id=%d', $forms, (int) $form, $company ) );
+        } else {
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,defaultpaidstatus FROM %i WHERE company_id=%d LIMIT 2', $forms, $company ) );
         }
-        return $value;
+        if ( ! is_array( $rows ) || 1 !== count( $rows ) || ! empty( $wpdb->last_error ) ||
+             ! is_string( $rows[0]->defaultpaidstatus ?? null ) ||
+             null !== TZSEM_Connected_Booking::fresh_mapping( $wpdb, (int) $rows[0]->id ) ) { return null; }
+        $value = trim( $rows[0]->defaultpaidstatus );
+        if ( '' === $value || 'Approved' === $value ) { return 'Approved'; }
+        return 'paid' !== strtolower( $value ) && TZSEM_Lifecycle_Rules::is_allowed_admin_status( $value, $plugin->get_status_list() ) ? $value : null;
     }
 
     /**

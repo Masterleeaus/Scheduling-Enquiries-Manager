@@ -152,6 +152,8 @@ final class TZSEM_Uninstaller {
         global $wpdb;
 
         // Always: scheduled events, transients, generated files.
+        require_once __DIR__ . '/class-tzsem-connected-booking-recovery.php';
+        TZSEM_Connected_Booking_Recovery::purge_all();
         self::clear_scheduled_events();
         self::delete_transients( $wpdb );
         delete_option( self::CURSOR_OPTION );
@@ -164,7 +166,9 @@ final class TZSEM_Uninstaller {
         if ( ! class_exists( 'TZSEM_Booking_Uploads' ) && file_exists( __DIR__ . '/class-tzsem-booking-uploads.php' ) ) {
             require_once __DIR__ . '/class-tzsem-booking-uploads.php';
         }
-        if ( class_exists( 'TZSEM_Booking_Uploads' ) ) { TZSEM_Booking_Uploads::delete_all(); }
+        if ( class_exists( 'TZSEM_Booking_Uploads' ) && ! TZSEM_Booking_Uploads::delete_all() ) {
+            wp_die( esc_html__( 'Photo storage could not be erased safely. Booking records and recovery options have been retained. Resolve the private storage configuration before retrying deletion.', 'titan-zero-scheduling-enquiries-manager' ) );
+        }
 
         // Opt-in: tables first, then options. Dropping tables does not depend on the options.
         foreach ( self::tables_to_drop() as $bare ) {

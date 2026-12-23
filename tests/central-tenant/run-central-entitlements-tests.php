@@ -30,6 +30,21 @@ function apply_filters( $tag, $value, ...$args ) {
     return $value;
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
+function wp_cache_delete( $key, $group ) { return true; }
+class Pairing_Lock_WPDB {
+    public $options = 'wp_options'; public $last_error = '';
+    function prepare( $sql, ...$args ) { return array( $sql, $args ); }
+    function get_var( $query ) { $v = $GLOBALS['tz_opts'][$query[1][1]] ?? null; return null === $v ? null : (string) $v; }
+    function query( $query ) {
+        list($sql,$a)=$query;
+        if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) { if ( isset( $GLOBALS['tz_opts'][$a[1]] ) ) return 0; $GLOBALS['tz_opts'][$a[1]]=$a[2]; return 1; }
+        if ( 0 === strpos( $sql, 'UPDATE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[3]]??'') !== $a[4] ) return 0; $GLOBALS['tz_opts'][$a[3]]=$a[1]; return 1; }
+        if ( 0 === strpos( $sql, 'DELETE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[1]]??'') !== $a[2] ) return 0; unset($GLOBALS['tz_opts'][$a[1]]); return 1; }
+        return false;
+    }
+}
+$wpdb = new Pairing_Lock_WPDB();
+
 function wp_next_scheduled( $hook ) { return $GLOBALS['tz_cron'][ $hook ] ?? false; }
 function wp_schedule_event( $timestamp, $recurrence, $hook ) { $GLOBALS['tz_cron'][ $hook ] = $timestamp; return true; }
 function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['tz_cron'][ $hook ] ); return 1; }
@@ -149,13 +164,17 @@ check( 'B5 X-TZFD-Site is the paired site', TZSEM_AI_Pairing::site_id() === $get
 check( 'B6 the bearer is the per-site secret, and the request has no body', 'Bearer ' . $GLOBALS['tz_secret'] === $get['headers']['Authorization'] && ! isset( $get['body'] ) );
 check( 'B7 the free plan is cached as Free', 'free_ai' === level() && 'central' === cached()['source'] && 'free' === cached()['plan_level'] );
 $check = E::last_check();
-check( 'B8 the last check is ok, free, and holds no secret', 'ok' === $check['status'] && 'free' === $check['plan_level'] && false === strpos( serialize( get_option( E::STATE_OPTION ) ), $GLOBALS['tz_secret'] ) );
+check( 'B8 the last check is ok, free, and holds no secret', 'ok' === $check['status'] && 'free' === $check['plan_level'] && false === strpos( serialize( get_option( E::STATE_OPTION ) ), $GLOBALS['tz_secret'] ) && true === $check['signature_verified'] );
 
 // ---- C. Each plan level switches the hosted services ----
 $GLOBALS['tz_plan'] = 'assistant';
 $r = E::refresh();
 check( 'C1 assistant from Central turns on the AI Assistant', 'ok' === $r['status'] && 'assistant' === $r['plan_level'] && 'assistant' === level() );
 check( 'C2 assistant does not turn on the Agent Team', ! TZSEM_AI_Services::remote_service_allowed( 'agent_team', TZSEM_AI_Services::resolve( cached(), 1 ) ) );
+check( 'C2a signed paid cache is confirmed for current active local site without a transport call', true === E::verified_paid_payload( cached() ) && true === E::last_check()['signature_verified'] );
+$test_payload = cached();
+check( 'C2b wrong company, expired or malformed cache never claims a confirmed paid plan', ! E::verified_paid_payload( array_merge( $test_payload, array( 'company_id' => 999 ) ) ) && ! E::verified_paid_payload( array_merge( $test_payload, array( 'expires_at' => time() - 1 ) ) ) && ! E::verified_paid_payload( array_merge( $test_payload, array( 'checked_at' => 'yesterday' ) ) ) );
+
 $GLOBALS['tz_plan'] = 'agent_team';
 E::refresh();
 $resolved = TZSEM_AI_Services::resolve( cached(), 1 );
@@ -268,6 +287,52 @@ check( 'H5 the TTL filter is bounded to at least one hour', 3600 === E::ttl() );
 reset_state();
 add_filter( 'tzsem_central_entitlements_ttl', function () { return 10 * 86400; } );
 check( 'H6 the TTL filter is bounded to at most 48 hours', 172800 === E::ttl() );
+
+// ---- H7-H15. The bearer destination is pinned to the verified pairing origin. ----
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+$site = TZSEM_AI_Pairing::site_id();
+check( 'H7 successful pairing pins the actual canonical HTTPS origin', 'https://titanzero.pro' === TZSEM_Central_Tenant::pairing_origin( $site ) );
+TZSEM_AI_Connector::grant_consent( array( 'faq' ) );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+$r = E::refresh();
+check( 'H8 changed HTTPS host receives no bearer and existing paid admission is withdrawn', 'origin_mismatch' === $r['status'] && array() === $GLOBALS['tz_gets'] && 'free_ai' === level() && ! TZSEM_AI_Connector::status()['consent'] );
+check( 'H9 origin mismatch preserves the previous pin and local pairing, not the new destination', 'https://titanzero.pro' === TZSEM_Central_Tenant::pairing_origin( $site ) && $site === E::paired_site_id() );
+check( 'H10 an explicit new signed pairing pins the new origin and checks the new plan', 'paired' === pair()['status'] && 'https://other.example.test' === TZSEM_Central_Tenant::pairing_origin( $site ) && 'assistant' === level() && 'https://other.example.test/api/tzfd/entitlements' === $GLOBALS['tz_gets'][0]['url'] && ! TZSEM_AI_Connector::status()['consent'] );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test:8443/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+check( 'H11 changed HTTPS port cannot receive a bearer', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
+
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+$legacy = get_option( TZSEM_Central_Tenant::OPTION );
+unset( $legacy['pairing_origin'] );
+update_option( TZSEM_Central_Tenant::OPTION, $legacy );
+$GLOBALS['tz_gets'] = array();
+check( 'H12 legacy record without pin may refresh only at exact canonical route', 'ok' === E::refresh()['status'] && 1 === count( $GLOBALS['tz_gets'] ) && 'https://titanzero.pro/api/tzfd/entitlements' === $GLOBALS['tz_gets'][0]['url'] );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://titanzero.pro/other/pair'; } );
+$GLOBALS['tz_gets'] = array();
+check( 'H13 legacy record cannot send the bearer even to another path on the canonical host', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
+
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+E::ensure_schedule();
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+E::run_scheduled();
+check( 'H14 a stale scheduled refresh after host change sends nothing, clears cron and closes paid admission', array() === $GLOBALS['tz_gets'] && ! wp_next_scheduled( E::CRON ) && 'free_ai' === level() && 'origin_mismatch' === E::last_check()['status'] );
+
+reset_state();
+pair();
+$broken = get_option( TZSEM_Central_Tenant::OPTION );
+$broken['pairing_origin'] = null;
+update_option( TZSEM_Central_Tenant::OPTION, $broken );
+$GLOBALS['tz_gets'] = array();
+check( 'H15 malformed pin fails closed instead of falling back', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
 
 // ---- I. Disconnect removes the plan, and the hosted gate follows the plan ----
 reset_state();
@@ -408,7 +473,7 @@ check( 'L2 an unsigned assistant plan is refused', 'unsigned_paid_refused' === $
 check( 'L3 the refusal holds no secret', false === strpos( serialize( get_option( E::STATE_OPTION ) ), $GLOBALS['tz_secret'] ) );
 $GLOBALS['tz_plan'] = 'free';
 $r = E::refresh();
-check( 'L4 an unsigned free plan is still applied during migration (a downgrade is safe)', 'ok' === $r['status'] && 'free' === cached()['plan_level'] && 'free_ai' === level() );
+check( 'L4 an unsigned free plan is still applied during migration (a downgrade is safe) without claiming signed confirmation', 'ok' === $r['status'] && 'free' === cached()['plan_level'] && 'free_ai' === level() && false === E::last_check()['signature_verified'] && false === E::verified_paid_payload( cached() ) );
 $GLOBALS['tz_sign'] = true;
 $GLOBALS['tz_plan'] = 'assistant';
 $t0 = time();

@@ -22,7 +22,8 @@ final class TZSEM_Smart_Task_Events {
     public static function on_booking_rescheduled( $booking_id, $form_id, $context ) {
         if ( ! is_numeric( $booking_id ) || (int) $booking_id < 1 ||
              ! is_numeric( $form_id ) || (int) $form_id < 1 || ! is_array( $context ) ||
-             empty( $context['date'] ) || empty( $context['slot'] ) ) { return false; }
+             empty( $context['date'] ) || empty( $context['slot'] ) ||
+             true === ( $context['tzsem_local_receipt_recorded'] ?? false ) ) { return false; }
         $scope = apply_filters( 'tzsem_smart_tasks_verified_booking_scope_v1', null, (int) $booking_id, (int) $form_id );
         if ( ! is_array( $scope ) || ( $scope['verified'] ?? false ) !== true ||
              ! is_int( $scope['company_id'] ?? null ) || $scope['company_id'] < 1 ||

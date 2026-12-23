@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Durable delivery queue for *completed* Smart Tasks. Workspace remains the ledger owner. */
 final class TZSEM_Smart_Task_Outbox {
     const HOOK = 'tzsem_smart_task_outbox_dispatch_v1';
+    const RECOVERY_HOOK = 'tzsem_smart_task_outbox_recovery_v1';
     public static function table() { return TZSEM_Tables::checked_name( TZSEM_Tables::SMART_TASK_OUTBOX ); }
     /** Administrator-triggered schema operation (for example a retry from an admin screen). */
     public static function install() {
@@ -135,7 +136,18 @@ final class TZSEM_Smart_Task_Outbox {
         if ( ! wp_next_scheduled( self::HOOK ) ) { return wp_schedule_single_event( time() + 10, self::HOOK ); }
         return true;
     }
-    public static function boot() { add_action( self::HOOK, array( __CLASS__, 'dispatch' ) ); }
+    /** A committed receipt survives a lost post-commit wake; hourly recovery is local WP-Cron. */
+    public static function boot() {
+        add_action( self::HOOK, array( __CLASS__, 'dispatch' ), 10, 0 );
+        add_action( self::RECOVERY_HOOK, array( __CLASS__, 'dispatch' ), 10, 0 );
+        add_action( 'init', array( __CLASS__, 'schedule_recovery' ), 30 );
+    }
+    public static function schedule_recovery() {
+        if ( ! wp_next_scheduled( self::RECOVERY_HOOK ) && self::installed() ) {
+            return wp_schedule_event( time() + 60, 'hourly', self::RECOVERY_HOOK );
+        }
+        return true;
+    }
     public static function dispatch( $limit = 25 ) {
         global $wpdb;
         if ( ! self::installed() ) { return array( 'accepted' => 0, 'local' => 0, 'retried' => 0 ); }

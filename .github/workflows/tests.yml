@@ -559,6 +559,8 @@ jobs:
           php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-scheduling-enquiries-manager --format=csv > "$REPORT" || true
           echo "Plugin Check rows (ERROR): $(grep -c ',ERROR,' "$REPORT" || true)"
           echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
+          echo "Plugin Check ERROR rows (shown so the run log names them):"
+          grep ',ERROR,' "$REPORT" || true
           cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"
       - name: Upload Plugin Check report
         if: always()

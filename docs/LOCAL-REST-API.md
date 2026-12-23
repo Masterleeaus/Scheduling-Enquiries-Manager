@@ -93,9 +93,9 @@ No parameters. Answer:
 | `status` | string | One of `confirmed`, `pending`, `attended`, `cancelled` (includes cancelled by customer), `rejected`, `other` |
 | `from`, `to` | string | Dates as `Y-m-d`. A booking matches when one of its appointments is on or between them |
 | `calendar_id` | integer | One calendar |
-| `search` | string | Up to 100 characters, matched against the customer email and the stored booking text (name and other fields) |
+| `search` | string | Up to 100 characters, matched against only returned canonical customer name and email, never private form answers |
 
-`status` and the dates must match the same appointment. The list reads the newest 5,000 booking rows that pass the calendar, search and month filters; when it reaches that, `X-TZSEM-Scan-Truncated: 1` is set (otherwise `0`), and a narrower filter finds older bookings.
+`status` and the dates must match the same appointment. The list reads the newest 5,000 booking rows for the current company and selected calendar, then matches projected customer name/email and appointment date/status filters in memory; when it reaches that, `X-TZSEM-Scan-Truncated: 1` is set (otherwise `0`), and select a calendar to narrow the scan. Date/search filters cannot reach older rows beyond that cap.
 
 Each booking:
 

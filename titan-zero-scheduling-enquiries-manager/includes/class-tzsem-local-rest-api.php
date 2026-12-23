@@ -213,24 +213,13 @@ final class TZSEM_Local_REST_API {
         if ( '' !== $from && '' !== $to && $from > $to ) {
             return self::error( 'rest_invalid_param', __( 'The from date must not be after the to date.', 'titan-zero-scheduling-enquiries-manager' ), 400 );
         }
-        // Optional narrowing in SQL: rows whose stored text names a month in the range. The exact date and status
-        // test runs on the decoded appointments below, so this only skips rows that cannot match.
-        $months = '';
-        if ( '' !== $from && '' !== $to ) {
-            $list = TZSEM_Booking_View::months_between( $from, $to );
-            if ( count( $list ) <= 24 ) {
-                $months = implode( '|', array_map( static function ( $ym ) { return $ym . '-'; }, $list ) );
-            }
-        }
-        $like = '' === $search ? '' : '%' . $wpdb->esc_like( $search ) . '%';
+        // Bound by company/calendar only. Hidden form answers must not affect scan membership or totals.
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT m.id, m.formid, m.time, m.notifyto, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid AND f.company_id = %d WHERE m.company_id = %d AND ( %d = 0 OR m.formid = %d ) AND ( %s = '' OR m.notifyto LIKE %s OR m.posted_data LIKE %s ) AND ( %s = '' OR m.posted_data REGEXP %s ) ORDER BY m.id DESC LIMIT %d",
+            "SELECT m.id, m.formid, m.time, m.notifyto, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid AND f.company_id = %d WHERE m.company_id = %d AND ( %d = 0 OR m.formid = %d ) ORDER BY m.id DESC LIMIT %d",
             $wpdb->prefix . TZSEM_Tables::BOOKINGS,
             $wpdb->prefix . TZSEM_Tables::FORMS,
             $company, $company,
             $calendar, $calendar,
-            $like, $like, $like,
-            $months, '' === $months ? '.' : $months,
             self::SCAN_LIMIT
         ) );
         if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) { return self::unavailable(); }
@@ -240,6 +229,8 @@ final class TZSEM_Local_REST_API {
         foreach ( $rows as $row ) {
             $booking = self::booking_projection( $row, $names );
             if ( null === $booking ) { continue; }
+            // Only search fields present in this projection, never arbitrary stored form answers.
+            if ( '' !== $search && false === stripos( $booking['customer'], $search ) && false === stripos( $booking['email'], $search ) ) { continue; }
             if ( self::booking_matches( $booking, $status, $from, $to ) ) { $matched[] = $booking; }
         }
         $response = self::paged( $request, $matched );
@@ -301,7 +292,9 @@ final class TZSEM_Local_REST_API {
         if ( ! is_array( $data ) ) { return null; }
         $form  = (int) $row->formid;
         $email = is_string( $row->notifyto ?? null ) ? sanitize_email( $row->notifyto ) : '';
-        $customer = TZSEM_Booking_View::customer_name( $data );
+        // The admin view's fuzzy name finder can choose arbitrary private fields (e.g. private_name).
+        // Only the canonical exact customer-name field is allowed in this API; otherwise use the email.
+        $customer = is_string( $data['name'] ?? null ) ? sanitize_text_field( trim( $data['name'] ) ) : '';
         $location = isset( $data['location_id'] ) && is_string( $data['location_id'] ) && preg_match( '/^[A-Za-z0-9_-]{1,64}$/D', $data['location_id'] ) ? $data['location_id'] : '';
         $appointments = array();
         foreach ( (array) ( $data['apps'] ?? array() ) as $index => $app ) {

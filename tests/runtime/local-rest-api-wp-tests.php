@@ -75,15 +75,15 @@ $bookings = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
 $wpdb->insert( $forms, array( 'company_id' => $company, 'form_name' => 'RT local API ' . $tag ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture
 $form = (int) $wpdb->insert_id;
 tzsem_lra_ok( 'test calendar created', $form > 0 );
-$store = function ( $email, $apps ) use ( $wpdb, $bookings, $form, $company, $tag ) {
-	$posted = serialize( array( 'apps' => $apps, 'name' => 'RT API ' . $tag, 'email' => $email, 'secret_note' => 'not-in-response' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- stored in the plugin's own format.
+$store = function ( $email, $apps, $private_name_only = false ) use ( $wpdb, $bookings, $form, $company, $tag ) {
+	$posted = serialize( array( 'apps' => $apps, 'email' => $email, 'secret_note' => 'not-in-response' ) + ( $private_name_only ? array( 'private_name' => 'private-answer-only' ) : array( 'name' => 'RT API ' . $tag ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- stored in the plugin's own format.
 	$wpdb->insert( $bookings, array( 'formid' => $form, 'time' => '2032-03-01 10:00:00', 'ipaddr' => '127.0.0.1', 'notifyto' => $email, 'posted_data' => $posted, 'data' => 'RT', 'whoadded' => '1', 'company_id' => $company ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test fixture
 	return (int) $wpdb->insert_id;
 };
 $email_a  = 'rt-api-a-' . $tag . '@example.test';
 $email_b  = 'rt-api-b-' . $tag . '@example.test';
 $booking_a = $store( $email_a, array( array( 'date' => '2032-03-10', 'slot' => '09:00/10:00', 'service' => 'RT clean', 'cancelled' => '' ) ) );
-$booking_b = $store( $email_b, array( array( 'date' => '2032-04-20', 'slot' => '11:00/12:00', 'service' => 'RT repair', 'cancelled' => 'Cancelled' ) ) );
+$booking_b = $store( $email_b, array( array( 'date' => '2032-04-20', 'slot' => '11:00/12:00', 'service' => 'RT repair', 'cancelled' => 'Cancelled' ) ), true );
 tzsem_lra_ok( 'test bookings created', $booking_a > 0 && $booking_b > 0 );
 
 $enquiries = TZSEM_Tables::name( TZSEM_Tables::ENQUIRIES );
@@ -154,6 +154,15 @@ tzsem_lra_ok( 'cancelled filter finds the cancelled booking', array( $booking_b 
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'search' => $email_a ) );
 $d = $r->get_data();
 tzsem_lra_ok( 'search by email finds one booking', array( $booking_a ) === tzsem_lra_ids( $r ), tzsem_lra_detail( $r ) );
+
+foreach ( array( 'not-in-response', 'private-answer-only' ) as $hidden ) {
+	$r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'search' => $hidden ) );
+	tzsem_lra_ok( 'private projected-out answer cannot affect staff search IDs or count', 200 === $r->get_status() && array() === $r->get_data() && '0' === (string) ( $r->get_headers()['X-WP-Total'] ?? '' ) );
+}
+$r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'search' => strtoupper( $email_a ) ) );
+tzsem_lra_ok( 'projected visible email search case-insensitive', 200 === $r->get_status() && array( $booking_a ) === tzsem_lra_ids( $r ) );
+$r = tzsem_lra_call( 'GET', '/bookings/' . $booking_b );
+tzsem_lra_ok( 'noncanonical private-name field is never projected as customer name', 200 === $r->get_status() && $email_b === ( $r->get_data()['customer'] ?? '' ) && false === strpos( wp_json_encode( $r->get_data() ), 'private-answer-only' ) );
 
 // 4. Filter validation is a 400 before anything is read.
 $bad = array(

@@ -30,6 +30,16 @@ function tzsem_lra_call( $method, $path, $params = array() ) {
 	if ( 'GET' === $method ) { $request->set_query_params( $params ); } else { $request->set_body_params( $params ); }
 	return rest_do_request( $request );
 }
+// Ids from a successful list answer, or an empty list for an error.
+function tzsem_lra_ids( $response ) {
+	$data = $response->get_data();
+	if ( 200 !== $response->get_status() || ! is_array( $data ) ) { return array(); }
+	$ids = array();
+	foreach ( $data as $row ) {
+		if ( is_array( $row ) && isset( $row['id'] ) ) { $ids[] = $row['id']; }
+	}
+	return $ids;
+}
 function tzsem_lra_detail( $response ) {
 	$data = $response->get_data();
 	return 'status=' . $response->get_status() . ( is_array( $data ) && isset( $data['code'] ) ? ' code=' . $data['code'] : '' );
@@ -117,7 +127,7 @@ wp_set_current_user( $users['editor'] );
 $r = tzsem_lra_call( 'GET', '' );
 $d = $r->get_data();
 tzsem_lra_ok( 'staff index answers 200', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
-tzsem_lra_ok( 'staff index says read yes, write no', isset( $d['access'] ) && true === $d['access']['read'] && false === $d['access']['write'] );
+tzsem_lra_ok( 'staff index says read yes, write no', isset( $d['access']['read'], $d['access']['write'] ) && true === $d['access']['read'] && false === $d['access']['write'] );
 tzsem_lra_ok( 'index lists the routes', isset( $d['routes'] ) && count( $d['routes'] ) >= 14 );
 tzsem_lra_ok( 'index says the API is local only', isset( $d['local_only'] ) && true === $d['local_only'] );
 
@@ -128,22 +138,22 @@ tzsem_lra_ok( 'booking list sets X-WP-Total', isset( $h['X-WP-Total'] ) && '2' =
 tzsem_lra_ok( 'booking list sets X-WP-TotalPages', isset( $h['X-WP-TotalPages'] ) && '2' === (string) $h['X-WP-TotalPages'] );
 tzsem_lra_ok( 'booking list says whether the scan was cut short', isset( $h['X-TZSEM-Scan-Truncated'] ) && '0' === (string) $h['X-TZSEM-Scan-Truncated'] );
 $d = $r->get_data();
-tzsem_lra_ok( 'first page has one booking, newest first', is_array( $d ) && 1 === count( $d ) && $booking_b === $d[0]['id'] );
+tzsem_lra_ok( 'first page has one booking, newest first', array( $booking_b ) === tzsem_lra_ids( $r ) );
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'per_page' => 1, 'page' => 2 ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'second page has the other booking', 200 === $r->get_status() && 1 === count( $d ) && $booking_a === $d[0]['id'] );
+tzsem_lra_ok( 'second page has the other booking', array( $booking_a ) === tzsem_lra_ids( $r ) );
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'per_page' => 1, 'page' => 3 ) );
-tzsem_lra_ok( 'a page past the end is a 400', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'a page past the end is a 400', 400 === $r->get_status() && 'rest_invalid_page_number' === ( $r->get_data()['code'] ?? '' ), tzsem_lra_detail( $r ) );
 
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'status' => 'confirmed', 'from' => '2032-03-01', 'to' => '2032-03-31' ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'status and date filters find only the confirmed March booking', 200 === $r->get_status() && 1 === count( $d ) && $booking_a === $d[0]['id'], tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'status and date filters find only the confirmed March booking', array( $booking_a ) === tzsem_lra_ids( $r ), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'status' => 'cancelled' ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'cancelled filter finds the cancelled booking', 200 === $r->get_status() && 1 === count( $d ) && $booking_b === $d[0]['id'] );
+tzsem_lra_ok( 'cancelled filter finds the cancelled booking', array( $booking_b ) === tzsem_lra_ids( $r ), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'search' => $email_a ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'search by email finds one booking', 200 === $r->get_status() && 1 === count( $d ) && $booking_a === $d[0]['id'] );
+tzsem_lra_ok( 'search by email finds one booking', array( $booking_a ) === tzsem_lra_ids( $r ), tzsem_lra_detail( $r ) );
 
 // 4. Filter validation is a 400 before anything is read.
 $bad = array(
@@ -157,7 +167,7 @@ $bad = array(
 );
 foreach ( $bad as $label => $params ) {
 	$r = tzsem_lra_call( 'GET', '/bookings', $params );
-	tzsem_lra_ok( 'booking list refuses ' . $label . ' with 400', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+	tzsem_lra_ok( 'booking list refuses ' . $label . ' with 400', 400 === $r->get_status() && 'tzsem_invalid_request' !== ( $r->get_data()['code'] ?? '' ), tzsem_lra_detail( $r ) );
 }
 $r = tzsem_lra_call( 'GET', '/enquiries', array( 'status' => 'archived' ) );
 tzsem_lra_ok( 'enquiry list refuses an unknown status with 400', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
@@ -168,9 +178,9 @@ tzsem_lra_ok( 'booked slots need a date (400)', 400 === $r->get_status(), tzsem_
 $r = tzsem_lra_call( 'GET', '/bookings/' . $booking_a );
 $d = $r->get_data();
 tzsem_lra_ok( 'booking detail answers 200', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
-tzsem_lra_ok( 'booking detail has its appointment', isset( $d['appointments'][0] ) && '2032-03-10' === $d['appointments'][0]['date'] && '09:00' === $d['appointments'][0]['start'] && 'confirmed' === $d['appointments'][0]['status'] );
+tzsem_lra_ok( 'booking detail has its appointment', isset( $d['appointments'][0]['date'], $d['appointments'][0]['start'], $d['appointments'][0]['status'] ) && '2032-03-10' === $d['appointments'][0]['date'] && '09:00' === $d['appointments'][0]['start'] && 'confirmed' === $d['appointments'][0]['status'] );
 $json = (string) wp_json_encode( $d );
-tzsem_lra_ok( 'booking detail leaves out the stored form payload and IP address', false === strpos( $json, 'not-in-response' ) && false === strpos( $json, '127.0.0.1' ) && ! isset( $d['posted_data'] ) );
+tzsem_lra_ok( 'booking detail leaves out the stored form payload and IP address', 200 === $r->get_status() && false === strpos( $json, 'not-in-response' ) && false === strpos( $json, '127.0.0.1' ) && ! isset( $d['posted_data'] ) );
 foreach ( array( '/bookings/', '/enquiries/', '/customers/' ) as $path ) {
 	$r = tzsem_lra_call( 'GET', $path . '999999999' );
 	tzsem_lra_ok( 'missing id on ' . rtrim( $path, '/' ) . ' is a 404', 404 === $r->get_status(), tzsem_lra_detail( $r ) );
@@ -180,19 +190,19 @@ tzsem_lra_ok( 'booked slots for a missing calendar is a 404', 404 === $r->get_st
 
 // 6. Enquiries, customers, services, workers, locations, calendars.
 $r = tzsem_lra_call( 'GET', '/enquiries', array( 'status' => 'new', 'per_page' => 100 ) );
-$ids = array_map( function ( $row ) { return $row['id']; }, (array) $r->get_data() );
+$ids = tzsem_lra_ids( $r );
 tzsem_lra_ok( 'enquiry list with status new includes the test enquiry', 200 === $r->get_status() && in_array( $enquiry, $ids, true ) );
 tzsem_lra_ok( 'enquiry list sets paging headers', isset( $r->get_headers()['X-WP-Total'], $r->get_headers()['X-WP-TotalPages'] ) );
 $r = tzsem_lra_call( 'GET', '/enquiries/' . $enquiry );
 $d = $r->get_data();
-tzsem_lra_ok( 'enquiry detail shows consent as yes or no only', 200 === $r->get_status() && true === $d['privacy_consent'] && ! isset( $d['privacy_consent_utc'] ) );
+tzsem_lra_ok( 'enquiry detail shows consent as yes or no only', 200 === $r->get_status() && isset( $d['privacy_consent'] ) && true === $d['privacy_consent'] && ! isset( $d['privacy_consent_utc'] ), tzsem_lra_detail( $r ) );
 
 $r = tzsem_lra_call( 'GET', '/customers', array( 'search' => 'rt-cust-' . $tag ) );
 $h = $r->get_headers();
-tzsem_lra_ok( 'customer search finds the test customer', 200 === $r->get_status() && '1' === (string) ( $h['X-WP-Total'] ?? '' ) && $customer === ( $r->get_data()[0]['id'] ?? 0 ), tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'customer search finds the test customer', '1' === (string) ( $h['X-WP-Total'] ?? '' ) && array( $customer ) === tzsem_lra_ids( $r ), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'GET', '/customers/' . $customer );
 $d = $r->get_data();
-tzsem_lra_ok( 'customer detail has contact details and a bookings list', 200 === $r->get_status() && '1 RT Street' === $d['address'] && isset( $d['bookings'] ) && is_array( $d['bookings'] ) );
+tzsem_lra_ok( 'customer detail has contact details and a bookings list', 200 === $r->get_status() && '1 RT Street' === ( $d['address'] ?? '' ) && isset( $d['bookings'] ) && is_array( $d['bookings'] ), tzsem_lra_detail( $r ) );
 
 foreach ( array( '/services', '/workers', '/locations', '/calendars' ) as $path ) {
 	$r = tzsem_lra_call( 'GET', $path );
@@ -201,11 +211,11 @@ foreach ( array( '/services', '/workers', '/locations', '/calendars' ) as $path 
 $r = tzsem_lra_call( 'GET', '/locations', array( 'source' => 'registry' ) );
 tzsem_lra_ok( 'staff can read the location registry', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'GET', '/calendars' );
-$cal_ids = array_map( function ( $row ) { return $row['id']; }, (array) $r->get_data() );
+$cal_ids = tzsem_lra_ids( $r );
 tzsem_lra_ok( 'calendar list includes the test calendar', in_array( $form, $cal_ids, true ) );
 $r = tzsem_lra_call( 'GET', '/calendars/' . $form . '/booked-slots', array( 'date' => '2032-03-10' ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'booked slots list the taken time', 200 === $r->get_status() && array( '09:00/10:00' ) === $d['booked_slots'] && 1 === $d['active_appointments'], wp_json_encode( $d ) );
+tzsem_lra_ok( 'booked slots list the taken time', 200 === $r->get_status() && array( '09:00/10:00' ) === ( $d['booked_slots'] ?? null ) && 1 === ( $d['active_appointments'] ?? null ), wp_json_encode( $d ) );
 
 // 7. Writes: staff without manage_options are refused and nothing changes.
 $r = tzsem_lra_call( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status' => 'reviewed' ) );
@@ -220,12 +230,13 @@ tzsem_lra_ok( 'a write route does not answer GET', in_array( $r->get_status(), a
 // 8. Writes by an administrator go through the plugin's own status code.
 wp_set_current_user( $users['administrator'] );
 $r = tzsem_lra_call( 'GET', '' );
-tzsem_lra_ok( 'administrator index says write yes', 200 === $r->get_status() && true === $r->get_data()['access']['write'] );
+$d = $r->get_data();
+tzsem_lra_ok( 'administrator index says write yes', 200 === $r->get_status() && isset( $d['access']['write'] ) && true === $d['access']['write'], tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status' => 'bogus' ) );
 tzsem_lra_ok( 'an unknown enquiry status is a 400', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status' => 'reviewed' ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'administrator changes the enquiry status', 200 === $r->get_status() && 'reviewed' === $d['status'] && true === $d['changed'], tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'administrator changes the enquiry status', 200 === $r->get_status() && 'reviewed' === ( $d['status'] ?? '' ) && true === ( $d['changed'] ?? null ), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/enquiries/999999999/status', array( 'status' => 'closed' ) );
 tzsem_lra_ok( 'enquiry status for a missing id is a 404', 404 === $r->get_status(), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/bookings/999999999/status', array( 'status' => 'Cancelled' ) );
@@ -234,7 +245,7 @@ $r = tzsem_lra_call( 'POST', '/bookings/' . $booking_a . '/status', array( 'stat
 tzsem_lra_ok( 'payment status is refused on a booking', in_array( $r->get_status(), array( 400, 422 ), true ), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/bookings/' . $booking_a . '/status', array( 'status' => 'Cancelled' ) );
 $d = $r->get_data();
-tzsem_lra_ok( 'administrator cancels the booking', 200 === $r->get_status() && true === $d['changed'] && isset( $d['booking']['appointments'][0] ) && 'cancelled' === $d['booking']['appointments'][0]['status'], tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'administrator cancels the booking', 200 === $r->get_status() && true === ( $d['changed'] ?? null ) && isset( $d['booking']['appointments'][0]['status'] ) && 'cancelled' === $d['booking']['appointments'][0]['status'], tzsem_lra_detail( $r ) );
 
 // 9. Nothing left the site.
 tzsem_lra_ok( 'no outbound HTTP request was made', array() === $GLOBALS['tzsem_lra_http'], implode( ', ', array_slice( $GLOBALS['tzsem_lra_http'], 0, 3 ) ) );

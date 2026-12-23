@@ -600,6 +600,8 @@ final class TZSEM_Local_REST_API {
 
     /** Transport bounds, then the permission again inside the callback. Returns a WP_Error or null. */
     private static function guard( $request, $method ) {
+        // An internal rest_do_request() has no raw body (null); the REST server sets '' for an empty HTTP body.
+        if ( is_object( $request ) && method_exists( $request, 'get_body' ) && null === $request->get_body() ) { $request->set_body( '' ); }
         if ( ! TZSEM_REST_Request_Guard::check( $request, $method, 4096, 12 ) ) {
             return self::error( 'tzsem_invalid_request', __( 'Invalid request.', 'titan-zero-scheduling-enquiries-manager' ), 400 );
         }

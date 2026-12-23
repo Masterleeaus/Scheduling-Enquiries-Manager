@@ -4,7 +4,7 @@
 # runs through wp_handle_upload() with a file PHP received by HTTP upload (is_uploaded_file is true).
 #   U1 a PNG sent by HTTP upload is accepted by the content check
 #   U2 it is staged in the private folder through WordPress's upload handler, byte for byte
-#   U3 no copy lands in the public uploads folder, and the temp file is moved, not copied
+#   U3 no copy lands in the public uploads folder, and the PHP cleans its request temp file, not copied
 #   U4 discarding removes the staged file
 #   U5 a text file named .png is refused by the content check
 # No live provider is called. Env: B (base URL), WP_ROOT (site folder).
@@ -25,7 +25,7 @@ cleanup() { rm -f "$FIXTURE"; rm -rf "$WORK"; }
 trap cleanup EXIT
 mkdir -p "$MU" || exit 2
 [ -e "$FIXTURE" ] && { echo "FAIL booking-uploads-http -- fixture path already exists"; exit 2; }
-sed "s/TZSEM_CI_PROBE_TOKEN/$TOKEN/" "$HERE/booking-uploads-http-fixture.php" > "$FIXTURE" || exit 2
+sed -e "s/TZSEM_CI_PROBE_TOKEN/$TOKEN/" -e "s|TZSEM_CI_PRIVATE_ROOT|$WORK|" "$HERE/booking-uploads-http-fixture.php" > "$FIXTURE" || exit 2
 
 # A 2x2 PNG and a text file with an image name.
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8AARGDiPwMAHfAD/aAzCYkAAAAASUVORK5CYII=' | base64 -d > "$WORK/kitchen.png" || exit 2
@@ -48,15 +48,21 @@ if [ "$(field staged <<< "$OUT")" = "true" ] && [ "$(field in_private_folder <<<
 else
   bad "U2 the photo is staged in the private folder through the upload handler" "$OUT"
 fi
-if [ "$(field public_copies <<< "$OUT")" = "0" ] && [ "$(field temp_moved <<< "$OUT")" = "true" ]; then
-  ok "U3 no copy lands in the public uploads folder and the temp file is moved" "public copies 0"
+if [ "$(field public_copies <<< "$OUT")" = "0" ] && [ "$(field temp_moved <<< "$OUT")" = "false" ]; then
+  ok "U3 no copy lands in the public uploads folder and the PHP cleans its request temp file" "public copies 0"
 else
-  bad "U3 no copy lands in the public uploads folder and the temp file is moved" "$OUT"
+  bad "U3 no copy lands in the public uploads folder and the PHP cleans its request temp file" "$OUT"
 fi
 if [ "$(field discarded <<< "$OUT")" = "true" ]; then
   ok "U4 discarding removes the staged photo" "gone"
 else
   bad "U4 discarding removes the staged photo" "$OUT"
+fi
+
+if [ "$(field store_erased <<< "$OUT")" = "true" ] && [ "$(field fixture_options_cleared <<< "$OUT")" = "true" ]; then
+  ok "U6 verified synthetic store erased before clearing its own directory and key options" "gone"
+else
+  bad "U6 verified synthetic store erased before clearing its own directory and key options" "$OUT"
 fi
 
 OUT2="$(curl -s --max-time 60 -F "photo=@$WORK/fake.png;type=image/png" "$URL" || true)"

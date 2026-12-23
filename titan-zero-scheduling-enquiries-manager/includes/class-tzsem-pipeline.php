@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzsem-pipeline-rules.php';
 require_once __DIR__ . '/class-tzsem-stored-data.php';
 require_once __DIR__ . '/class-tzsem-capacity-lock.php';
+require_once __DIR__ . '/class-tzsem-connected-booking.php';
 require_once __DIR__ . '/class-tzsem-pipeline-notification-outbox.php';
 require_once __DIR__ . '/class-tzsem-workspace-customer-owner.php';
 require_once __DIR__ . '/agents/class-tzsem-orchestrator.php';
@@ -161,6 +162,8 @@ final class TZSEM_Pipeline {
         $lock  = TZSEM_Capacity_Lock::acquire( $wpdb, $formid );
         if ( false === $lock ) { return self::fail( 'busy' ); }
 
+        $authority = TZSEM_Connected_Booking::lock_local_forms( $wpdb, array( $formid ) );
+        if ( false === $authority ) { TZSEM_Capacity_Lock::release( $wpdb, $lock ); return self::fail( 'local_authority_unavailable' ); }
         try {
         $capacity = self::capacity( $formid, $date, $slot );
         $taken    = self::occupied_count( $formid, $date, $slot, 0 );
@@ -228,6 +231,7 @@ final class TZSEM_Pipeline {
             return self::fail( 'save_failed' );
         }
         } finally {
+            TZSEM_Connected_Booking::unlock_forms( $wpdb, $authority );
             TZSEM_Capacity_Lock::release( $wpdb, $lock );
         }
         self::log( $id, 'intake', '', TZSEM_Pipeline_Rules::PROCESSING, $source, 'booking received' );

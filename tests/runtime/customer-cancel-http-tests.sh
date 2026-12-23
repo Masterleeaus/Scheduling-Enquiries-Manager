@@ -69,5 +69,13 @@ if [ "$code" = "404" ]; then ok "B13 replayed confirmation is refused" "HTTP 404
 s="$(state)"; n="$(echo "$s" | sed -n 's/^TZSEM_B13_EVENTS=//p' | grep -o '"event_type"' | wc -l)"
 if [ "$n" = "1" ]; then ok "B13 replay stages no second customer event" "events=1"; else bad "B13 replay stages no second customer event" "events=$n"; fi
 
+# A real HTTP transition must now yield one terminal local Smart Task receipt, even on replay.
+tasks="$(echo "$s" | sed -n 's/^TZSEM_B13_SMART_TASKS=//p')"
+if [ "$(echo "$tasks" | grep -o '"task_type"' | wc -l)" = "1" ] && echo "$tasks" | grep -q '"task_type":"booking.cancelled"' && echo "$tasks" | grep -q '"state":"local"'; then
+  ok "B13 committed booking transition records one local Smart Task after replay" "one terminal receipt"
+else
+  bad "B13 committed booking transition records one local Smart Task after replay" "$tasks"
+fi
+
 echo "Summary (customer-cancel-http): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

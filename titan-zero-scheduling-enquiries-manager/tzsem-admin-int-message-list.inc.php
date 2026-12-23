@@ -123,23 +123,20 @@ else if (isset($_POST['del']) && tzsem_request_text( 'post', 'del' ) == 'all')
     $tzsem_local_company = (int) TZSEM_Scoped_Store::company_id(); // Company-scoped: "delete all" removes only this company's bookings.
     if ( $tzsem_local_company > 0 ) {
         $tzsem_table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
-        // Customer photos are kept per booking; this bulk delete fires no per-booking event, so remove them here (issue #581).
+        // Delete only rows in a scoped snapshot using the receipt-aware path; a concurrent new booking must not be included.
         $tzsem_photo_ids = ( $this->item == '' || $this->item == '0' )
             ? $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE company_id=%d', $tzsem_table, $tzsem_local_company ) )
             : $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE formid=%d AND company_id=%d', $tzsem_table, absint( $this->item ), $tzsem_local_company ) );
-        if ( $this->item == '' || $this->item == '0' ) {
-            $tzsem_result = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE company_id=%d', $tzsem_table, $tzsem_local_company ) );
+        if ( ! is_array( $tzsem_photo_ids ) || ! empty( $wpdb->last_error ) ) {
+            $tzsem_message = __( 'Unable to check bookings; no bookings were deleted.', 'titan-zero-scheduling-enquiries-manager' );
         } else {
-            $tzsem_result = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE formid=%d AND company_id=%d', $tzsem_table, absint( $this->item ), $tzsem_local_company ) );
-        }
-        if ( false === $tzsem_result || ! empty( $wpdb->last_error ) ) {
-            $tzsem_message = __( 'Unable to delete bookings; the database did not confirm the operation.', 'titan-zero-scheduling-enquiries-manager' );
-        } else {
-            $tzsem_message = __( 'All selected bookings deleted', 'titan-zero-scheduling-enquiries-manager' );
-            if ( is_array( $tzsem_photo_ids ) && class_exists( 'TZSEM_Booking_Uploads' ) ) {
-                TZSEM_Booking_Uploads::delete_for_bookings( array_map( 'absint', $tzsem_photo_ids ) );
+            $tzsem_delete_result = array( 'selected' => 0, 'deleted' => 0, 'failed' => 0 );
+            foreach ( array_chunk( $tzsem_photo_ids, 50 ) as $tzsem_chunk ) {
+                $tzsem_chunk_result = TZSEM_Booking_Delete_Service::delete_selected( $tzsem_chunk, '' === $this->item ? 0 : $this->item, $tzsem_local_company, $wpdb );
+                foreach ( $tzsem_chunk_result as $tzsem_result_key => $tzsem_result_count ) { $tzsem_delete_result[ $tzsem_result_key ] += $tzsem_result_count; }
             }
-            do_action( 'tzsem_cache_clean', $this->item );
+            $tzsem_message = TZSEM_Admin_Action_Result::bulk_delete_message( $tzsem_delete_result );
+            if ( $tzsem_delete_result['deleted'] > 0 ) { do_action( 'tzsem_cache_clean', $this->item ); }
         }
     } else {
         $tzsem_message = __( 'The business context is unavailable; no bookings were deleted.', 'titan-zero-scheduling-enquiries-manager' );

@@ -30,7 +30,7 @@
       "remote_consent_required": true,
       "price": null,
       "price_note": "See commercial_catalogue; billing not activated",
-      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for managed AI and BYOK; per-request domain/field limits; non-voice communications are customer-funded",
+      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for customer-funded AI (BYOK); per-request domain/field limits; no included AI calls; non-voice communications are customer-funded",
       "disclosure": "Conversations and drafts are processed by Titan-hosted AI. Owner approves customer-facing replies."
     },
     "agent_team": {
@@ -50,39 +50,24 @@
       "remote_consent_required": true,
       "price": null,
       "price_note": "See commercial_catalogue; billing not activated",
-      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for managed AI and BYOK; per-request domain/field limits; non-voice communications are customer-funded",
+      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for customer-funded AI (BYOK); per-request domain/field limits; no included AI calls; non-voice communications are customer-funded",
       "disclosure": "Agents act within owner-set scopes and approvals, with signed receipts. Plugin-origin phone, voice and missed-call automation excluded."
     }
   },
   "commercial_catalogue": {
     "currency": "AUD",
-    "status": "approved target; checkout and GST verification pending",
-    "default_ai_funding": "managed",
-    "founding_months": 12,
+    "status": "approved target; monthly customer-funded AI only; checkout and GST verification pending; sales gated closed",
+    "default_ai_funding": "byok",
     "communications_funding": "customer_direct",
     "plans": {
       "assistant": {
-        "managed": {
-          "monthly": 99,
-          "annual": 990,
-          "founding_monthly": 79
-        },
         "byok": {
-          "monthly": 79,
-          "annual": 790,
-          "founding_monthly": 59
+          "monthly": 79
         }
       },
       "agent_team": {
-        "managed": {
-          "monthly": 249,
-          "annual": 2490,
-          "founding_monthly": 199
-        },
         "byok": {
-          "monthly": 199,
-          "annual": 1990,
-          "founding_monthly": 149
+          "monthly": 199
         }
       }
     },
@@ -91,15 +76,13 @@
       "monthly_business_budget_required": true,
       "owner_controls_budget": true,
       "applies_to": [
-        "managed",
         "byok"
       ],
-      "managed_internal_cost_ceiling_required": true,
-      "managed_included_allowance_status": "pending_approval",
       "byok_fixed_titan_plan_ceiling": false,
       "per_request_domain_field_token_limits": true,
       "exceptions_cannot_bypass_monthly_budget": true,
-      "local_operations_continue_at_exhaustion": true
+      "local_operations_continue_at_exhaustion": true,
+      "included_provider_calls": 0
     }
   }
 }

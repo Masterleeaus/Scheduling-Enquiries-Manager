@@ -76,7 +76,8 @@ final class TZSEM_Central_Entitlements {
     /** Automatic polling is paid-only; explicit pairing and owner plan checks use refresh() directly. */
     private static function automatic_refresh_allowed() {
         $site = self::paired_site_id();
-        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ) { return false; }
+        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ||
+             ! self::destination_matches( $site, self::endpoint() ) ) { return false; }
         $payload = get_option( TZSEM_AI_Services::OPTION, null );
         if ( ! is_array( $payload ) || 'central' !== ( $payload['source'] ?? null ) ||
              self::CONTRACT !== ( $payload['contract'] ?? null ) ||
@@ -87,9 +88,35 @@ final class TZSEM_Central_Entitlements {
         return ! empty( $resolved['assistant'] );
     }
 
+    /** Read-only display authority for a paid cache from a verified, current site pairing. No network call. */
+    public static function verified_paid_payload( $payload ) {
+        $site = self::paired_site_id();
+        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ||
+             ! self::destination_matches( $site, self::endpoint() ) ||
+             ! class_exists( 'TZSEM_Central_Tenant' ) || 'active' !== ( TZSEM_Central_Tenant::health( $site )['state'] ?? '' ) ||
+             ! is_array( $payload ) || 'central' !== ( $payload['source'] ?? null ) ||
+             self::CONTRACT !== ( $payload['contract'] ?? null ) ||
+             ! in_array( $payload['plan_level'] ?? null, array( 'assistant', 'agent_team' ), true ) ||
+             ! is_int( $payload['checked_at'] ?? null ) || $payload['checked_at'] <= 0 || $payload['checked_at'] > time() ) { return false; }
+        $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 1;
+        if ( $company <= 0 ) { return false; }
+        $resolved = TZSEM_AI_Services::resolve( $payload, $company );
+        return ! empty( $resolved['assistant'] );
+    }
+
     /** Maintain hourly polling only for an active, verified paid site. */
     public static function ensure_schedule() {
         if ( ! function_exists( 'wp_next_scheduled' ) ) { return; }
+        $site = self::paired_site_id();
+        $url = self::endpoint();
+        // Do not leave a cached paid grant active when its bearer destination
+        // changes. A deliberate new pairing restores admission after verification.
+        if ( '' !== $site && '' !== $url && ! self::destination_matches( $site, $url ) ) {
+            $payload = get_option( TZSEM_AI_Services::OPTION, null );
+            if ( is_array( $payload ) && in_array( $payload['plan_level'] ?? null, array( 'assistant', 'agent_team' ), true ) ) {
+                self::deny_origin( time() );
+            }
+        }
         $allowed = self::automatic_refresh_allowed();
         $next = wp_next_scheduled( self::CRON );
         if ( $allowed && ! $next ) {
@@ -125,6 +152,26 @@ final class TZSEM_Central_Entitlements {
         return $origin . self::PATH;
     }
 
+    /**
+     * A new configuration must never redirect an existing bearer to another
+     * origin. Old records without a pin may use only the exact canonical route.
+     */
+    private static function destination_matches( $site, $url ) {
+        if ( '' === $site || '' === $url || ! class_exists( 'TZSEM_Central_Tenant' ) ) { return false; }
+        $pin = TZSEM_Central_Tenant::pairing_origin( $site );
+        if ( '' === $pin ) {
+            return 'https://titanzero.pro/api/tzfd/entitlements' === $url;
+        }
+        $origin = TZSEM_Central_Tenant::https_origin( $url );
+        return '' !== $origin && hash_equals( $pin, $origin );
+    }
+
+    private static function deny_origin( $now ) {
+        self::apply( 'free', $now );
+        if ( class_exists( 'TZSEM_AI_Connector' ) ) { TZSEM_AI_Connector::revoke_consent(); }
+        return self::finish( 'origin_mismatch', $now );
+    }
+
     /** How long a verified answer is cached, in seconds. Filter tzsem_central_entitlements_ttl, 1 to 48 hours. */
     public static function ttl() {
         $v = function_exists( 'apply_filters' ) ? apply_filters( 'tzsem_central_entitlements_ttl', self::TTL_DEFAULT ) : self::TTL_DEFAULT;
@@ -146,6 +193,7 @@ final class TZSEM_Central_Entitlements {
         if ( '' === $site ) { return self::finish( 'not_paired', $now ); }
         $url = self::endpoint();
         if ( '' === $url ) { return self::finish( 'central_off', $now ); }
+        if ( ! self::destination_matches( $site, $url ) ) { return self::deny_origin( $now ); }
         $secret = self::secret();
         if ( '' === $secret ) { return self::finish( 'secret_missing', $now ); }
 
@@ -185,7 +233,7 @@ final class TZSEM_Central_Entitlements {
             if ( null === $signed && 'free' !== $level ) { return self::finish( 'unsigned_paid_refused', $now, array( 'http_status' => 200 ) ); }
             if ( true === $signed ) { update_option( self::SIGNATURE_OPTION, $site, false ); }
             self::apply( $level, $now );
-            return self::finish( 'ok', $now, array( 'plan_level' => $level ) );
+            return self::finish( 'ok', $now, array( 'plan_level' => $level, 'signature_verified' => true === $signed ) );
         }
         if ( 401 === $http ) {
             // Central does not accept this site any more (revoked, or a secret it no longer accepts). Issue #543: the
@@ -220,7 +268,7 @@ final class TZSEM_Central_Entitlements {
         return $data['plan_level'];
     }
 
-    /** True when the reply carries none of the four signature headers (an unsigned reply, not a broken signature). */
+    /** True when the reply carries at least one signature header (partial/broken signatures are not unsigned fallback). */
     private static function has_signature_headers( array $raw ) {
         $headers = isset( $raw['headers'] ) && is_array( $raw['headers'] ) ? array_change_key_case( $raw['headers'], CASE_LOWER ) : array();
         foreach ( array( 'x-tzfd-contract', 'x-tzfd-timestamp', 'x-tzfd-nonce', 'x-tzfd-signature' ) as $key ) {
@@ -274,6 +322,7 @@ final class TZSEM_Central_Entitlements {
             'status'     => isset( $s['status'] ) && is_string( $s['status'] ) ? $s['status'] : '',
             'checked_at' => isset( $s['checked_at'] ) ? (int) $s['checked_at'] : 0,
             'plan_level' => isset( $s['plan_level'] ) && is_string( $s['plan_level'] ) ? $s['plan_level'] : '',
+            'signature_verified' => true === ( $s['signature_verified'] ?? false ),
         );
     }
 
@@ -319,6 +368,7 @@ final class TZSEM_Central_Entitlements {
     private static function finish( $status, $now, array $extra = array() ) {
         $state = array( 'status' => $status, 'checked_at' => (int) $now );
         if ( isset( $extra['plan_level'] ) ) { $state['plan_level'] = $extra['plan_level']; }
+        if ( 'ok' === $status ) { $state['signature_verified'] = true === ( $extra['signature_verified'] ?? false ); }
         if ( 'not_paired' !== $status ) { update_option( self::STATE_OPTION, $state, false ); }
         return array( 'status' => $status ) + $extra;
     }

@@ -97,6 +97,13 @@ $steps = array(
     array( 'agent team paused', journey_step( 'paused_agents', array( 'agent_team', 'assistant' ) ), 'assistant', 'paused_agents', 'assistant' ),
     array( 'back to assistant', journey_step( 'active', array( 'assistant' ) ), 'assistant', 'active', 'assistant' ),
     array( 'assistant cancelled', journey_step( 'cancelled', array( 'assistant' ) ), 'free_ai', 'cancelled', 'free_ai' ),
+    array( 'signed free', journey_step( 'active', array() ), 'free_ai', 'no_known_entitlement', 'free_ai' ),
+    array( 'empty revoked', journey_step( 'revoked', array() ), 'free_ai', 'revoked', 'free_ai' ),
+    array( 'empty expired', journey_step( 'expired', array() ), 'free_ai', 'expired', 'free_ai' ),
+    array( 'empty over budget', journey_step( 'over_budget', array() ), 'free_ai', 'over_budget', 'free_ai' ),
+    array( 'empty paused', journey_step( 'paused_agents', array() ), 'free_ai', 'paused_agents', 'free_ai' ),
+    array( 'empty grace', journey_step( 'grace', array() ), 'free_ai', 'grace_inactive', 'free_ai' ),
+
 );
 
 foreach ( $steps as $step ) {
@@ -114,6 +121,8 @@ foreach ( $steps as $step ) {
     check( $name . ': secret never rendered', false === strpos( $html, $secret ) && false === strpos( $html, 'J0URNEY' ) );
     check( $name . ': local data untouched by the page', $GLOBALS['tz_opts']['tzsem_local_probe'] === $local_probe );
     check( $name . ': resolver agrees with the rendered level', S::resolve( $payload, 1, $now )['level'] === $level );
+    $comparison = in_array( $reason, array( 'active', 'no_known_entitlement', 'no_entitlement' ), true ) && 'agent_team' !== $level;
+    check( $name . ': owner comparison CTA only when a plan upgrade is relevant', $comparison === ( false !== strpos( $html, 'Compare optional Assistant and Team plans' ) ) );
 }
 
 // Downgrade keeps the paid-level label off the Free screen after the handler runs in a child process.

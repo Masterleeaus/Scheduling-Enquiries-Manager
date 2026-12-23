@@ -135,7 +135,7 @@ if ( $connected && 'connected_setup' === $mode ) {
     update_option( 'tzsem_cb_http_mode', 'timeout', false );
     update_option( 'tzsem_central_tenant', array(
         'v' => 1, 'site_id' => 'ci-connected-site', 'company_uuid' => $remote_company,
-        'expires_at' => time() + 3600, 'operations' => array( 'hosted.request' ),
+        'expires_at' => time() + 3600, 'operations' => array( 'hosted.request' ), 'pairing_origin' => 'https://titanzero.pro',
     ), false );
     update_option( 'tzsem_central_tenant_secret', bin2hex( random_bytes( 32 ) ), false );
     update_option( 'tzsem_ai_pair_site_id', 'ci-connected-site', false );

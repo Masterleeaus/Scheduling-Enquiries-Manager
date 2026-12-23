@@ -1,5 +1,7 @@
 # 3.1.0 release readiness report and threat model (#533, for #543)
 
+> Historical candidate report: the exact run/hash evidence below describes the earlier 3.1.0 candidate, not the consolidated candidate. Current commercial scope is customer-funded AI only (BYOK), Assistant A$79/month, Agent Team A$199/month AUD, no included AI calls or usage credits; paid sales stay closed pending separate release approval. Current photo containment and data-rights gates are in [PHOTO-STORAGE-RELEASE-GATE.md](PHOTO-STORAGE-RELEASE-GATE.md).
+
 Recorded 2026-12-23 by agent 5 (Claude). This is an engineering record of the Free plugin release candidate. It is not
 owner acceptance, WordPress.org approval, a security audit or a release. Jason's own steps (accept #609, the release
 go-ahead and the WordPress.org submission) stay with him.

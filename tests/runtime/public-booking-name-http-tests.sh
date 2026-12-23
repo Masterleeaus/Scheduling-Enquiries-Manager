@@ -29,6 +29,9 @@ wpe() { env TZSEM_PN_MODE="$1" TZSEM_PN_EMAIL="$EMAIL" TZSEM_PN_CHALLENGE="${CHA
 # Whatever happens, the test rows, the calendar row and the page are put back.
 CONNECTED="${TZSEM_PN_CONNECTED:-0}"
 MU_FIXTURE=""
+RECOVERY_TOKEN="$(php -r 'echo bin2hex(random_bytes(32));')"
+RECOVERY_ARGS=()
+if [ "$CONNECTED" = 1 ]; then RECOVERY_ARGS=(--data-urlencode "tzsem_recovery_token=$RECOVERY_TOKEN"); fi
 cleanup() {
   rm -f "$JAR" "$BODY"
   wpe restore >/dev/null 2>&1
@@ -95,7 +98,7 @@ code="$(curl -s --max-time 60 -o "$BODY" -w '%{http_code}' -b "$JAR" -c "$JAR" -
   --data-urlencode "hdcaptcha_tz_sem_scheduling_post=$answer" \
   --data-urlencode "fieldname1$seq=$DATE 13:00/14:00 0 1" \
   --data-urlencode "name$seq=$NAME" \
-  --data-urlencode "email$seq=$EMAIL" || true)"
+  --data-urlencode "email$seq=$EMAIL" "${RECOVERY_ARGS[@]}" || true)"
 if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then
   ok "public POST with name and email only reaches the handler" "HTTP $code"
 else
@@ -133,25 +136,34 @@ if [ "$CONNECTED" = "1" ]; then
   else
     bad "connected calendar refuses local single and mixed series writes" "$GUARD"
   fi
+  recover_public() {
+    local recovery_html recovery_markup recovery_nonce recovery_url
+    recovery_html="$(curl -s -L --max-time 30 -c "$JAR" -b "$JAR" "$PAGE")"
+    recovery_markup="$(printf '%s' "$recovery_html" | grep -o '<div[^>]*data-tzsem-recovery[^>]*>' | head -1)"
+    recovery_nonce="$(printf '%s' "$recovery_markup" | grep -o 'data-nonce="[^"]*"' | head -1 | cut -d'"' -f2)"
+    recovery_url="$(printf '%s' "$recovery_markup" | grep -o 'data-url="[^"]*admin-ajax.php"' | head -1 | cut -d'"' -f2)"
+    if [ -z "$recovery_nonce" ] || [ -z "$recovery_url" ]; then bad 'connected recovery control' 'missing reload markup'; return; fi
+    curl -s --max-time 60 -o "$BODY" -b "$JAR" -c "$JAR" -X POST "$recovery_url" --data-urlencode 'action=tzsem_booking_recover' --data-urlencode "nonce=$recovery_nonce" --data-urlencode 'form=1' --data-urlencode "token=$RECOVERY_TOKEN"
+  }
   wpe connected_retry >/dev/null || exit 2
-  submit_public
-  if grep -q 'Your booking is confirmed' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
+  recover_public
+  if grep -q '"status":"confirmed"' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
     ok "connected retry confirms original signed receipt" "same canonical reference"
   else
     bad "connected retry confirms original signed receipt" "unexpected response: $(tr '\n' ' ' < "$BODY" | head -c 200)"
   fi
   check_state 2
   wpe connected_rotate >/dev/null || exit 2
-  submit_public
-  if grep -q 'Your booking is confirmed' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
+  recover_public
+  if grep -q '"status":"confirmed"' "$BODY" && grep -q 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$BODY"; then
     ok "connected rotation retains request identity" "same canonical reference with new credential"
   else
     bad "connected rotation retains request identity" "unexpected response"
   fi
   check_state 3
   wpe connected_revoke >/dev/null || exit 2
-  submit_public
-  if grep -q 'The connected booking could not be confirmed' "$BODY" && ! grep -q 'Your booking is confirmed' "$BODY"; then
+  recover_public
+  if grep -q '"status":"unconfirmed"' "$BODY"; then
     ok "connected revocation prevents transport and local fallback" "no confirmation"
   else
     bad "connected revocation prevents transport and local fallback" "unexpected response"

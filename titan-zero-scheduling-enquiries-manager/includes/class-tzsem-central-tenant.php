@@ -126,7 +126,11 @@ final class TZSEM_Central_Tenant {
      * Stores the pairing after a verified assertion. A different company than the current one is refused
      * unless $reassign is true. The site credential is replaced on every successful call (rotation).
      */
-    public static function connect( $raw_body, array $headers, $site_id, $secret, $now, $reassign = false ) {
+    public static function connect( $raw_body, array $headers, $site_id, $secret, $now, $reassign = false, $pairing_url = '' ) {
+        // The transport supplies the actual successful pairing request URL. It is
+        // not a field from the assertion and cannot grant additional operations.
+        $origin = '' === $pairing_url ? '' : self::https_origin( $pairing_url );
+        if ( '' !== $pairing_url && '' === $origin ) { return self::fail( 'pairing_origin_invalid' ); }
         $v = self::verify_assertion( $raw_body, $headers, $site_id, $secret, $now );
         if ( empty( $v['ok'] ) ) { return $v; }
         $claims  = $v['claims'];
@@ -148,12 +152,39 @@ final class TZSEM_Central_Tenant {
             // expiry. Re-pairing, rotation or disconnect replace or remove it.
             'expires_at'   => (int) $now + self::valid_seconds(),
         );
+        if ( '' !== $origin ) {
+            $record['pairing_origin'] = $origin;
+        } elseif ( null !== $current && $current['site_id'] === $site_id && $current['company_uuid'] === $claims['company_uuid'] && isset( $current['pairing_origin'] ) ) {
+            // A legacy same-company rotation cannot silently remove an existing pin.
+            $record['pairing_origin'] = $current['pairing_origin'];
+        }
         update_option( self::OPTION, $record, false );
         update_option( self::SECRET_OPTION, $secret, false );
         delete_option( self::ENDED_OPTION ); // a verified pairing replaces any earlier revocation notice
         self::remember_nonce( $headers, $now );
         self::audit( $action, $claims['company_uuid'], $now );
         return array( 'ok' => true, 'reason' => $action, 'company_uuid' => $claims['company_uuid'] );
+    }
+
+    /** Normalize HTTPS host and effective port; userinfo and invalid URLs are refused. */
+    public static function https_origin( $url ) {
+        if ( ! is_string( $url ) || '' === $url || strlen( $url ) > 2048 ) { return ''; }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- pure PHP contract tests use the same parser.
+        $parts = parse_url( $url );
+        if ( ! is_array( $parts ) || ! isset( $parts['scheme'], $parts['host'] ) ||
+             'https' !== strtolower( $parts['scheme'] ) || '' === $parts['host'] ||
+             isset( $parts['user'] ) || isset( $parts['pass'] ) ) { return ''; }
+        $port = isset( $parts['port'] ) ? (int) $parts['port'] : 443;
+        if ( $port < 1 || $port > 65535 ) { return ''; }
+        return 'https://' . strtolower( $parts['host'] ) . ( 443 === $port ? '' : ':' . $port );
+    }
+
+    /** Return the origin pin only for the currently stored site. No credential. */
+    public static function pairing_origin( $site_id ) {
+        $record = self::current();
+        if ( null === $record || ( $record['site_id'] ?? null ) !== $site_id || ! array_key_exists( 'pairing_origin', $record ) ) { return ''; }
+        $origin = $record['pairing_origin'];
+        return is_string( $origin ) && self::https_origin( $origin ) === $origin ? $origin : 'invalid';
     }
 
     /**

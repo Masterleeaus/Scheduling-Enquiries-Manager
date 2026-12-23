@@ -268,7 +268,7 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
     public function booking_form_markup_allowed() {
         $tzsem_common = array(
             'class' => true, 'id' => true, 'style' => true, 'role' => true, 'data-*' => true,
-            'aria-live' => true, 'aria-atomic' => true,
+            'aria-live' => true, 'aria-atomic' => true, 'hidden' => true,
         );
         $tzsem_local_field = array_merge( $tzsem_common, array(
             'type' => true, 'name' => true, 'value' => true, 'size' => true, 'autocomplete' => true,
@@ -284,6 +284,8 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
             'a'        => array_merge( $tzsem_common, array( 'href' => true, 'target' => true, 'rel' => true ) ),
             'div'      => array_merge( $tzsem_common, array( 'generated' => true ) ),
             'p'        => $tzsem_common,
+            'span'     => $tzsem_common,
+            'button'   => array_merge( $tzsem_common, array( 'type' => true, 'disabled' => true ) ),
             'fieldset' => $tzsem_common,
             'legend'   => $tzsem_common,
             'br'       => array(),
@@ -1024,6 +1026,7 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
                         tzsemhbblink<?php echo esc_html('_'.$this->print_counter); ?>(".pbSubmit", form);
                     }
                 } catch (e) {}
+                if (form.querySelector('[name="tzsem_recovery_token"]') && (!window.tzsemPrepareConnectedRecovery || !window.tzsemPrepareConnectedRecovery(form))) return false;
                 return true;
             }
          }
@@ -1678,12 +1681,12 @@ public function render_form_admin( $atts ) {
             exit;
         }
         $tzsem_requested_action = sanitize_key( wp_unslash( $tzsem_requested_action ) );
-        if ( in_array( $tzsem_requested_action, array( 'get_slots', 'mv' ), true ) && 'POST' !== ( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) ) {
+        if ( in_array( $tzsem_requested_action, array( 'get_slots', 'get_native_slots', 'mv' ), true ) && 'POST' !== ( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) ) {
             status_header( 405 );
             header( 'Allow: POST' );
             exit;
         }
-        if ( in_array( $tzsem_requested_action, array( 'get_slots', 'mv' ), true ) && 'POST' === ( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) )
+        if ( in_array( $tzsem_requested_action, array( 'get_slots', 'get_native_slots', 'mv' ), true ) && 'POST' === ( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) )
         {
             $tzsem_raw_form = tzsem_request_text( 'post', 'formid' );
             $tzsem_raw_field = tzsem_request_text( 'post', 'formfield' );
@@ -1707,6 +1710,27 @@ public function render_form_admin( $atts ) {
                 header( 'Content-Type: application/json; charset=UTF-8' );
                 echo '[]';
                 exit;
+            }
+            // A connected form never presents local availability or exposes native identifiers.
+            if ( 'mv' !== $tzsem_requested_action ) {
+                require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
+                $tzsem_map = TZSEM_Connected_Booking::validated_mapping( $wpdb, $formid );
+                if ( null !== $tzsem_map || 'get_native_slots' === $tzsem_requested_action ) {
+                    header( 'Content-Type: application/json; charset=UTF-8' );
+                    header( 'Cache-Control: no-store, private' );
+                    header( 'X-Content-Type-Options: nosniff' );
+                    if ( ! is_array( $tzsem_map ) || ( $tzsem_map['local_company_id'] ?? null ) !== $tzsem_slot_company || ( $tzsem_map['field'] ?? null ) !== $field ) {
+                        status_header( 503 ); echo '{"connected":true,"available":false}'; exit;
+                    }
+                    if ( 'get_slots' === $tzsem_requested_action ) {
+                        echo '{"connected":true}'; exit;
+                    }
+                    require_once __DIR__ . '/includes/class-tzsem-connected-booking-read.php';
+                    $tzsem_native = TZSEM_Connected_Booking_Read::public_day( $tzsem_map, tzsem_request_text( 'post', 'service' ), tzsem_request_text( 'post', 'date' ) );
+                    if ( false === $tzsem_native ) { status_header( 503 ); echo '{"connected":true,"available":false}'; exit; }
+                    echo wp_json_encode( array( 'connected' => true, 'available' => true, 'slots' => $tzsem_native ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON response.
+                    exit;
+                }
             }
             // Staff multi-view must also match the Workspace company's active context.
             if ( 'mv' === $tzsem_requested_action &&
@@ -2274,8 +2298,12 @@ public function render_form_admin( $atts ) {
         // Explicit connected forms use only the canonical Supercharged writer.
         // This branch precedes local capacity locks, insert and local confirmation hooks.
         require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
-        $tzsem_connected = TZSEM_Connected_Booking::mapping( (int) $this->item );
-        if ( null !== $tzsem_connected ) {
+        $tzsem_connected = TZSEM_Connected_Booking::validated_mapping( $wpdb, (int) $this->item );
+        if ( null !== $tzsem_connected || '' !== tzsem_request_text( 'post', 'tzsem_recovery_token' ) ) {
+            if ( $tzsem_upload_pending ) {
+                echo esc_html__( 'Connected bookings do not yet support photo attachments. Contact the business to arrange photo delivery; no new booking was submitted.', 'titan-zero-scheduling-enquiries-manager' );
+                return;
+            }
             // The remote create-only contract cannot represent requests, group
             // bookings, block time or admin status/CRM changes. Fail closed.
             $tzsem_remote = array( 'status' => 'unconfirmed' );
@@ -2283,7 +2311,7 @@ public function render_form_admin( $atts ) {
                  TZSEM_Intake_Mode::MODE_INSTANT === $tzsem_intake_mode ) {
                 $tzsem_remote = TZSEM_Connected_Booking::submit(
                     $tzsem_connected, (int) $this->item, (int) TZSEM_Scoped_Store::company_id(),
-                    $tzsem_local_params, $sanitized_email
+                    $tzsem_local_params, $sanitized_email, tzsem_request_text( 'post', 'tzsem_recovery_token' )
                 );
             }
             if ( 'confirmed' === $tzsem_remote['status'] ) {
@@ -2326,6 +2354,7 @@ public function render_form_admin( $atts ) {
             }
             $tzsem_upload_token = $tzsem_staged['token'];
             $tzsem_local_params[ TZSEM_Booking_Uploads::REFS_KEY ] = $tzsem_staged['refs'];
+            $tzsem_local_params['tzsem_upload_stage'] = $tzsem_upload_token;
         }
 
         // Keep initial insert and final booking payload atomic. A failed final
@@ -2348,12 +2377,14 @@ public function render_form_admin( $atts ) {
             $tzsem_local_params,
             $tzsem_intake_mode
         );
-        if ( 'success' !== $tzsem_create_result['status'] && '' !== $tzsem_upload_token ) {
-            // An 'unknown' outcome may still have saved the row; its photos would then show as unavailable, never leak.
+        if ( 'failed' === $tzsem_create_result['status'] && '' !== $tzsem_upload_token ) {
+            // Only a definitive pre-commit failure permits discarding staged bytes.
             TZSEM_Booking_Uploads::discard( $tzsem_upload_token );
         }
         if ( 'success' !== $tzsem_create_result['status'] ) {
-            do_action( 'tzsem_process_data_insert_failed', $tzsem_local_params );
+            if ( 'failed' === $tzsem_create_result['status'] ) {
+                do_action( 'tzsem_process_data_insert_failed', $tzsem_local_params );
+            }
             if ( 'unknown' === $tzsem_create_result['status'] ) {
                 echo esc_html__( 'The booking outcome could not be confirmed. Contact the administrator before trying again to avoid a duplicate.', 'titan-zero-scheduling-enquiries-manager' );
             } else {
@@ -2364,7 +2395,10 @@ public function render_form_admin( $atts ) {
         $item_number = (int) $tzsem_create_result['id'];
         $tzsem_local_params = $tzsem_create_result['params'];
         if ( '' !== $tzsem_upload_token ) {
-            TZSEM_Booking_Uploads::commit( $tzsem_upload_token, $item_number );
+            if ( ! TZSEM_Booking_Uploads::commit( $tzsem_upload_token, $item_number, $tzsem_local_params[ TZSEM_Booking_Uploads::REFS_KEY ] ) ) {
+                echo esc_html__( 'A booking record exists, but its photo receipt is incomplete. Contact the business before retrying; do not submit another booking.', 'titan-zero-scheduling-enquiries-manager' );
+                return;
+            }
         }
 
         // Optional external links and booking-created events are post-commit effects.
@@ -3109,6 +3143,9 @@ public function replace_tags ( $tzsem_message, $tzsem_local_params, $urlencode =
             }
             $tzsem_block_clock[ $part ] = (int) $value;
         }
+        $tzsem_authority_locks = TZSEM_Connected_Booking::lock_local_forms( $wpdb, $calendars );
+        if ( false === $tzsem_authority_locks ) { wp_die( esc_html__( 'Connected calendar or concurrent change; no local blocked times were saved.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 409 ) ); }
+        try {
         $current_user = wp_get_current_user();
         
         foreach ($rawfromfield as $tzsem_rawfrom)
@@ -3167,7 +3204,8 @@ public function replace_tags ( $tzsem_message, $tzsem_local_params, $urlencode =
                                                                                                 ) );
                 }
             }
-        }                                                                           
+        }
+        } finally { TZSEM_Connected_Booking::unlock_forms( $wpdb, $tzsem_authority_locks ); }
     }
 	
 

@@ -20,7 +20,7 @@ final class TZSEM_Smart_Task_Automations {
             'tzsem-Reminder'         => array( 'key' => 'reminder', 'class' => 'TZSEM_Reminder', 'timing' => 'before', 'title' => __( 'Reminder emails', 'titan-zero-scheduling-enquiries-manager' ), 'what' => __( 'Emails the customer before each approved appointment.', 'titan-zero-scheduling-enquiries-manager' ) ),
             'tzsem-FollowUp'         => array( 'key' => 'followup', 'class' => 'TZSEM_FollowUp', 'timing' => 'after', 'title' => __( 'Follow-up emails', 'titan-zero-scheduling-enquiries-manager' ), 'what' => __( 'Emails the customer after each appointment ends.', 'titan-zero-scheduling-enquiries-manager' ) ),
             'tzsem-AutoCancelStatus' => array( 'key' => 'autocancel', 'class' => 'TZSEM_AutoCancelStatusManagement', 'timing' => 'pending', 'title' => __( 'Cancel unapproved bookings', 'titan-zero-scheduling-enquiries-manager' ), 'what' => __( 'Cancels a pending booking that nobody approves in time.', 'titan-zero-scheduling-enquiries-manager' ) ),
-            'tzsem-MissedCall'       => array( 'key' => 'missed_call', 'class' => 'TZSEM_MissedCall', 'timing' => '', 'title' => __( 'Missed-call text-back', 'titan-zero-scheduling-enquiries-manager' ), 'what' => __( 'Texts a booking link to a caller you missed, through the text gateway you set in its settings.', 'titan-zero-scheduling-enquiries-manager' ) ),
+            'tzsem-MissedCall'       => array( 'key' => 'missed_call', 'class' => 'TZSEM_MissedCall', 'timing' => '', 'title' => __( 'Missed-call text-back', 'titan-zero-scheduling-enquiries-manager' ), 'what' => __( 'Texts a booking link to a caller you missed, through the outside SMS gateway you set up in its settings. Nothing is sent until you set one up.', 'titan-zero-scheduling-enquiries-manager' ) ),
         );
     }
 
@@ -132,7 +132,7 @@ final class TZSEM_Smart_Task_Automations {
         $calendars = self::calendars( $company );
         $addons_url = admin_url( 'admin.php?page=' . ( class_exists( 'TZSEM_Admin_Menu' ) ? TZSEM_Admin_Menu::ADDONS : 'tzsem_addons' ) );
         echo '<h2>' . esc_html__( 'Local automations', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
-        echo '<p>' . esc_html__( 'These run on this site. Each finished booking outcome (confirmed, cancelled, moved, reminder sent) is also recorded once as a Smart Task here; that recording is always on and stays on this site on Free.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<p>' . esc_html__( 'These run on this site, except that missed-call text-back sends its texts through the SMS gateway you choose. Each finished booking outcome (confirmed, cancelled, moved, reminder sent) is also recorded once as a Smart Task here; that recording is always on and stays on this site on Free.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only notice after the switch redirect.
         if ( isset( $_GET['automation'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['automation'] ) ) ) {
             echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Automation switched.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>';

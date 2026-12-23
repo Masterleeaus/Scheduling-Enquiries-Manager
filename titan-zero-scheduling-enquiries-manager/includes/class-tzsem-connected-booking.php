@@ -7,6 +7,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzsem-central-tenant.php';
 require_once __DIR__ . '/class-tzsem-ai-pairing.php';
+require_once __DIR__ . '/class-tzsem-capacity-lock.php';
 
 final class TZSEM_Connected_Booking {
     const CONTRACT = 'tzfd-booking/1';
@@ -27,6 +28,60 @@ final class TZSEM_Connected_Booking {
         if ( ! is_array( $maps ) ) { return false; }
         if ( ! array_key_exists( $form_id, $maps ) ) { return null; }
         return is_array( $maps[ $form_id ] ) ? $maps[ $form_id ] : false;
+    }
+
+    /** Current option from the authoritative database, bypassing request and persistent object caches.
+     * Called only while the same per-form authority lock is held by every supported writer. */
+    public static function fresh_mapping( $db, $form_id ) {
+        if ( defined( self::FORMS ) ) { return self::mapping( $form_id ); }
+        if ( ! is_int( $form_id ) || $form_id < 1 || ! isset( $db->options ) || ! method_exists( $db, 'prepare' ) || ! method_exists( $db, 'get_var' ) ) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- This security-sensitive routing decision must not use stale cached options.
+        $value = $db->get_var( $db->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $db->options, self::MAP_PREFIX . $form_id ) );
+        if ( ! empty( $db->last_error ) ) { return false; }
+        if ( null === $value ) { return null; }
+        $decoded = maybe_unserialize( $value );
+        return is_array( $decoded ) ? $decoded : false;
+    }
+
+    /** A reviewed mapping pins the exact local data-collection structure and configured email field. */
+    public static function form_revision( $row ) {
+        if ( ! is_array( $row ) || ! is_string( $row['form_structure'] ?? null ) || ! is_string( $row['cu_user_email_field'] ?? null ) ) { return false; }
+        return hash( 'sha256', $row['form_structure'] . "\0" . $row['cu_user_email_field'] );
+    }
+
+    /** Read/new-create policy only; original recovery separately checks the immutable mapping. */
+    public static function validated_mapping( $db, $form_id ) {
+        $mapping = self::fresh_mapping( $db, $form_id );
+        if ( ! is_array( $mapping ) ) { return $mapping; }
+        // Legacy operator mappings are an explicit wp-config authority. They may also opt into the pin.
+        if ( defined( self::FORMS ) && ! isset( $mapping['form_revision'] ) ) { return $mapping; }
+        if ( ! is_string( $mapping['form_revision'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $mapping['form_revision'] ) ||
+            ! is_int( $mapping['local_company_id'] ?? null ) || $mapping['local_company_id'] < 1 ) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Revalidate exact current form rather than stale settings.
+        $row = $db->get_row( $db->prepare( 'SELECT form_structure,cu_user_email_field FROM %i WHERE id=%d AND company_id=%d', $db->prefix . TZSEM_Tables::FORMS, $form_id, $mapping['local_company_id'] ), ARRAY_A );
+        $revision = self::form_revision( $row );
+        return empty( $db->last_error ) && is_string( $revision ) && hash_equals( $mapping['form_revision'], $revision ) ? $mapping : false;
+    }
+
+    /** Lock all affected forms in sorted order; check routing from the live DB before any local write. */
+    public static function lock_local_forms( $db, array $form_ids ) {
+        $ids = array();
+        foreach ( $form_ids as $id ) {
+            if ( ! is_int( $id ) && ! ( is_string( $id ) && ctype_digit( $id ) ) ) { return false; }
+            if ( (int) $id < 1 ) { return false; }
+            $ids[] = (int) $id;
+        }
+        $ids = array_unique( $ids ); sort( $ids, SORT_NUMERIC ); $locks = array();
+        foreach ( $ids as $id ) {
+            $lock = TZSEM_Capacity_Lock::acquire( $db, $id, 5, 'authority' );
+            if ( false === $lock ) { self::unlock_forms( $db, $locks ); return false; }
+            $locks[] = $lock;
+            if ( null !== self::fresh_mapping( $db, $id ) ) { self::unlock_forms( $db, $locks ); return false; }
+        }
+        return $locks;
+    }
+    public static function unlock_forms( $db, array $locks ) {
+        foreach ( array_reverse( $locks ) as $lock ) { TZSEM_Capacity_Lock::release( $db, $lock ); }
     }
 
     /** Local creation must never bypass an explicit connected mapping. */

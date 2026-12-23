@@ -164,15 +164,32 @@ $ai_files = array(
 );
 foreach ( glob( $root . 'ai-assist/*.php' ) as $f ) { $ai_files[] = 'ai-assist/' . basename( $f ); }
 $write_symbols = '/TZSEM_Final_Booking_Write|TZSEM_Booking_Create_Transaction|TZSEM_Pipeline::|TZSEM_Orchestrator|TZSEM_Agent_Registry::call|TZSEM_Slot_Holds::|->(?:insert|update|replace|delete)\(|\b(?:INSERT\s+(?:IGNORE\s+)?INTO|UPDATE\s+(?:%i|\{|`|wp_)|DELETE\s+FROM|REPLACE\s+INTO)/i'; // a read of the bookings table (booking.get) is allowed
+// Exclude only these exact prepared pairing lease statements and bound option key. Anything else remains scanned.
+$pairing_lease_writes = array(
+    "\$wpdb->prepare( 'INSERT IGNORE INTO %i (option_name,option_value,autoload) VALUES (%s,%s,%s)', \$wpdb->options, self::LOCK_OPTION, \$lease, 'no' )",
+    "\$wpdb->prepare( 'UPDATE %i SET option_value=%s,autoload=%s WHERE option_name=%s AND BINARY option_value=%s', \$wpdb->options, \$lease, 'no', self::LOCK_OPTION, \$old )",
+    "\$wpdb->prepare( 'UPDATE %i SET option_value=%s,autoload=%s WHERE option_name=%s AND BINARY option_value=%s', \$wpdb->options, \$next, 'no', self::LOCK_OPTION, self::\$lease )",
+    "\$wpdb->prepare( 'DELETE FROM %i WHERE option_name=%s AND BINARY option_value=%s', \$wpdb->options, self::LOCK_OPTION, \$lease )",
+);
+$pairing_lease_count = 0;
 $bad = array();
 $read = 0;
 foreach ( $ai_files as $rel ) {
     if ( ! is_file( $root . $rel ) ) { continue; }
     $read++;
-    if ( preg_match( $write_symbols, (string) file_get_contents( $root . $rel ), $m ) ) { $bad[] = $rel . ' (' . $m[0] . ')'; }
+    $source = (string) file_get_contents( $root . $rel );
+    if ( 'class-tzsem-ai-pairing.php' === $rel ) {
+        foreach ( $pairing_lease_writes as $statement ) {
+            $source = str_replace( $statement, '', $source, $count );
+            if ( 1 !== $count ) { $bad[] = $rel . ' (unexpected exact lease SQL occurrence count)'; }
+            $pairing_lease_count += $count;
+        }
+    }
+    if ( preg_match( $write_symbols, $source, $m ) ) { $bad[] = $rel . ' (' . $m[0] . ')'; }
 }
 lg_check( 'scan 1: the AI and agent files were read', $read >= 15, (string) $read );
 lg_check( 'scan 2a: the scan does find the writes in the booking transaction and the final write (control)', 1 === preg_match( $write_symbols, (string) file_get_contents( $root . 'class-tzsem-booking-create-transaction.php' ) ) && 1 === preg_match( $write_symbols, (string) file_get_contents( $root . 'class-tzsem-final-booking-write.php' ) ) );
+lg_check( 'scan 2b: exactly four pairing option lease writes allowed; booking target and arbitrary SQL still flagged', 4 === $pairing_lease_count && 1 === preg_match( $write_symbols, str_replace('self::LOCK_OPTION', 'TZSEM_Tables::BOOKINGS', $pairing_lease_writes[0]) ) && 1 === preg_match( $write_symbols, 'INSERT IGNORE INTO wp_tz_bookings' ) );
 lg_check( 'scan 2: no AI or agent file reaches a booking write', array() === $bad, implode( '; ', $bad ) );
 $callers = array();
 $it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( dirname( $root ), FilesystemIterator::SKIP_DOTS ) );

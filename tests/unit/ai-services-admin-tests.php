@@ -11,6 +11,20 @@ $GLOBALS['tz_opts'] = array();
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['tz_opts'] ) ? $GLOBALS['tz_opts'][ $k ] : $d; }
 function update_option( $k, $v, $autoload = null ) { $GLOBALS['tz_opts'][ $k ] = $v; return true; }
 function delete_option( $k ) { unset( $GLOBALS['tz_opts'][ $k ] ); return true; }
+function wp_cache_delete( $key, $group ) { return true; }
+class Pairing_Lock_WPDB {
+    public $options = 'wp_options'; public $last_error = '';
+    function prepare( $sql, ...$args ) { return array( $sql, $args ); }
+    function get_var( $query ) { $v = $GLOBALS['tz_opts'][$query[1][1]] ?? null; return null === $v ? null : (string) $v; }
+    function query( $query ) {
+        list($sql,$a)=$query;
+        if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) { if ( isset( $GLOBALS['tz_opts'][$a[1]] ) ) return 0; $GLOBALS['tz_opts'][$a[1]]=$a[2]; return 1; }
+        if ( 0 === strpos( $sql, 'UPDATE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[3]]??'') !== $a[4] ) return 0; $GLOBALS['tz_opts'][$a[3]]=$a[1]; return 1; }
+        if ( 0 === strpos( $sql, 'DELETE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[1]]??'') !== $a[2] ) return 0; unset($GLOBALS['tz_opts'][$a[1]]); return 1; }
+        return false;
+    }
+}
+$wpdb = new Pairing_Lock_WPDB();
 function apply_filters( $tag, $value, ...$args ) {
     if ( isset( $GLOBALS['tz_filters'][ $tag ] ) ) { return call_user_func( $GLOBALS['tz_filters'][ $tag ], $value, ...$args ); }
     return array_key_exists( $tag, $GLOBALS['tz_filter_values'] ?? array() ) ? $GLOBALS['tz_filter_values'][ $tag ] : $value;
@@ -90,9 +104,9 @@ check( 'event rows keep only redacted fields', array( 'at', 'feature', 'status',
 check( 'event latency is never negative', 0 === $rows[1]['latency_ms'] );
 
 // Usage and fair-use text comes from the descriptor (issue #372 item 3).
-$usage_assistant = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK' ) );
-check( 'usage line keeps the owner budget requirement', 'Owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK.' === $usage_assistant, $usage_assistant );
-$usage_agent = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for managed AI and BYOK; supported non-voice communications are customer-funded' ) );
+$usage_assistant = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK)' ) );
+check( 'usage line keeps the owner budget requirement', 'Owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK).' === $usage_assistant, $usage_assistant );
+$usage_agent = $P::usage_text( array( 'usage_model' => 'owner-set monthly company AI budget and per-request domain limits required for customer-funded AI (BYOK); supported non-voice communications are customer-funded' ) );
 check( 'usage line limits customer-funded communications to non-voice', false !== strpos( $usage_agent, 'non-voice communications are customer-funded' ) );
 check( 'free level without usage model says no hosted usage', false !== strpos( $P::usage_text( array() ), 'No hosted usage' ) );
 $GLOBALS['tz_opts'] = array();
@@ -104,8 +118,8 @@ $staff_html = render_page();
 check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Compare optional Assistant and Team plans' ) && false === strpos( $staff_html, 'Open Titan Zero to check service availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
 unset( $GLOBALS['tz_denied_caps'] );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
-check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false !== strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false !== strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
-check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'included managed allowances are pending approval' ) );
+check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false === strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false === strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
+check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'No AI calls or usage credits are included' ) && false === strpos( $html, 'Managed AI / month' ) );
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
 check( 'intelligence omits an unregistered menu link', false === strpos( $html, 'FAQ gaps</a>' ) );

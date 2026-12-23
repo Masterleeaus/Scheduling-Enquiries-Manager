@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Issue #3 gate: the free plugin ZIP is reproducible and carries no development files.
-# Builds the package twice with tools/release/build-zip.sh and compares SHA-256.
+# Builds the package twice with tools/release/build-zip.sh and compares SHA-256, then checks that
+# scripts/build-package.sh gives the same archive.
 # Run from anywhere: bash tests/release/reproducible-build-check.sh
 set -euo pipefail
 
@@ -19,6 +20,15 @@ if [ "$first" != "$second" ]; then
 	exit 1
 fi
 echo "PASS two builds identical: $first"
+
+# The documented release script must give the very archive CI tests (#543): same bytes, same hash.
+bash "$root/scripts/build-package.sh" "$work/package" >/dev/null
+packaged="$(sha256sum "$work"/package/*.zip | cut -d' ' -f1)"
+if [ "$packaged" != "$first" ]; then
+	echo "FAIL scripts/build-package.sh and tools/release/build-zip.sh differ: $packaged vs $first"
+	exit 1
+fi
+echo "PASS scripts/build-package.sh gives the same archive as tools/release/build-zip.sh: $packaged"
 
 leaks="$(unzip -Z1 "$work/first.zip" | grep -E '(^|/)(\.git|\.github|tests|node_modules|\.DS_Store|__MACOSX)(/|$)' || true)"
 if [ -n "$leaks" ]; then

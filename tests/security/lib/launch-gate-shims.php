@@ -98,11 +98,32 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 /** Fake $wpdb for TZSEM_Signed_Request::claim_signature(): a claim row is created once, then refused while fresh. */
 class TZSEM_Launch_Gate_Fake_DB {
     public $options = 'wp_options';
+    public $last_error = '';
     public $rows    = array();
     public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
     public function esc_like( $s ) { return addcslashes( (string) $s, "_%\\\\" ); }
+    /** Only the exact lease row is exposed; unrelated application reads stay in the test subclass. */
+    public function get_var( $prepared ) {
+        list( $sql, $args ) = $prepared;
+        if ( 'SELECT option_value FROM %i WHERE option_name=%s' !== $sql || array( $this->options, TZSEM_AI_Pairing::LOCK_OPTION ) !== $args ) { return null; }
+        $value = $GLOBALS['tz_opts'][ $args[1] ] ?? null;
+        return null === $value ? null : (string) $value;
+    }
     public function query( $prepared ) {
         list( $sql, $args ) = $prepared;
+        // Exact pairing lease bookkeeping, separate from booking writes and signed request nonce claims.
+        if ( 'INSERT IGNORE INTO %i (option_name,option_value,autoload) VALUES (%s,%s,%s)' === $sql && $args[0] === $this->options && $args[1] === TZSEM_AI_Pairing::LOCK_OPTION ) {
+            if ( isset( $GLOBALS['tz_opts'][ $args[1] ] ) ) { return 0; }
+            $GLOBALS['tz_opts'][ $args[1] ] = $args[2]; return 1;
+        }
+        if ( 'UPDATE %i SET option_value=%s,autoload=%s WHERE option_name=%s AND BINARY option_value=%s' === $sql && $args[0] === $this->options && $args[3] === TZSEM_AI_Pairing::LOCK_OPTION ) {
+            if ( (string) ( $GLOBALS['tz_opts'][ $args[3] ] ?? '' ) !== $args[4] ) { return 0; }
+            $GLOBALS['tz_opts'][ $args[3] ] = $args[1]; return 1;
+        }
+        if ( 'DELETE FROM %i WHERE option_name=%s AND BINARY option_value=%s' === $sql && $args[0] === $this->options && $args[1] === TZSEM_AI_Pairing::LOCK_OPTION ) {
+            if ( (string) ( $GLOBALS['tz_opts'][ $args[1] ] ?? '' ) !== $args[2] ) { return 0; }
+            unset( $GLOBALS['tz_opts'][ $args[1] ] ); return 1;
+        }
         if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) {
             if ( isset( $this->rows[ $args[0] ] ) ) { return 0; }
             $this->rows[ $args[0] ] = $args[1];
@@ -116,6 +137,7 @@ class TZSEM_Launch_Gate_Fake_DB {
         return 0; // DELETE (purge) and anything else
     }
 }
+$GLOBALS['wpdb'] = new TZSEM_Launch_Gate_Fake_DB();
 if ( ! defined( 'ARRAY_A' ) ) { define( 'ARRAY_A', 'ARRAY_A' ); }
 function wp_cache_delete( $k, $g = '' ) { return true; }
 

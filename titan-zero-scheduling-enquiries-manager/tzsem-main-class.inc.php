@@ -1714,7 +1714,7 @@ public function render_form_admin( $atts ) {
             // A connected form never presents local availability or exposes native identifiers.
             if ( 'mv' !== $tzsem_requested_action ) {
                 require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
-                $tzsem_map = TZSEM_Connected_Booking::mapping( $formid );
+                $tzsem_map = TZSEM_Connected_Booking::validated_mapping( $wpdb, $formid );
                 if ( null !== $tzsem_map || 'get_native_slots' === $tzsem_requested_action ) {
                     header( 'Content-Type: application/json; charset=UTF-8' );
                     header( 'Cache-Control: no-store, private' );
@@ -2298,7 +2298,7 @@ public function render_form_admin( $atts ) {
         // Explicit connected forms use only the canonical Supercharged writer.
         // This branch precedes local capacity locks, insert and local confirmation hooks.
         require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
-        $tzsem_connected = TZSEM_Connected_Booking::mapping( (int) $this->item );
+        $tzsem_connected = TZSEM_Connected_Booking::validated_mapping( $wpdb, (int) $this->item );
         if ( null !== $tzsem_connected || '' !== tzsem_request_text( 'post', 'tzsem_recovery_token' ) ) {
             if ( $tzsem_upload_pending ) {
                 echo esc_html__( 'Connected bookings do not yet support photo attachments. Contact the business to arrange photo delivery; no new booking was submitted.', 'titan-zero-scheduling-enquiries-manager' );
@@ -3143,6 +3143,9 @@ public function replace_tags ( $tzsem_message, $tzsem_local_params, $urlencode =
             }
             $tzsem_block_clock[ $part ] = (int) $value;
         }
+        $tzsem_authority_locks = TZSEM_Connected_Booking::lock_local_forms( $wpdb, $calendars );
+        if ( false === $tzsem_authority_locks ) { wp_die( esc_html__( 'Connected calendar or concurrent change; no local blocked times were saved.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 409 ) ); }
+        try {
         $current_user = wp_get_current_user();
         
         foreach ($rawfromfield as $tzsem_rawfrom)
@@ -3201,7 +3204,8 @@ public function replace_tags ( $tzsem_message, $tzsem_local_params, $urlencode =
                                                                                                 ) );
                 }
             }
-        }                                                                           
+        }
+        } finally { TZSEM_Connected_Booking::unlock_forms( $wpdb, $tzsem_authority_locks ); }
     }
 	
 

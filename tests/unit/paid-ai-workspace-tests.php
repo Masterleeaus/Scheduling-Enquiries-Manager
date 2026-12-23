@@ -214,6 +214,17 @@ $GLOBALS['level'] = 'assistant';
 $GLOBALS['plan_reason'] = 'paused_agents';
 paid_check( 'available' === paid_status( 'assistant.turn' ) && 'team_paused' === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'Team pause does not deny allowed Assistant access or permit a Team context' );
 paid_check( false !== strpos( TZSEM_Paid_AI_Workspace::status_text( 'agent.run', 'team_paused' ), 'paused' ), 'Team pause gives separate recovery guidance' );
+$GLOBALS['level'] = 'free_ai';
+foreach ( array( 'revoked', 'expired', 'over_budget', 'paused_agents', 'grace_inactive', 'cache_expired' ) as $reason ) {
+    $GLOBALS['plan_reason'] = $reason;
+    $assistant_status = paid_status( 'assistant.turn' );
+    $team_status = paid_status( 'agent.run' );
+    paid_check( 'plan_excludes' !== $assistant_status && 'plan_excludes' !== $team_status && false === strpos( paid_notice( $assistant_status, $team_status ), 'Compare optional' ), 'no upsell when the plan is ' . $reason );
+    foreach ( array( 'quote_request', 'booking_followup' ) as $surface ) {
+        $link = TZSEM_Paid_AI_Workspace::contextual_hosted_link( $surface );
+        paid_check( false !== strpos( $link, 'Review hosted service status in Intelligence' ) && false === strpos( $link, 'Compare optional' ), $surface . ' offers recovery rather than upgrade for ' . $reason );
+    }
+}
 unset( $GLOBALS['plan_reason'] );
 $GLOBALS['level'] = 'assistant';
 paid_check( 'available' === paid_status( 'assistant.turn' ) && 'plan_excludes' === paid_status( 'agent.run' ), 'Assistant-only plan keeps Assistant and reports Team as not included' );

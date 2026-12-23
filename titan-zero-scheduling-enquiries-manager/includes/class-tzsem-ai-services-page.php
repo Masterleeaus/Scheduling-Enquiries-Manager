@@ -318,7 +318,9 @@ final class TZSEM_AI_Services_Page {
         echo '<section class="tzsem-card"><h2>' . esc_html__( 'Team', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Subscription — proactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request specialist team work. Manage schedules in Titan Zero and review permitted actions and approvals here.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $team ? __( 'Hosted request prerequisites met; team grants still apply', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['agent_team'] ) ? __( 'Team plan not active', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
         if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Team workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); self::intelligence_link( 'tzsem-agent-receipts', __( 'Permissions and approvals', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
         echo '</p></section></div>';
-        if ( $owner && ( empty( $resolved['assistant'] ) || empty( $resolved['agent_team'] ) ) ) {
+        // Keep the comparison table available, but don't present an upgrade CTA for a paused, stale or inactive plan.
+        $comparison_reason = (string) ( $resolved['reason'] ?? '' );
+        if ( $owner && in_array( $comparison_reason, array( 'active', 'no_known_entitlement', 'no_entitlement' ), true ) && ( empty( $resolved['assistant'] ) || empty( $resolved['agent_team'] ) ) ) {
             echo '<p><a class="button button-secondary" href="#tzsem-hosted-levels">' . esc_html__( 'Compare optional Assistant and Team plans', 'titan-zero-scheduling-enquiries-manager' ) . '</a> ' . esc_html__( 'Free local functions remain available without a subscription.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
     }
@@ -502,14 +504,14 @@ final class TZSEM_AI_Services_Page {
             <?php $commercial = $desc['commercial_catalogue'] ?? array(); ?>
             <?php if ( 'AUD' === ( $commercial['currency'] ?? '' ) && ! empty( $commercial['plans'] ) ) : ?>
                 <h2><?php esc_html_e( 'Planned subscription pricing (AUD)', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
-            <p><?php esc_html_e( 'Managed AI is the default; BYOK is optional. Billing is not yet activated. Non-voice communications are customer-funded and billed directly. Plugin subscriptions exclude phone, voice and missed-call automation. Both funding modes require an owner-set monthly company AI budget and domain/field request limits, enforced by Titan Zero. Managed AI also requires an internal cost ceiling; included managed allowances are pending approval. BYOK has no fixed Titan plan-level provider allowance. Local operations continue when the business budget is exhausted.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+            <p><?php esc_html_e( 'Customer-funded AI only: you supply and pay for your own provider key (BYOK). No AI calls or usage credits are included. Billing is not yet activated. Non-voice communications are customer-funded and billed directly. Plugin subscriptions exclude phone, voice and missed-call automation. AI requires an owner-set monthly company budget and domain/field request limits, enforced by Titan Zero. Local operations continue when the business budget is exhausted.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <table class="widefat striped" style="max-width:52em">
-                    <thead><tr><th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th><th scope="col"><?php esc_html_e( 'Managed AI / month', 'titan-zero-scheduling-enquiries-manager' ); ?></th><th scope="col"><?php esc_html_e( 'BYOK / month', 'titan-zero-scheduling-enquiries-manager' ); ?></th></tr></thead>
+                    <thead><tr><th scope="col"><?php esc_html_e( 'Level', 'titan-zero-scheduling-enquiries-manager' ); ?></th><th scope="col"><?php esc_html_e( 'BYOK / month', 'titan-zero-scheduling-enquiries-manager' ); ?></th></tr></thead>
                     <tbody>
                     <?php foreach ( array( 'assistant', 'agent_team' ) as $plan_key ) : ?>
                         <?php $plan = $commercial['plans'][ $plan_key ] ?? array(); ?>
-                        <?php if ( isset( $plan['managed']['monthly'], $plan['byok']['monthly'], $levels[ $plan_key ]['label'] ) && is_int( $plan['managed']['monthly'] ) && is_int( $plan['byok']['monthly'] ) ) : ?>
-                            <tr><th scope="row"><?php echo esc_html( $levels[ $plan_key ]['label'] ); ?></th><td><?php echo esc_html( 'A$' . $plan['managed']['monthly'] ); ?></td><td><?php echo esc_html( 'A$' . $plan['byok']['monthly'] ); ?></td></tr>
+                        <?php if ( 'byok' === ( $commercial['default_ai_funding'] ?? '' ) && isset( $plan['byok']['monthly'], $levels[ $plan_key ]['label'] ) && is_int( $plan['byok']['monthly'] ) ) : ?>
+                            <tr><th scope="row"><?php echo esc_html( $levels[ $plan_key ]['label'] ); ?></th><td><?php echo esc_html( 'A$' . $plan['byok']['monthly'] ); ?></td></tr>
                         <?php endif; ?>
                     <?php endforeach; ?>
                     </tbody>

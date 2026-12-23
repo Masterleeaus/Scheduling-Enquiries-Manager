@@ -52,7 +52,8 @@ final class TZSEM_AI_Pairing {
     const TRANSPORT_FILTER = 'tzsem_ai_pairing_transport';
     const SITE_OPTION     = 'tzsem_ai_pair_site_id';
     const LOCK_OPTION     = 'tzsem_ai_pair_lock';
-    const LOCK_STALE      = 30;     // seconds before a crashed pairing lock may be taken over
+    const LOCK_STALE      = 120;    // conservative lease, renewed before changing the local binding
+    private static $lease = null;
     const TIMEOUT         = 8;      // seconds
     const MAX_REQUEST_BYTES  = 1024;
     const MAX_RESPONSE_BYTES = 16384;
@@ -212,6 +213,8 @@ final class TZSEM_AI_Pairing {
 
         // connect() verifies the signature, timestamp, nonce, site, company, lifetime and replay, then stores the pairing.
         // The company always comes from the signed assertion, never from the request that started the pairing.
+        // The transport may have outlived its lease. Never save an assertion after another owner request took it.
+        if ( ! self::renew_lock() ) { return self::result( 'busy' ); }
         $reassign = $switch_company || TZSEM_Central_Tenant::replaceable( $site_id, time() );
         $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time(), $reassign, $endpoint );
         $response_body = '';
@@ -337,17 +340,62 @@ final class TZSEM_AI_Pairing {
         );
     }
 
-    /** Atomic lock on a unique option row. A lock older than LOCK_STALE seconds is taken over. */
-    private static function lock() {
-        if ( add_option( self::LOCK_OPTION, time(), '', 'no' ) ) { return true; }
-        $taken = (int) get_option( self::LOCK_OPTION, 0 );
-        if ( time() - $taken <= self::LOCK_STALE ) { return false; }
-        delete_option( self::LOCK_OPTION );
-        return (bool) add_option( self::LOCK_OPTION, time(), '', 'no' );
+    /** Fresh lock row; null means absent, false means database failure. */
+    private static function lock_row() {
+        global $wpdb;
+        if ( ! is_object( $wpdb ) || ! isset( $wpdb->options ) || ! method_exists( $wpdb, 'prepare' ) || ! method_exists( $wpdb, 'get_var' ) ) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Pairing serialization must bypass stale option caches.
+        $value = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, self::LOCK_OPTION ) );
+        return empty( $wpdb->last_error ) ? $value : false;
     }
-
+    private static function clear_lock_cache() {
+        wp_cache_delete( self::LOCK_OPTION, 'options' );
+        wp_cache_delete( 'notoptions', 'options' );
+    }
+    /** True first insert or conditional takeover of the same expired lease. add_option can upsert. */
+    private static function lock() {
+        global $wpdb;
+        if ( null !== self::$lease ) { return false; }
+        $old = self::lock_row();
+        if ( false === $old ) { return false; }
+        $now = time();
+        try { $lease = $now . ':' . bin2hex( random_bytes( 16 ) ); } catch ( Throwable $e ) { return false; }
+        if ( null === $old ) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique row insert, never overwrite a live owner.
+            $result = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (option_name,option_value,autoload) VALUES (%s,%s,%s)', $wpdb->options, self::LOCK_OPTION, $lease, 'no' ) );
+        } else {
+            // Accept the deployed legacy numeric timestamp only for stale takeover, never as ownership.
+            if ( ! is_string( $old ) || ! preg_match( '/^(\d{1,12})(?::[a-f0-9]{32})?$/D', $old, $parts ) || (int) $parts[1] > $now || $now - (int) $parts[1] < self::LOCK_STALE ) { return false; }
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Exact compare-and-swap prevents two stale takeovers.
+            $result = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET option_value=%s,autoload=%s WHERE option_name=%s AND BINARY option_value=%s', $wpdb->options, $lease, 'no', self::LOCK_OPTION, $old ) );
+        }
+        if ( 1 !== $result || ! empty( $wpdb->last_error ) || self::lock_row() !== $lease ) { return false; }
+        self::$lease = $lease;
+        self::clear_lock_cache();
+        return true;
+    }
+    /** Recheck and renew exact ownership before writing the signed binding. */
+    private static function renew_lock() {
+        global $wpdb;
+        if ( ! is_string( self::$lease ) || self::lock_row() !== self::$lease ) { return false; }
+        $parts = explode( ':', self::$lease, 2 );
+        $next = time() . ':' . $parts[1];
+        if ( $next === self::$lease ) { return true; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Renewal uses the exact owner token, never a stale cache.
+        $result = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET option_value=%s,autoload=%s WHERE option_name=%s AND BINARY option_value=%s', $wpdb->options, $next, 'no', self::LOCK_OPTION, self::$lease ) );
+        if ( 1 !== $result || ! empty( $wpdb->last_error ) || self::lock_row() !== $next ) { return false; }
+        self::$lease = $next;
+        self::clear_lock_cache();
+        return true;
+    }
     private static function unlock() {
-        delete_option( self::LOCK_OPTION );
+        global $wpdb;
+        if ( ! is_string( self::$lease ) ) { return; }
+        $lease = self::$lease;
+        self::$lease = null;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Release only the exact owner; an old finally cannot unlock a successor.
+        $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name=%s AND BINARY option_value=%s', $wpdb->options, self::LOCK_OPTION, $lease ) );
+        self::clear_lock_cache();
     }
 
     /** JSON encoding that works with or without WordPress loaded. */

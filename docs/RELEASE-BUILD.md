@@ -17,9 +17,13 @@ Outputs (default `dist/`, git-ignored):
 - `SHA256SUMS.txt` (per-file manifest of the packaged tree)
 
 The script reads `Version:` from the main plugin header, copies the plugin folder while
-honouring `scripts/package-excludes.txt`, runs `php -l` on the staged tree, sets every
-mtime to `SOURCE_DATE_EPOCH` (default: commit time of HEAD), and zips with sorted entries
-and `zip -X -D`.
+honouring `scripts/package-excludes.txt`, runs `php -l` on the staged tree, and writes the
+archive with `tools/release/build-zip.sh`, the builder CI installs, browser-tests and
+Plugin-Checks. Both scripts honour the same excludes, set every mtime to `SOURCE_DATE_EPOCH`
+(default 2026-01-01T00:00:00Z, so the hash depends only on the plugin files) and zip with
+sorted entries and `zip -X -D`, so they give the same archive byte for byte.
+`tests/release/reproducible-build-check.sh` checks this in CI. For 3.1.0 at `6a3cb6c` both give
+sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`.
 
 ## Verification steps
 

@@ -11,7 +11,7 @@ function wp_remote_retrieve_header($value,$key){return $value['headers'][$key]??
 function check($value,$label){if(!$value){fwrite(STDERR,"FAIL: $label\n");exit(1);}echo "PASS $label\n";}
 function wp_safe_remote_post($url,$args){global $options,$mode,$requests,$company,$calendar,$service;$requests++;
  $p=json_decode($args['body'],true); $h=$args['headers'];$key=$options[TZSEM_Central_Tenant::SECRET_OPTION];
- if(!str_starts_with($url,'https://titanzero.pro/api/tzfd/v1/')||$args['redirection']!==0||$args['sslverify']!==true||$h['X-TZFD-Signature']!==TZSEM_Central_Tenant::sign($key,$h['X-TZFD-Timestamp'],$h['X-TZFD-Nonce'],$args['body'])){exit(2);}
+ if(0!==strpos($url,'https://titanzero.pro/api/tzfd/v1/')||$args['redirection']!==0||$args['sslverify']!==true||$h['X-TZFD-Signature']!==TZSEM_Central_Tenant::sign($key,$h['X-TZFD-Timestamp'],$h['X-TZFD-Nonce'],$args['body'])){exit(2);}
  if($mode==='offline'){return array('status'=>503);}
  $result=array('contract'=>$p['contract'],'site'=>$p['site'],'company_uuid'=>$mode==='foreign'?'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa':$company);
  if($p['contract']===TZSEM_Connected_Booking_Read::CATALOGUE){$result+=array('calendars'=>array(array('id'=>$calendar,'name'=>'Cleaning','timezone'=>'UTC')),'services'=>array(array('id'=>$service,'name'=>'Clean','duration_minutes'=>60)));}

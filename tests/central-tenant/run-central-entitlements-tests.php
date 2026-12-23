@@ -30,6 +30,21 @@ function apply_filters( $tag, $value, ...$args ) {
     return $value;
 }
 function wp_json_encode( $v ) { return json_encode( $v ); }
+function wp_cache_delete( $key, $group ) { return true; }
+class Pairing_Lock_WPDB {
+    public $options = 'wp_options'; public $last_error = '';
+    function prepare( $sql, ...$args ) { return array( $sql, $args ); }
+    function get_var( $query ) { $v = $GLOBALS['tz_opts'][$query[1][1]] ?? null; return null === $v ? null : (string) $v; }
+    function query( $query ) {
+        list($sql,$a)=$query;
+        if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) { if ( isset( $GLOBALS['tz_opts'][$a[1]] ) ) return 0; $GLOBALS['tz_opts'][$a[1]]=$a[2]; return 1; }
+        if ( 0 === strpos( $sql, 'UPDATE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[3]]??'') !== $a[4] ) return 0; $GLOBALS['tz_opts'][$a[3]]=$a[1]; return 1; }
+        if ( 0 === strpos( $sql, 'DELETE' ) ) { if ( (string)($GLOBALS['tz_opts'][$a[1]]??'') !== $a[2] ) return 0; unset($GLOBALS['tz_opts'][$a[1]]); return 1; }
+        return false;
+    }
+}
+$wpdb = new Pairing_Lock_WPDB();
+
 function wp_next_scheduled( $hook ) { return $GLOBALS['tz_cron'][ $hook ] ?? false; }
 function wp_schedule_event( $timestamp, $recurrence, $hook ) { $GLOBALS['tz_cron'][ $hook ] = $timestamp; return true; }
 function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['tz_cron'][ $hook ] ); return 1; }

@@ -5,7 +5,7 @@ $options = array(); $schedule = true; $post = array(); $calls = 0; $owner = 1; $
 function wp_json_encode( $value ) { return json_encode( $value ); }
 function wp_salt( $scope ) { return 'synthetic-site-salt'; }
 function get_option( $key, $default = null ) { return $GLOBALS['options'][$key] ?? $default; }
-function add_option( $key, $value, ...$unused ) { if ( isset( $GLOBALS['options'][$key] ) ) { return false; } $GLOBALS['options'][$key] = $value; return true; }
+function wp_cache_delete( $key, $group ) { return true; }
 function delete_option( $key ) { unset( $GLOBALS['options'][$key] ); }
 function update_option( $key, $value, ...$unused ) { $GLOBALS['options'][$key] = $value; }
 function get_transient( $key ) { return $GLOBALS['options']['transient_' . $key] ?? false; }
@@ -14,29 +14,39 @@ function delete_transient( $key ) { unset( $GLOBALS['options']['transient_' . $k
 function wp_clear_scheduled_hook( $hook, $args ) { $GLOBALS['unscheduled'][] = array( $hook, $args ); }
 function wp_unschedule_hook( $hook ) { $GLOBALS['unscheduled'][] = array( $hook, 'all' ); }
 class Recovery_WPDB {
-    public $options = 'wp_options';
+    public $options = 'wp_options'; public $last_error = '';
+    function get_var( $args ) { return $GLOBALS['options'][$args[1]] ?? null; }
+    function query( $args ) { if ( isset( $GLOBALS['options'][$args[1]] ) ) { return 0; } $GLOBALS['options'][$args[1]] = $args[2]; return 1; }
     function esc_like( $str ) { return addcslashes( $str, '_%' ); }
     function prepare( $sql, ...$args ) { return $args; }
     function get_col( $args ) {
         $keys = array_keys( $GLOBALS['options'] ); sort( $keys );
-        return array_slice( array_values( array_filter( $keys, function( $key ) use ( $args ) { return str_starts_with( $key, TZSEM_Connected_Booking_Recovery::PREFIX ) && strcmp( $key, $args[2] ) > 0; } ) ), 0, $args[3] );
+        return array_slice( array_values( array_filter( $keys, function( $key ) use ( $args ) { return 0 === strpos( $key, TZSEM_Connected_Booking_Recovery::PREFIX ) && strcmp( $key, $args[2] ) > 0; } ) ), 0, $args[3] );
     }
 }
 function wp_schedule_single_event( ...$args ) { return $GLOBALS['schedule']; }
 function nocache_headers() {}
 function tzsem_request_text( $source, $key ) { return 'server' === $source ? 'POST' : ( $GLOBALS['post'][$key] ?? '' ); }
 function wp_verify_nonce( $nonce, $action ) { return 'nonce' === $nonce && 'tzsem_booking_recover' === $action; }
-class Reply extends Exception { public function __construct( public array $result, public int $status ) {} }
+class Reply extends Exception {
+    public array $result;
+    public int $status;
+    public function __construct( array $result, int $status ) {
+        $this->result = $result;
+        $this->status = $status;
+    }
+}
 function wp_send_json( $res, $status ) { throw new Reply( $res, $status ); }
 class TZSEM_Scoped_Store { static function company_for_form( $form ) { return $GLOBALS['owner']; } }
 class TZSEM_Connected_Booking { static function mapping( $form ) { return $GLOBALS['mapping']; } static function recover( $record, $mapping ) { ++$GLOBALS['calls']; if ( $record['body'] !== $GLOBALS['body'] ) { throw new RuntimeException( 'payload changed' ); } return array( 'status' => 'confirmed' ); } }
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-connected-booking-recovery.php';
 function check( $bool, $message ) { if ( ! $bool ) { throw new RuntimeException( $message ); } }
 function ajax( $token, $form = '1', $nonce = 'nonce' ) { $GLOBALS['post'] = compact( 'token', 'form', 'nonce' ); try { TZSEM_Connected_Booking_Recovery::ajax(); } catch ( Reply $reply ) { return $reply; } throw new RuntimeException( 'no response' ); }
+$wpdb = new Recovery_WPDB();
 $token = str_repeat( 'a', 64 ); $key = TZSEM_Connected_Booking_Recovery::PREFIX . hash( 'sha256', $token );
 $body = '{"customer_name":"Private Synthetic Name","idempotency_key":"original"}';
 check( TZSEM_Connected_Booking_Recovery::remember( $token, 1, 1, $mapping, $body ), 'original recorded' );
-check( ! str_contains( $options[$key], 'Private Synthetic' ), 'raw name stored' );
+check( false === strpos( $options[$key], 'Private Synthetic' ), 'raw name stored' );
 check( TZSEM_Connected_Booking_Recovery::remember( $token, 1, 1, $mapping, $body ), 'exact original retry rejected' );
 check( ! TZSEM_Connected_Booking_Recovery::remember( $token, 1, 1, $mapping, $body . 'edit' ), 'edited payload accepted' );
 check( 403 === ajax( str_repeat( 'b', 64 ) )->status && 0 === $calls, 'foreign token accepted' );

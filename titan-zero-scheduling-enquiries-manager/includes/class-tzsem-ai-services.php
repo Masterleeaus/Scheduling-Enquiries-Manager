@@ -94,9 +94,6 @@ final class TZSEM_AI_Services {
         $state        = is_string( $payload['state'] ?? null ) ? $payload['state'] : '';
         $entitlements = is_array( $payload['entitlements'] ?? null ) ? array_filter( $payload['entitlements'], 'is_string' ) : array();
         $known        = array_values( array_intersect( self::KNOWN_ENTITLEMENTS, $entitlements ) );
-        if ( array() === $known ) {
-            return self::result( self::LEVEL_FREE, 'no_known_entitlement' );
-        }
 
         $has_agent     = in_array( self::LEVEL_AGENT_TEAM, $known, true );
         $has_assistant = in_array( self::LEVEL_ASSISTANT, $known, true );
@@ -110,6 +107,11 @@ final class TZSEM_AI_Services {
         if ( ! in_array( $state, array( self::STATE_ACTIVE, self::STATE_GRACE ), true ) ) {
             // Revoked, expired, cancelled, over budget, failed payment or unknown states drop to Free.
             return self::result( self::LEVEL_FREE, '' !== $state ? $state : 'unknown_state' );
+        }
+
+        // State takes precedence over feature exclusion: an inactive or paused plan is not an upgrade opportunity.
+        if ( array() === $known ) {
+            return self::result( self::LEVEL_FREE, self::STATE_ACTIVE === $state ? 'no_known_entitlement' : 'grace_inactive' );
         }
 
         $reason = self::STATE_GRACE === $state ? 'grace' : 'active';
@@ -147,6 +149,8 @@ final class TZSEM_AI_Services {
                 return __( 'The hosted plan belongs to a different company.', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $free;
             case 'cache_expired':
                 return __( 'The hosted plan details have expired and need to be checked again.', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $free;
+            case 'grace_inactive':
+                return __( 'Hosted AI is not available during the grace period. Review the hosted plan.', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $free;
             case 'no_known_entitlement':
                 return __( 'The hosted plan does not include a hosted AI level.', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $free;
             default:

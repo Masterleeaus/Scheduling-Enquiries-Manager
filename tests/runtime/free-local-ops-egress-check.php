@@ -83,6 +83,100 @@ try {
 		fe_check( 'a second dispatch does not retry the local record', 'local' === $fe_state && 0 === (int) $fe_again['retried'] && 0 === (int) $fe_again['accepted'], 'state=' . $fe_state );
 		$wpdb->delete( $fe_table, array( 'company_id' => $fe_company, 'task_key' => $fe_key ), array( '%d', '%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness cleanup
 	}
+
+	// 1b. Local receipts, payload-checked dedupe, retry with backoff, and recovery of a crashed worker (#580 box 2).
+	if ( $fe_outbox_ready && $fe_company > 0 ) {
+		$fe_table  = TZSEM_Smart_Task_Outbox::table();
+		$fe_rkey   = 'free-receipt-' . wp_generate_password( 12, false, false );
+		$fe_at     = gmdate( 'Y-m-d\TH:i:s\Z' );
+		$fe_state_of = static function ( $key ) use ( $wpdb, $fe_table, $fe_company ) {
+			return $wpdb->get_row( $wpdb->prepare( 'SELECT state, attempts, last_error, available_at > UTC_TIMESTAMP() AS later FROM %i WHERE company_id = %d AND task_key = %s', $fe_table, $fe_company, $key ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness read
+		};
+		TZSEM_Smart_Task_Outbox::enqueue( $fe_company, 'booking.cancelled', $fe_rkey, 240, 30, $fe_at, false );
+		$fe_changed = TZSEM_Smart_Task_Outbox::enqueue( $fe_company, 'booking.cancelled', $fe_rkey, 241, 30, $fe_at, false );
+		$fe_rows    = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id = %d AND task_key = %s', $fe_table, $fe_company, $fe_rkey ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness read
+		fe_check( 'a repeated completion with a different payload is refused, not double counted', false === $fe_changed && 1 === $fe_rows, 'rows=' . $fe_rows );
+		TZSEM_Smart_Task_Outbox::dispatch( 50 );
+
+		// Receipt: the owner's delivery summary shows the outcome as a local record.
+		$fe_saved_user = get_current_user_id();
+		$fe_admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+		if ( ! empty( $fe_admins ) ) { wp_set_current_user( (int) $fe_admins[0] ); }
+		$fe_summary = TZSEM_Smart_Task_Outbox::delivery_summary( $fe_company );
+		wp_set_current_user( $fe_saved_user );
+		fe_check( 'the owner sees the cancelled-booking outcome as a local receipt',
+			! empty( $fe_summary['available'] ) && (int) $fe_summary['local'] >= 1 && (int) ( $fe_summary['types']['booking.cancelled']['local'] ?? 0 ) >= 1 && 0 === (int) $fe_summary['accepted'],
+			'available=' . ( empty( $fe_summary['available'] ) ? 0 : 1 ) . ' local=' . (int) ( $fe_summary['local'] ?? 0 ) . ' accepted=' . (int) ( $fe_summary['accepted'] ?? 0 ) );
+
+		// Retry: a row the reporter refuses (malformed completion time) goes back to pending with a backoff delay.
+		$fe_bad = 'free-retry-' . wp_generate_password( 12, false, false );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO %i (company_id,identity_hash,task_type,task_key,manual_seconds,human_seconds,completed_at,state,available_at) VALUES (%d,%s,'booking.confirmed',%s,60,0,'not-a-time','pending',UTC_TIMESTAMP())", $fe_table, $fe_company, hash( 'sha256', $fe_bad ), $fe_bad ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness fixture
+		wp_clear_scheduled_hook( TZSEM_Smart_Task_Outbox::HOOK );
+		$fe_retry = TZSEM_Smart_Task_Outbox::dispatch( 50 );
+		$fe_row   = $fe_state_of( $fe_bad );
+		fe_check( 'a refused completion is retried later with a backoff, not dropped or sent',
+			(int) $fe_retry['retried'] >= 1 && is_array( $fe_row ) && 'pending' === $fe_row['state'] && 1 === (int) $fe_row['attempts'] && 1 === (int) $fe_row['later'] && 'invalid_completion_time' === $fe_row['last_error'],
+			is_array( $fe_row ) ? 'state=' . $fe_row['state'] . ' attempts=' . $fe_row['attempts'] . ' later=' . $fe_row['later'] . ' error=' . $fe_row['last_error'] : 'missing' );
+		fe_check( 'dispatch re-arms its cron event while work is pending', false !== wp_next_scheduled( TZSEM_Smart_Task_Outbox::HOOK ) );
+		TZSEM_Smart_Task_Outbox::dispatch( 50 );
+		$fe_row = $fe_state_of( $fe_bad );
+		fe_check( 'a delayed retry is not claimed again before its time', is_array( $fe_row ) && 1 === (int) $fe_row['attempts'], is_array( $fe_row ) ? 'attempts=' . $fe_row['attempts'] : 'missing' );
+
+		// Cron recovery: the health check flags pending work with no scheduled run, and scheduling clears it.
+		if ( class_exists( 'TZSEM_Operations_Monitor' ) ) {
+			wp_clear_scheduled_hook( TZSEM_Smart_Task_Outbox::HOOK );
+			$fe_snap = TZSEM_Operations_Monitor::snapshot();
+			$fe_flag = TZSEM_Operations_Monitor::needs_attention( $fe_snap, time() );
+			TZSEM_Smart_Task_Outbox::schedule_dispatch();
+			$fe_clear = ! TZSEM_Operations_Monitor::needs_attention( TZSEM_Operations_Monitor::snapshot(), time() );
+			fe_check( 'Smart Tasks health flags pending work with no scheduled run, and re-arming clears it', true === $fe_flag && $fe_clear, 'pending=' . (int) ( $fe_snap['pending'] ?? 0 ) );
+		}
+
+		// Crashed worker: a lease that expired is claimed again and settled as a local record.
+		$fe_crash = 'free-crash-' . wp_generate_password( 12, false, false );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO %i (company_id,identity_hash,task_type,task_key,manual_seconds,human_seconds,completed_at,state,attempts,available_at,locked_until,lease_token) VALUES (%d,%s,'booking.rescheduled',%s,90,0,%s,'leased',1,DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE),DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE),%s)", $fe_table, $fe_company, hash( 'sha256', $fe_crash ), $fe_crash, $fe_at, str_repeat( 'a', 64 ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness fixture
+		$fe_recover = TZSEM_Smart_Task_Outbox::dispatch( 50 );
+		$fe_row     = $fe_state_of( $fe_crash );
+		fe_check( 'an expired lease from a crashed worker is recovered and settled locally',
+			is_array( $fe_row ) && 'local' === $fe_row['state'] && 2 === (int) $fe_row['attempts'] && (int) $fe_recover['accepted'] === 0,
+			is_array( $fe_row ) ? 'state=' . $fe_row['state'] . ' attempts=' . $fe_row['attempts'] : 'missing' );
+
+		foreach ( array( $fe_rkey, $fe_bad, $fe_crash ) as $fe_k ) {
+			$wpdb->delete( $fe_table, array( 'company_id' => $fe_company, 'task_key' => $fe_k ), array( '%d', '%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness cleanup
+		}
+		wp_clear_scheduled_hook( TZSEM_Smart_Task_Outbox::HOOK );
+	}
+
+	// 1c. No hosted metering on Free (#542): every hosted feature and the legacy connector leave the usage
+	// ledger, budget lock, rate window and server hold exactly as they were. The local refusal log
+	// (TZSEM_AI_Connector::EVENT_OPTION) is a site-only record of each refused call, not metering, so it is left out.
+	$fe_meter_snapshot = static function () use ( $wpdb ) {
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT option_name, option_value FROM %i WHERE option_name LIKE %s ORDER BY option_name', $wpdb->options, $wpdb->esc_like( 'tzsem_ai' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- disposable harness read
+		$out = array();
+		foreach ( (array) $rows as $row ) {
+			if ( TZSEM_AI_Connector::EVENT_OPTION === $row['option_name'] ) { continue; }
+			$out[ $row['option_name'] ] = hash( 'sha256', (string) $row['option_value'] );
+		}
+		return $out;
+	};
+	if ( class_exists( 'TZSEM_AI_Connector' ) ) {
+		wp_cache_flush();
+		$fe_meter_before = $fe_meter_snapshot();
+		$fe_usage_before = TZSEM_AI_Connector::usage();
+		$fe_probe_statuses = array();
+		foreach ( array_keys( TZSEM_AI_Connector::features() ) as $fe_feature ) {
+			$fe_res = TZSEM_AI_Connector::request( $fe_feature, array( 'question' => 'free metering probe' ) );
+			$fe_probe_statuses[ (string) ( $fe_res['status'] ?? '' ) ] = true;
+		}
+		if ( class_exists( 'TZSEM_Hosted_AI_Connector' ) ) {
+			foreach ( array( 'assistant', 'agent_team' ) as $fe_cap ) { TZSEM_Hosted_AI_Connector::request( $fe_cap, array( 'question' => 'free metering probe' ) ); }
+		}
+		wp_cache_flush();
+		$fe_meter_after = $fe_meter_snapshot();
+		fe_check( 'no hosted feature reserves or counts usage on Free', $fe_usage_before === TZSEM_AI_Connector::usage(), 'statuses=' . implode( ',', array_keys( $fe_probe_statuses ) ) );
+		fe_check( 'no hosted AI ledger, lock, rate or hold option changes on Free', $fe_meter_before === $fe_meter_after,
+			implode( ',', array_keys( array_diff_assoc( $fe_meter_after, $fe_meter_before ) + array_diff_key( $fe_meter_before, $fe_meter_after ) ) ) );
+	}
 	if ( class_exists( 'TZSEM_Smart_Tasks' ) && $fe_company > 0 ) {
 		$fe_report = TZSEM_Smart_Tasks::report_completed( $fe_company, 'booking.reminder_delivered', 'free-egress-direct-' . wp_generate_password( 10, false, false ), 120 );
 		fe_check( 'a direct Smart Task completion report stays local', is_array( $fe_report ) && true === ( $fe_report['local_only'] ?? false ) );

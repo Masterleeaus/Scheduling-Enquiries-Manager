@@ -17,22 +17,41 @@ final class TZSEM_Connected_Booking_Recovery {
         return is_array( $record ) && is_int( $record['expires'] ?? null ) && $record['expires'] > time() ? $record : false;
     }
     private static function map_hash( $mapping ) { return hash( 'sha256', wp_json_encode( $mapping ) ); }
+    /** Fresh read distinguishes a missing row from DB failure. Never trust cached absence for token ownership. */
+    private static function fresh( $key ) {
+        global $wpdb;
+        if ( ! is_object( $wpdb ) || ! isset( $wpdb->options ) || ! method_exists( $wpdb, 'prepare' ) || ! method_exists( $wpdb, 'get_var' ) ) { return false; }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Durable capability identity must bypass option caches.
+        $value = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, $key ) );
+        return empty( $wpdb->last_error ) ? $value : false;
+    }
+    private static function matches( $encoded, $key, $form, $company, $mapping, $body ) {
+        $record = self::decode( $encoded, $key );
+        return is_array( $record ) && $record['form'] === $form && $record['company'] === $company && $record['mapping'] === self::map_hash( $mapping ) && hash_equals( $record['body'], $body );
+    }
     public static function remember( $token, $form, $company, $mapping, $body ) {
+        global $wpdb;
         $key = self::key( $token );
         if ( false === $key || ! function_exists( 'openssl_encrypt' ) ) { return false; }
-        $old = get_option( $key, null );
-        if ( null !== $old ) {
-            $record = self::decode( $old, $key );
-            return is_array( $record ) && $record['form'] === $form && $record['company'] === $company && $record['mapping'] === self::map_hash( $mapping ) && hash_equals( $record['body'], $body );
-        }
+        $old = self::fresh( $key );
+        if ( null !== $old ) { return self::matches( $old, $key, $form, $company, $mapping, $body ); }
         $record = array( 'form' => $form, 'company' => $company, 'mapping' => self::map_hash( $mapping ), 'body' => $body, 'expires' => time() + self::TTL );
         $iv = random_bytes( 12 ); $tag = '';
         $cipher = openssl_encrypt( wp_json_encode( $record ), 'aes-256-gcm', self::encryption_key(), OPENSSL_RAW_DATA, $iv, $tag, $key );
         if ( false === $cipher || strlen( $tag ) !== 16 ) { return false; }
-        // Unique option insert is atomic even for two concurrent posts with one token.
-        if ( ! add_option( $key, base64_encode( $iv . $tag . $cipher ), '', false ) ) { return false; }
-        if ( ! wp_schedule_single_event( $record['expires'], 'tzsem_booking_recovery_expire', array( $key ) ) ) { delete_option( $key ); return false; }
-        return true;
+        // Schedule BEFORE any record can become visible to another request. On a scheduling race,
+        // only an already committed exact record can proceed. Never delete a competing request's row.
+        if ( ! wp_schedule_single_event( $record['expires'], 'tzsem_booking_recovery_expire', array( $key ) ) ) {
+            return self::matches( self::fresh( $key ), $key, $form, $company, $mapping, $body );
+        }
+        $encoded = base64_encode( $iv . $tag . $cipher );
+        // WordPress add_option() can perform ON DUPLICATE KEY UPDATE. A true insert-once is required.
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic first writer, no overwrite, non-autoloaded private ciphertext.
+        $result = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (option_name,option_value,autoload) VALUES (%s,%s,%s)', $wpdb->options, $key, $encoded, 'no' ) );
+        if ( false === $result || ! empty( $wpdb->last_error ) ) { return false; }
+        wp_cache_delete( $key, 'options' ); wp_cache_delete( 'notoptions', 'options' );
+        // Even if INSERT IGNORE skipped a competing insert, only the original authenticated body may proceed.
+        return self::matches( self::fresh( $key ), $key, $form, $company, $mapping, $body );
     }
     public static function expire( $key ) {
         if ( is_string( $key ) && preg_match( '/^tzsem_booking_recovery_[a-f0-9]{64}$/D', $key ) ) { delete_option( $key ); }
@@ -52,7 +71,9 @@ final class TZSEM_Connected_Booking_Recovery {
         $after = get_option( 'tzsem_recovery_sweep_cursor', '' );
         $keys = self::names( is_string( $after ) ? $after : '' );
         foreach ( $keys as $key ) {
-            if ( preg_match( '/^tzsem_booking_recovery_[a-f0-9]{64}$/D', $key ) && false === self::decode( get_option( $key, null ), $key ) ) {
+            if ( ! preg_match( '/^tzsem_booking_recovery_[a-f0-9]{64}$/D', $key ) ) { continue; }
+            $stored = self::fresh( $key );
+            if ( false !== $stored && false === self::decode( $stored, $key ) ) {
                 self::expire( $key );
                 wp_clear_scheduled_hook( 'tzsem_booking_recovery_expire', array( $key ) );
             }
@@ -91,7 +112,7 @@ final class TZSEM_Connected_Booking_Recovery {
         $key = self::key( tzsem_request_text( 'post', 'token' ) );
         $form = filter_var( tzsem_request_text( 'post', 'form' ), FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
         if ( false === $key || false === $form ) { wp_send_json( $failure, 400 ); }
-        $record = self::decode( get_option( $key, null ), $key );
+        $record = self::decode( self::fresh( $key ), $key );
         $mapping = TZSEM_Connected_Booking::mapping( $form );
         if ( ! is_array( $record ) || $record['form'] !== $form || ! is_array( $mapping ) || $record['mapping'] !== self::map_hash( $mapping ) ||
             $record['company'] !== TZSEM_Scoped_Store::company_for_form( $form ) || $record['company'] !== ( $mapping['local_company_id'] ?? null ) ) { wp_send_json( $failure, 403 ); }

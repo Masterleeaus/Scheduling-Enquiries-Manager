@@ -9,7 +9,7 @@ final class TZSEM_Capacity_Lock {
     /** Prevent a nested booking callback from re-entering the same connection lock. */
     private static $held = array();
 
-    public static function name($wpdb, $form_id) {
+    public static function name($wpdb, $form_id, $scope = 'capacity') {
         if (!is_object($wpdb) || !isset($wpdb->dbname, $wpdb->prefix)) { return ''; }
         $id = filter_var($form_id, FILTER_VALIDATE_INT, array('options'=>array('min_range'=>1)));
         $database = is_string($wpdb->dbname) ? $wpdb->dbname : '';
@@ -19,14 +19,15 @@ final class TZSEM_Capacity_Lock {
         // MySQL lock names are limited to 64 characters. Hash the database,
         // site table prefix and calendar ID so names stay isolated and bounded.
         // 'tzsem-capacity-' is 15 characters, so 49 hash characters keep the whole name at 64.
-        return 'tzsem-capacity-'.substr(hash('sha256', $database.'|'.$prefix.'|'.$id), 0, 49);
+        if (!in_array($scope, array('capacity', 'authority'), true)) { return ''; }
+        return 'tzsem-'.$scope.'-'.substr(hash('sha256', $database.'|'.$prefix.'|'.$id), 0, 64 - strlen('tzsem-'.$scope.'-'));
     }
 
     /** Return an opaque release handle, or false when a lock cannot be acquired. */
-    public static function acquire($wpdb, $form_id, $timeout = self::DEFAULT_TIMEOUT) {
+    public static function acquire($wpdb, $form_id, $timeout = self::DEFAULT_TIMEOUT, $scope = 'capacity') {
         if (!is_object($wpdb) || !method_exists($wpdb, 'prepare') ||
             !method_exists($wpdb, 'get_var') || !method_exists($wpdb, 'get_row')) { return false; }
-        $name = self::name($wpdb, $form_id);
+        $name = self::name($wpdb, $form_id, $scope);
         if ($name === '') { return false; }
         $wait = filter_var($timeout, FILTER_VALIDATE_INT, array('options'=>array('min_range'=>0, 'max_range'=>30)));
         if ($wait === false) { $wait = self::DEFAULT_TIMEOUT; }

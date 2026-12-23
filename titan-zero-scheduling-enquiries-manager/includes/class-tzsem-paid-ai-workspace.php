@@ -111,9 +111,9 @@ final class TZSEM_Paid_AI_Workspace {
                 $status = 'plan_unverified';
             } elseif ( in_array( $reason, array( 'invalid_company', 'company_mismatch' ), true ) ) {
                 $status = 'company_unresolved';
-            } elseif ( 'paused_agents' === $reason && 'agent.run' === $feature ) {
-                $status = 'team_paused';
-            } elseif ( in_array( $reason, array( 'active', 'grace', 'no_known_entitlement', 'paused_agents' ), true ) ) {
+            } elseif ( 'paused_agents' === $reason ) {
+                $status = 'agent.run' === $feature ? 'team_paused' : 'plan_inactive';
+            } elseif ( in_array( $reason, array( 'active', 'no_known_entitlement' ), true ) ) {
                 $status = 'plan_excludes';
             } else {
                 $status = 'plan_inactive';
@@ -139,15 +139,15 @@ final class TZSEM_Paid_AI_Workspace {
         $team = 'agent.run' === $feature;
         switch ( $status ) {
             case 'available':
-                return $team ? __( 'Ready. Team grants in Supercharged still apply to each run.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Ready to request drafts.', 'titan-zero-scheduling-enquiries-manager' );
+                return $team ? __( 'Ready. Team grants in Titan Zero still apply to each run.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Ready to request drafts.', 'titan-zero-scheduling-enquiries-manager' );
             case 'no_permission':
                 return __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' );
             case 'not_connected':
-                return __( 'Not connected. This site is not paired with Supercharged, or the pairing was turned off, ended or replaced. Pair again in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
+                return __( 'Not connected. This site is not paired with Titan Zero, or the pairing was turned off, ended or replaced. Pair again in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'consent_required':
                 return __( 'Off. Hosted processing consent is not recorded for this site. Give consent in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'plan_unverified':
-                return __( 'Off. There is no current signed plan from Supercharged for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
+                return __( 'Off. There is no current signed plan from Titan Zero for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'scope_missing':
                 return __( 'Off. This site has not granted the data permissions this service needs. Grant them in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'team_paused':
@@ -157,7 +157,7 @@ final class TZSEM_Paid_AI_Workspace {
             case 'plan_excludes':
                 return $team ? __( 'Not included. The current signed plan does not include Agent Teams.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Not included. The current signed plan does not include the Assistant.', 'titan-zero-scheduling-enquiries-manager' );
             case 'company_unresolved':
-                return __( 'Off. The Supercharged company for this site could not be confirmed. Check the pairing in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
+                return __( 'Off. The Titan Zero company for this site could not be confirmed. Check the pairing in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             default:
                 return __( 'Not available in this installation.', 'titan-zero-scheduling-enquiries-manager' );
         }

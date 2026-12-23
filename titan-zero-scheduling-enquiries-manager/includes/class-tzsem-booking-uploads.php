@@ -290,9 +290,43 @@ final class TZSEM_Booking_Uploads {
     /** Moves an uploaded temp file. Tests can supply their own mover through the filter. */
     private static function move( $from, $to ) {
         $mover = apply_filters( 'tzsem_booking_upload_mover', null );
-        $ok = is_callable( $mover ) ? (bool) call_user_func( $mover, $from, $to ) : @move_uploaded_file( $from, $to ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed move is reported to the customer, not as a PHP warning.
+        $ok = is_callable( $mover ) ? (bool) call_user_func( $mover, $from, $to ) : self::handle_upload( $from, $to );
         if ( $ok ) { @chmod( $to, 0640 ); } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- best effort; some hosts refuse chmod.
         return $ok;
+    }
+
+    /**
+     * Moves one uploaded temp file to $to through WordPress's own upload handler, which still requires a real
+     * HTTP upload (is_uploaded_file). The file type was already checked by content, so the handler's type test is
+     * off; the target folder and the random file name are fixed here, so nothing lands in the public uploads folder.
+     */
+    private static function handle_upload( $from, $to ) {
+        if ( ! function_exists( 'wp_handle_upload' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+        }
+        $dir  = dirname( $to );
+        $name = basename( $to );
+        $size = @filesize( $from ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a missing temp file is refused below.
+        if ( false === $size ) { return false; }
+        $target = static function ( $uploads ) use ( $dir ) {
+            $uploads['path']   = $dir;
+            $uploads['url']    = '';
+            $uploads['subdir'] = '';
+            $uploads['error']  = false;
+            return $uploads;
+        };
+        $keep_name = static function () use ( $name ) { return $name; };
+        add_filter( 'upload_dir', $target, PHP_INT_MAX );
+        // wp_handle_upload() takes the file array by reference, so it must be a variable.
+        $upload = array( 'name' => $name, 'type' => 'application/octet-stream', 'tmp_name' => $from, 'error' => 0, 'size' => (int) $size );
+        $result = wp_handle_upload( $upload, array( 'test_form' => false, 'test_type' => false, 'unique_filename_callback' => $keep_name ) );
+        remove_filter( 'upload_dir', $target, PHP_INT_MAX );
+        if ( ! is_array( $result ) || ! empty( $result['error'] ) || empty( $result['file'] ) ) { return false; }
+        if ( wp_normalize_path( (string) $result['file'] ) !== wp_normalize_path( $to ) ) {
+            wp_delete_file( (string) $result['file'] );
+            return false;
+        }
+        return true;
     }
 
     /** After the booking is saved, the staged files become that booking's files. */

@@ -236,7 +236,7 @@ jobs:
           for check in 'A18 the first booking for a free slot is stored' 'A18 a second booking for a full slot is refused' 'A18 a different free slot is still bookable' 'B13 the customer event is dispatched from the outbox' 'B13 replayed confirmation is refused' 'R7 both reschedule events are dispatched' 'R6 completed view shows the change is saved'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
-      - name: Name-only booking, FAQ review and monthly insights over HTTP (issues #420, #437, #402)
+      - name: Name-only booking, FAQ review, monthly insights and a real photo upload over HTTP (issues #420, #437, #402, #581)
         run: |
           set -o pipefail
           cd "$GITHUB_WORKSPACE/tests/runtime"
@@ -249,9 +249,10 @@ jobs:
           TZSEM_PN_CONNECTED=1 B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" WP_ROOT="$WP_DIR" bash booking-uploads-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           [ "$rc" -eq 0 ] || { echo "A script exited with a failure status"; exit 1; }
-          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'connected calendar refuses local single and mixed series writes' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused'; do
+          for check in 'public POST with name and email only reaches the handler' 'one booking is stored for the test email' 'phone is optional: no phone is stored' 'connected timeout refuses local fallback' 'connected retry confirms original signed receipt' 'connected rotation retains request identity' 'connected revocation prevents transport and local fallback' 'connected state 3' 'connected calendar refuses local single and mixed series writes' 'subscriber is refused the FAQ review screen' 'published render is escaped' 'insights: subscriber is refused' 'U2 the photo is staged in the private folder through the upload handler' 'U5 a text file named .png is refused by the content check'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
           done
       - name: Hosted-service contract over HTTP with a disposable contract key (issue #458)
@@ -559,6 +560,8 @@ jobs:
           php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-scheduling-enquiries-manager --format=csv > "$REPORT" || true
           echo "Plugin Check rows (ERROR): $(grep -c ',ERROR,' "$REPORT" || true)"
           echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
+          echo "Plugin Check ERROR rows (shown so the run log names them):"
+          grep ',ERROR,' "$REPORT" || true
           cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"
       - name: Upload Plugin Check report
         if: always()

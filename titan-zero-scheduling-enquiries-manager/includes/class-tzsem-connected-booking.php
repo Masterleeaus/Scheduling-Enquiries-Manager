@@ -14,10 +14,15 @@ final class TZSEM_Connected_Booking {
     const URL = 'https://titanzero.pro/api/tzfd/v1/bookings';
     const FORMS = 'TZSEM_CONNECTED_BOOKING_FORMS';
     const KEY_OPTION = 'tzsem_connected_booking_identity_key';
+    const MAP_PREFIX = 'tzsem_connected_booking_form_';
 
     /** null = local; false = invalid connected configuration (never fall back). */
     public static function mapping( $form_id ) {
-        if ( ! defined( self::FORMS ) ) { return null; }
+        if ( ! defined( self::FORMS ) ) {
+            if ( ! is_int( $form_id ) || $form_id < 1 ) { return false; }
+            $saved = get_option( self::MAP_PREFIX . $form_id, null );
+            return null === $saved ? null : ( is_array( $saved ) ? $saved : false );
+        }
         $maps = constant( self::FORMS );
         if ( ! is_array( $maps ) ) { return false; }
         if ( ! array_key_exists( $form_id, $maps ) ) { return null; }
@@ -26,7 +31,6 @@ final class TZSEM_Connected_Booking {
 
     /** Local creation must never bypass an explicit connected mapping. */
     public static function local_write_allowed( $form_id ) {
-        if ( ! defined( self::FORMS ) ) { return true; }
         if ( ! is_int( $form_id ) && ! ( is_string( $form_id ) && ctype_digit( $form_id ) ) ) { return false; }
         $id = (int) $form_id;
         return $id > 0 && null === self::mapping( $id );
@@ -61,6 +65,11 @@ final class TZSEM_Connected_Booking {
             if ( $candidate->format( 'Y-m-d H:i' ) === $wall ) { $matches[ $candidate->getTimestamp() ] = $candidate; }
         }
         return 1 === count( $matches ) ? reset( $matches ) : false;
+    }
+
+    public static function unique_local_slot( $date, $start, $end, DateTimeZone $zone ) {
+        $a = self::instant( $date, $start, $zone ); $b = self::instant( $date, $end, $zone );
+        return false !== $a && false !== $b && $b > $a;
     }
 
     /** Map trusted form/service IDs and validated customer fields, never posted hosted identifiers or prices. */
@@ -111,13 +120,17 @@ final class TZSEM_Connected_Booking {
     }
 
     /** Return only verified receipts; every other outcome is uncertain and forbids local fallback. */
-    public static function submit( $mapping, $form_id, $company_id, array $params, $email ) {
+    public static function submit( $mapping, $form_id, $company_id, array $params, $email, $recovery_token = null ) {
         $failure = array( 'status' => 'unconfirmed' );
         try {
             $booking = self::payload( $mapping, $company_id, $params, $email );
             if ( false === $booking || ! is_int( $form_id ) || $form_id < 1 ) { return $failure; }
             $site = TZSEM_AI_Pairing::current_site_id();
             $binding = TZSEM_Central_Tenant::resolve( $site );
+            if ( ! defined( self::FORMS ) ) {
+                $record = get_option( TZSEM_Central_Tenant::OPTION, null );
+                if ( ! is_array( $record ) || ( $record['pairing_origin'] ?? null ) !== 'https://titanzero.pro' || TZSEM_AI_Pairing::endpoint() !== 'https://titanzero.pro/api/tzfd/pair' ) { return $failure; }
+            }
             // The signed pairing currently grants hosted.request only. The explicit
             // form mapping and independent server connection grant are both required.
             if ( empty( $binding['ok'] ) || $binding['company_uuid'] !== $mapping['company_uuid'] ) { return $failure; }
@@ -133,6 +146,31 @@ final class TZSEM_Connected_Booking {
             $body = wp_json_encode( array( 'contract' => self::CONTRACT, 'audience' => self::AUDIENCE,
                 'site' => $site, 'idempotency_key' => $key, 'booking' => $booking ) );
             if ( ! is_string( $body ) || strlen( $body ) > 8192 ) { return $failure; }
+            if ( null !== $recovery_token && ! TZSEM_Connected_Booking_Recovery::remember( $recovery_token, $form_id, $company_id, $mapping, $body ) ) { return $failure; }
+            return self::send_body( $body, $site, $secret, $key );
+        } catch ( Throwable $e ) { return $failure; }
+    }
+
+    /** Recovery accepts only a server-authenticated original envelope, never a posted customer payload. */
+    public static function recover( $record, $mapping ) {
+        $failure = array( 'status' => 'unconfirmed' );
+        try {
+            $site = TZSEM_AI_Pairing::current_site_id();
+            $binding = TZSEM_Central_Tenant::resolve( $site );
+            $pin = get_option( TZSEM_Central_Tenant::OPTION, null );
+            if ( ! is_array( $mapping ) || empty( $binding['ok'] ) || $binding['company_uuid'] !== $mapping['company_uuid'] ||
+                ! is_array( $pin ) || ( $pin['pairing_origin'] ?? null ) !== 'https://titanzero.pro' || TZSEM_AI_Pairing::endpoint() !== 'https://titanzero.pro/api/tzfd/pair' ) { return $failure; }
+            $secret = get_option( TZSEM_Central_Tenant::SECRET_OPTION, '' );
+            $body = $record['body']; $decoded = json_decode( $body, true );
+            if ( ! is_array( $decoded ) || ( $decoded['site'] ?? null ) !== $site || ! is_string( $secret ) || ! preg_match( '/^[a-f0-9]{64}$/D', $secret ) ||
+                ! preg_match( '/^wp-booking-[a-f0-9]{64}$/D', $decoded['idempotency_key'] ?? '' ) ) { return $failure; }
+            return self::send_body( $body, $site, $secret, $decoded['idempotency_key'] );
+        } catch ( Throwable $e ) { return $failure; }
+    }
+
+    private static function send_body( $body, $site, $secret, $key ) {
+        $failure = array( 'status' => 'unconfirmed' );
+        try {
             $nonce = bin2hex( random_bytes( 16 ) );
             $ts = (string) time();
             $response = wp_safe_remote_post( self::URL, array(

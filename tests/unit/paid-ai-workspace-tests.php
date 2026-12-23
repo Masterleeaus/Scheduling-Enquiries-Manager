@@ -19,6 +19,8 @@ function wp_json_encode( $value ) { return json_encode( $value ); }
 function __( $text, $domain = '' ) { return $text; }
 function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); }
 function esc_html__( $text, $domain = '' ) { return esc_html( $text ); }
+function esc_url( $url ) { return esc_html( $url ); }
+function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
 final class Recovery_Test_DB {
     public $options = 'wp_options';
     public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
@@ -223,5 +225,25 @@ $html = paid_notice( 'consent_required', 'consent_required' );
 paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'Assistant and Agent Teams:' ), 'shared reason is shown once for both services' );
 $html = paid_notice( 'plan_excludes', 'plan_excludes' );
 paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'does not include the Assistant or Agent Teams' ), 'plan with neither service says so in one line' );
+paid_check( 1 === substr_count( $html, 'Compare optional Assistant and Team plans' ), 'both excluded has one comparison link' );
+paid_check( false === strpos( paid_notice( 'consent_required', 'consent_required' ), 'Compare optional' ), 'permission recovery does not upsell' );
+$GLOBALS['owner'] = false;
+paid_check( false === strpos( paid_notice( 'plan_excludes', 'plan_excludes' ), 'Compare optional' ), 'non-owner cannot see comparison upsell' );
+$GLOBALS['owner'] = true;
 paid_check( '' === paid_notice( 'available', 'available' ), 'nothing extra when both services are ready' );
+$GLOBALS['level'] = 'assistant';
+$before = count( $GLOBALS['calls'] );
+$html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' );
+paid_check( 1 === substr_count( $html, '<a ' ) && false !== strpos( $html, 'Open hosted quote assistance' ) && false === strpos( $html, 'site-test' ), 'paid quote context has a single local link with no site identifier' );
+$GLOBALS['level'] = 'free_ai';
+$html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' );
+paid_check( false !== strpos( $html, 'Local quote requests remain free' ) && false !== strpos( $html, 'Compare optional' ), 'verified Free comparison explicitly preserves quote requests' );
+$GLOBALS['status_override'] = array( 'consent' => false );
+$html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'booking_followup' );
+paid_check( false !== strpos( $html, 'Review hosted service status' ) && false === strpos( $html, 'Compare optional' ), 'consent loss directs recovery, not upgrade' );
+unset( $GLOBALS['status_override'] );
+$GLOBALS['owner'] = false;
+paid_check( '' === TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' ), 'staff cannot see contextual upgrade' );
+$GLOBALS['owner'] = true;
+paid_check( '' === TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'other' ) && $before === count( $GLOBALS['calls'] ), 'unknown surface denied and rendering never dispatches' );
 exit( $failed ? 1 : 0 );

@@ -213,7 +213,7 @@ final class TZSEM_AI_Pairing {
         // connect() verifies the signature, timestamp, nonce, site, company, lifetime and replay, then stores the pairing.
         // The company always comes from the signed assertion, never from the request that started the pairing.
         $reassign = $switch_company || TZSEM_Central_Tenant::replaceable( $site_id, time() );
-        $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time(), $reassign );
+        $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time(), $reassign, $endpoint );
         $response_body = '';
         $data          = array();
         if ( empty( $v['ok'] ) && 'company_reassign_required' === $v['reason'] ) {

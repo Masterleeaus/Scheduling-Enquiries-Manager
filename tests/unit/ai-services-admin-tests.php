@@ -20,7 +20,7 @@ function add_submenu_page( ...$args ) { return 'hook'; }
 function add_option( $k, $v, $d = '', $autoload = null ) { if ( array_key_exists( $k, $GLOBALS['tz_opts'] ) ) { return false; } $GLOBALS['tz_opts'][ $k ] = $v; return true; }
 $GLOBALS['tz_can']      = true; // Capability switch for the handler tests. Defaults to allowed.
 $GLOBALS['tz_nonce_ok'] = true; // Nonce switch for the handler tests. Defaults to valid.
-function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can']; }
+function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can'] && ! in_array( $cap, $GLOBALS['tz_denied_caps'] ?? array(), true ); }
 function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
@@ -98,6 +98,11 @@ check( 'free level without usage model says no hosted usage', false !== strpos( 
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
 check( 'page renders usage requirements and owner budget policy', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'owner-set monthly company AI budget' ) );
+check( 'free owner sees contextual plan comparison and optional canonical link', false !== strpos( $html, 'href="#tzsem-hosted-levels"' ) && false !== strpos( $html, 'id="tzsem-hosted-levels"' ) && false !== strpos( $html, 'Open Titan Zero to check service availability' ) && false === strpos( $html, 'Subscribe now' ) );
+$GLOBALS['tz_denied_caps'] = array( 'manage_options' );
+$staff_html = render_page();
+check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Compare optional Assistant and Team plans' ) && false === strpos( $staff_html, 'Open Titan Zero to check service availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
+unset( $GLOBALS['tz_denied_caps'] );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
 check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false !== strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false !== strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
 check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'included managed allowances are pending approval' ) );
@@ -337,14 +342,14 @@ update_option( TZSEM_Central_Tenant::SECRET_OPTION, $hs_secret, false );
 check( 'the saved pairing fixture is active for this site', 'active' === TZSEM_Central_Tenant::health( $paired_site )['state'] );
 $html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
-check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Supercharged' ) ) );
+check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Titan Zero' ) ) );
 
 // Titan Central: setup steps, address, Site ID, plan and Central's refusals in plain words.
 $_GET = array();
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
-check( 'the page lists how to connect this site to Supercharged', false !== strpos( $html, 'How to connect this site to Supercharged' ) && false !== strpos( $html, 'TZSEM_CENTRAL_SITE_SECRET' ) );
-check( 'the page shows the default Supercharged address', false !== strpos( $html, 'https://titanzero.pro' ) );
+check( 'the page lists how to connect this site to Titan Zero', false !== strpos( $html, 'How to connect this site to Titan Zero' ) && false !== strpos( $html, 'TZSEM_CENTRAL_SITE_SECRET' ) );
+check( 'the page shows the default Titan Zero address', false !== strpos( $html, 'https://titanzero.pro' ) );
 check( 'the page shows the Site ID the operator provisions', false !== strpos( $html, '<code>' . TZSEM_AI_Pairing::site_id() . '</code>' ) );
 check( 'an unpaired site shows Not paired for the plan', false !== strpos( $html, 'Not paired. The site uses Free.' ) );
 check( 'an unpaired site has no Check plan now button', false === strpos( $html, 'Check plan now' ) );
@@ -354,7 +359,7 @@ foreach ( array( 'company_change_required' => 'pair_company', 'rate_limited' => 
     $_GET['tzsem_ai'] = $code;
     check( "notice {$code} is shown", false !== strpos( render_page(), 'notice-success' ) );
 }
-foreach ( array( 'ok' => 'plan_ok', 'not_paired' => 'plan_not_paired', 'offline' => 'plan_offline', 'unavailable' => 'plan_offline', 'unauthenticated' => 'plan_unauthenticated', 'invalid_response' => 'plan_failed', 'raw_thing' => 'plan_failed' ) as $st => $code ) {
+foreach ( array( 'ok' => 'plan_ok', 'not_paired' => 'plan_not_paired', 'origin_mismatch' => 'plan_origin_mismatch', 'offline' => 'plan_offline', 'unavailable' => 'plan_offline', 'unauthenticated' => 'plan_unauthenticated', 'invalid_response' => 'plan_failed', 'raw_thing' => 'plan_failed' ) as $st => $code ) {
     check( "plan status {$st} maps to {$code}", $code === TZSEM_AI_Services_Page::plan_notice( $st ) );
 }
 $_GET = array();
@@ -364,6 +369,8 @@ check( 'plan text: an ok check names the plan and the time', false !== strpos( T
 check( 'plan text: unauthenticated says the site is on Free', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unauthenticated', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'on Free' ) );
 check( 'plan text: offline says the last plan stays until it expires', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'offline', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'stays until it expires' ) );
 check( 'plan text: an unsigned paid plan says it was not applied (issue #551)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_paid_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so it was not applied' ) );
+
+check( 'plan text: origin mismatch tells owner to pair again without any transport', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'origin_mismatch', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'Nothing was sent' ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

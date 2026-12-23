@@ -74,7 +74,8 @@ final class TZSEM_Central_Entitlements {
     /** Automatic polling is paid-only; explicit pairing and owner plan checks use refresh() directly. */
     private static function automatic_refresh_allowed() {
         $site = self::paired_site_id();
-        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ) { return false; }
+        if ( '' === $site || $site !== get_option( self::SIGNATURE_OPTION, '' ) ||
+             ! self::destination_matches( $site, self::endpoint() ) ) { return false; }
         $payload = get_option( TZSEM_AI_Services::OPTION, null );
         if ( ! is_array( $payload ) || 'central' !== ( $payload['source'] ?? null ) ||
              self::CONTRACT !== ( $payload['contract'] ?? null ) ||
@@ -88,6 +89,16 @@ final class TZSEM_Central_Entitlements {
     /** Maintain hourly polling only for an active, verified paid site. */
     public static function ensure_schedule() {
         if ( ! function_exists( 'wp_next_scheduled' ) ) { return; }
+        $site = self::paired_site_id();
+        $url = self::endpoint();
+        // Do not leave a cached paid grant active when its bearer destination
+        // changes. A deliberate new pairing restores admission after verification.
+        if ( '' !== $site && '' !== $url && ! self::destination_matches( $site, $url ) ) {
+            $payload = get_option( TZSEM_AI_Services::OPTION, null );
+            if ( is_array( $payload ) && in_array( $payload['plan_level'] ?? null, array( 'assistant', 'agent_team' ), true ) ) {
+                self::deny_origin( time() );
+            }
+        }
         $allowed = self::automatic_refresh_allowed();
         $next = wp_next_scheduled( self::CRON );
         if ( $allowed && ! $next ) {
@@ -123,6 +134,26 @@ final class TZSEM_Central_Entitlements {
         return $origin . self::PATH;
     }
 
+    /**
+     * A new configuration must never redirect an existing bearer to another
+     * origin. Old records without a pin may use only the exact canonical route.
+     */
+    private static function destination_matches( $site, $url ) {
+        if ( '' === $site || '' === $url || ! class_exists( 'TZSEM_Central_Tenant' ) ) { return false; }
+        $pin = TZSEM_Central_Tenant::pairing_origin( $site );
+        if ( '' === $pin ) {
+            return 'https://titanzero.pro/api/tzfd/entitlements' === $url;
+        }
+        $origin = TZSEM_Central_Tenant::https_origin( $url );
+        return '' !== $origin && hash_equals( $pin, $origin );
+    }
+
+    private static function deny_origin( $now ) {
+        self::apply( 'free', $now );
+        if ( class_exists( 'TZSEM_AI_Connector' ) ) { TZSEM_AI_Connector::revoke_consent(); }
+        return self::finish( 'origin_mismatch', $now );
+    }
+
     /** How long a verified answer is cached, in seconds. Filter tzsem_central_entitlements_ttl, 1 to 48 hours. */
     public static function ttl() {
         $v = function_exists( 'apply_filters' ) ? apply_filters( 'tzsem_central_entitlements_ttl', self::TTL_DEFAULT ) : self::TTL_DEFAULT;
@@ -144,6 +175,7 @@ final class TZSEM_Central_Entitlements {
         if ( '' === $site ) { return self::finish( 'not_paired', $now ); }
         $url = self::endpoint();
         if ( '' === $url ) { return self::finish( 'central_off', $now ); }
+        if ( ! self::destination_matches( $site, $url ) ) { return self::deny_origin( $now ); }
         $secret = self::secret();
         if ( '' === $secret ) { return self::finish( 'secret_missing', $now ); }
 

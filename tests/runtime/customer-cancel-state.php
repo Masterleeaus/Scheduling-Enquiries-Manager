@@ -57,12 +57,17 @@ if ( 'state' === $mode ) {
 	$events = $wpdb->get_results( $wpdb->prepare( 'SELECT event_type, state FROM %i WHERE booking_id=%d AND event_type=%s', $outbox, $id, 'cancelled' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read
 	echo 'TZSEM_B13_CANCELLED=' . ( $cancelled ? '1' : '0' ) . "\n";
 	echo 'TZSEM_B13_EVENTS=' . wp_json_encode( $events ) . "\n";
+	$tasks = $wpdb->get_results( $wpdb->prepare( 'SELECT task_type,state,manual_seconds,human_seconds FROM %i WHERE company_id=%d AND task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $company, $wpdb->esc_like( 'booking:cancelled:' . $id . ':' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read
+	echo 'TZSEM_B13_SMART_TASKS=' . wp_json_encode( $tasks ) . "\n";
 	echo 'TZSEM_B13_MAIL=' . count( $GLOBALS['tzsem_b13_mail'] ) . "\n";
 	exit( 0 );
 }
 
 if ( 'dispatch' === $mode ) {
 	$counts = TZSEM_Customer_Event_Outbox::dispatch( 25 );
+	// The fixture is Free; settle the committed completion via the existing
+	// reporting gate, not a synthetic enqueue.
+	TZSEM_Smart_Task_Outbox::dispatch( 50 );
 	echo 'TZSEM_B13_DISPATCH=' . wp_json_encode( $counts ) . "\n";
 	echo 'TZSEM_B13_MAIL=' . count( $GLOBALS['tzsem_b13_mail'] ) . "\n";
 	exit( 0 );

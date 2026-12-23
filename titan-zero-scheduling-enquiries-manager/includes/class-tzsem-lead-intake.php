@@ -36,8 +36,13 @@ final class TZSEM_Lead_Intake {
         $out .= '<label>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'email', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Email', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $req . ' <input required aria-required="true" type="email" maxlength="190" name="email" autocomplete="email"></label>';
         $out .= '<label>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'phone', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Phone (optional)', 'titan-zero-scheduling-enquiries-manager' ) . ' <input maxlength="60" name="phone" autocomplete="tel"></label>';
         $out .= '<label>' . esc_html__( 'How can we help?', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . $req . ' <textarea required aria-required="true" maxlength="5000" name="enquiry"></textarea></label>';
-        // Privacy consent is required before submit. The wording is PLACEHOLDER text pending owner review (filter: tzsem_enquiry_consent_text).
+        // Consent is limited to responding to this enquiry; the site owner may override the wording.
         $out .= '<label class="tzsem-consent"><input required type="checkbox" name="privacy_consent" value="1"> ' . esc_html( self::consent_text() ) . '</label>';
+        $policy_url = function_exists( 'get_privacy_policy_url' ) ? esc_url( get_privacy_policy_url() ) : '';
+        if ( '' !== $policy_url ) {
+            $out .= '<p class="tzsem-enquiry-privacy-policy"><a href="' . $policy_url . '">' .
+                esc_html__( 'Read this business’s privacy policy.', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+        }
         $out .= '<div class="tzsem-hp" aria-hidden="true" style="position:absolute;left:-9999px"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>';
         $out .= '<button type="submit">' . esc_html__( 'Send enquiry', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter; no state change.
@@ -77,9 +82,9 @@ final class TZSEM_Lead_Intake {
         exit;
     }
 
-    /** Placeholder consent wording. Owner review pending; override with the tzsem_enquiry_consent_text filter. */
+    /** Owner-approved default consent wording; the site may override via tzsem_enquiry_consent_text. */
     public static function consent_text() {
-        $default = '[PLACEHOLDER - pending owner review] I agree that my details may be used to reply to this enquiry.';
+        $default = __( 'I agree that this business may use the details I provide to receive, manage and respond to my enquiry, including contacting me about it. This does not sign me up for marketing.', 'titan-zero-scheduling-enquiries-manager' );
         $text    = apply_filters( 'tzsem_enquiry_consent_text', $default );
         return is_string( $text ) && '' !== trim( $text ) ? $text : $default;
     }

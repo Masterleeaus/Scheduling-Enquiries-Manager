@@ -12,6 +12,7 @@ function tzsem_ci_upload_probe() {
 	if ( ! hash_equals( 'TZSEM_CI_PROBE_TOKEN', $token ) || ! class_exists( 'TZSEM_Booking_Uploads' ) ) {
 		wp_send_json( array( 'ready' => false ), 403 );
 	}
+	define( 'TZSEM_PRIVATE_UPLOAD_ROOT', 'TZSEM_CI_PRIVATE_ROOT' );
 	$file = isset( $_FILES['photo'] ) && is_array( $_FILES['photo'] ) ? $_FILES['photo'] : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- CI fixture; checked below.
 	$file += array( 'name' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0 );
 	$out   = array( 'ready' => true, 'php_upload' => '' !== $file['tmp_name'] && is_uploaded_file( $file['tmp_name'] ) );

@@ -791,6 +791,8 @@ $.extend(
 		{      
 		    var me = this;
 		    var day = $.datepicker.formatDate('yy-mm-dd', d);
+            // Native calendars own their availability; local operating hours do not.
+            if (me.nativeConnected) return [true, 'd'+day, 'Check Titan Zero availability'];
             var c =  new Array(day,"d"+day);
             if (!me.tzsem_calendar && me.working_dates[d.getDay()]==0  && ($.inArray(day, me.special_days) == -1))
                 c.push("nonworking","ui-datepicker-unselectable","ui-state-disabled");
@@ -945,8 +947,54 @@ $.extend(
 			        me.services[i].idx = me.autonum; 
 			    }
 			me.initcacheOpenHours();           
-		    function onChangeDateOrService(d)
+		                function getNativeSlots(d) {
+                var box = $( '#field' + me.form_identifier + '-' + me.index + ' .slotsCalendar'+me.name );
+                var input = $( '#field' + me.form_identifier + '-' + me.index + ' #'+me.name );
+                var selected = me.services[me.service_selected], selectedIndex = me.service_selected;
+                var stamp = (me.nativeRequestSerial || 0) + 1;
+                me.nativeRequestSerial = stamp;
+                if (me.nativeRequest) me.nativeRequest.abort();
+                function clearSelection(){input.val('').change();me.allUsedSlots=[];me.usedSlots=[];}
+                function unavailable(){box.empty().append($('<p>').text('Connected availability is unavailable. Please try again later.'));clearSelection();}
+                box.empty().append($('<p>').text('Checking Titan Zero availability…'));
+                if (!selected || selected.idx === undefined || selected.idx === null || String(selected.idx) === '' || me.nativeLoadFailed) { unavailable(); return; }
+                var previous = input.val();
+                if(previous && (previous.split(' ')[0] !== d || previous.split(' ')[2] !== String(selectedIndex))){clearSelection();previous='';}
+                me.nativeRequest = $.ajax({dataType:'json',type:'POST',url:document.location.href,cache:false,
+                    data:{tz_sem_app_action:'get_native_slots',formid:me.formId,formfield:me.name.replace(me.form_identifier,''),date:d,service:String(selected.idx)},
+                    error:function(){if(me.nativeRequestSerial===stamp)unavailable();},
+                    success:function(data){
+                        if(me.nativeRequestSerial!==stamp)return;
+                        box.empty();
+                        if(!data || data.connected!==true || data.available!==true || !Array.isArray(data.slots)){unavailable();return;}
+                        box.append($('<p>').text('Available times in the business calendar timezone'));
+                        var matched=false;
+                        data.slots.forEach(function(slot){
+                            if(!slot || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.start) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.end) || slot.start>=slot.end)return;
+                            var value=d+' '+slot.start+'/'+slot.end+' '+selectedIndex+' 1';
+                            var btn=$('<button type="button" class="tzsem-native-slot">').text(slot.start+' – '+slot.end).attr('aria-pressed','false');
+                            if(previous===value){matched=true;btn.attr('aria-pressed','true');}
+                            btn.on('click',function(){
+                                if(me.nativeRequestSerial!==stamp)return;
+                                box.find('.tzsem-native-slot').attr('aria-pressed','false');btn.attr('aria-pressed','true');
+                                var a=slot.start.split(':'),b=slot.end.split(':');
+                                var choice={h1:Number(a[0]),m1:Number(a[1]),h2:Number(b[0]),m2:Number(b[1]),d:d,serviceindex:selectedIndex,quantity:1,price:0};
+                                me.allUsedSlots=[choice];me.usedSlots=[];me.usedSlots[d]=[choice];
+                                input.val(value).change();
+                            });box.append(btn);
+                        });
+                        if(!matched)clearSelection();
+                        if(!box.find('.tzsem-native-slot').length)box.append($('<p>').text('No available times on this date.'));
+                    }
+                });
+            }
+function onChangeDateOrService(d)
 		    {
+                if (!me.loadOK) return;
+                if (me.nativeConnected) {
+                    if (me.emptySelectCheckbox && $(".fieldCalendarService"+me.name+" select option:selected").index() <= 0) { $('#'+me.name).val('').change(); return; }
+                    getNativeSlots(d); return;
+                }
 		        if (!(!me.emptySelectCheckbox || (me.emptySelectCheckbox && $(".fieldCalendarService"+me.name+" select option:selected").index() > 0 )))
 		        {
 		            $( '#field' + me.form_identifier + '-' + me.index + ' .slotsCalendar'+me.name ).html("");
@@ -1166,9 +1214,10 @@ $.extend(
 		  			    formfield: me.name.replace(me.form_identifier, "")   
 		  			},
 		  		    error : function() {
-		  		    alert("Sorry, the available times could not be loaded. Please try again later.");
+                            me.nativeConnected=true;me.nativeLoadFailed=true;me.loadOK=true;alert("Sorry, the available times could not be loaded. Please try again later.");
 		  		},
 		  		    success : function( data ){
+                            if (data && data.connected === true) { me.nativeConnected = true; me.loadOK = true; me.notShowBookedDate = false; me.allUsedSlots=[]; me.usedSlots=[]; $('#'+me.name).val('').change(); return; }
 		  		    
 		  		        for (var i=0;i<data.length;i++)
 		  		        {
@@ -1665,6 +1714,10 @@ $.extend(
                     
                     if( me != null )  
                     {
+                        if (me.nativeConnected) {
+                            var validNative = !me.nativeLoadFailed && me.allUsedSlots.length===1 && !!value;
+                            previous.valid=validNative;validator.stopRequest(element,validNative);return validNative;
+                        }
                         $.ajax({
                             dataType : 'json',
 		  		            type: "POST",

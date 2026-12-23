@@ -59,6 +59,12 @@ jobs:
         run: php -d error_reporting=-1 tests/ai-connector/run-pairing-tests.php
       - name: Connected booking contract
         run: php -d error_reporting=-1 tests/ai-connector/connected-booking-tests.php
+      - name: Connected booking signed reads
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-read-tests.php
+      - name: Connected booking owner form map
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-owner-map-tests.php
+      - name: Connected booking original-request recovery
+        run: php -d error_reporting=-1 tests/ai-connector/connected-booking-recovery-tests.php
       - name: Central company pairing tests (issue #376, offline)
         run: php -d error_reporting=-1 tests/central-tenant/run-central-tenant-tests.php
       - name: Central plan check tests (tzfd-entitlements/1, offline)

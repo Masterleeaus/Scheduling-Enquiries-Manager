@@ -1,0 +1,83 @@
+<?php
+/** Explicit, owner-reviewed form mapping. Rendering without a submitted request sends nothing. */
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+require_once __DIR__ . '/class-tzsem-connected-booking.php';
+require_once __DIR__ . '/class-tzsem-connected-booking-read.php';
+require_once __DIR__ . '/class-tzsem-scoped-store.php';
+final class TZSEM_Connected_Booking_Admin {
+    const SLUG = 'tzsem-connected-booking';
+    public static function register() { add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 ); }
+    public static function menu() {
+        add_submenu_page( 'tzsem', __( 'Connected booking setup', 'titan-zero-scheduling-enquiries-manager' ), __( 'Connected booking', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
+    }
+    private static function owner() { return current_user_can( 'manage_options' ) && current_user_can( 'tz_sem_access' ) && TZSEM_Scoped_Store::company_id() > 0; }
+    private static function form( $row ) {
+        $parsed = json_decode( str_replace( array( '&qquot;', "\n", "\r" ), array( '\\"', '\\n', '' ), (string) $row['form_structure'] ), true );
+        if ( ! is_array( $parsed ) || ! is_array( $parsed[0] ?? null ) ) { return false; }
+        $field = null; $names = array(); $phones = array();
+        foreach ( $parsed[0] as $f ) {
+            if ( ! is_array( $f ) || ! is_string( $f['name'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_]{1,100}$/D', $f['name'] ) ) { continue; }
+            if ( 'fapp' === ( $f['ftype'] ?? null ) ) { if ( null !== $field ) { return false; } $field = $f; }
+            if ( 'ffile' === ( $f['ftype'] ?? null ) ) { return false; } // No silent discard of customer photographs.
+            if ( 'ftext' === ( $f['ftype'] ?? null ) ) { $names[$f['name']] = $f['title'] ?? $f['name']; $phones[$f['name']] = $f['title'] ?? $f['name']; }
+        }
+        if ( ! is_array( $field['services'] ?? null ) || ! $names || ! $field['services'] || count( $field['services'] ) > 50 ) { return false; }
+        $services = array();
+        foreach ( $field['services'] as $s ) {
+            if ( ! is_array( $s ) || ! is_scalar( $s['idx'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', (string) $s['idx'] ) || isset( $services[(string) $s['idx']] ) || ! is_numeric( $s['duration'] ?? null ) || (float) $s['duration'] !== (float) (int) $s['duration'] || (int) $s['duration'] < 1 || (int) ( $s['capacity'] ?? 0 ) !== 1 ) { return false; }
+            $services[(string) $s['idx']] = array( 'name' => (string) ( $s['name'] ?? '' ), 'duration' => (int) $s['duration'] );
+        }
+        return array( 'field' => $field['name'], 'services' => $services, 'names' => $names, 'phones' => $phones );
+    }
+    private static function index( array $rows ) { $map = array(); foreach ( $rows as $row ) { $map[$row['id']] = $row; } return $map; }
+    public static function render() {
+        if ( ! self::owner() ) { wp_die( esc_html__( 'Permission denied.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
+        echo '<div class="wrap"><h1>' . esc_html__( 'Connected booking setup', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+        if ( defined( TZSEM_Connected_Booking::FORMS ) ) { echo '<p>' . esc_html__( 'This site uses explicit wp-config.php mappings. Change them there; this screen will not overwrite them.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; return; }
+        echo '<p>' . esc_html__( 'First pair the site and grant connected booking on Titan Zero. Choose a local form and explicitly review its native calendar and service mapping. Connected forms never fall back to local bookings.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        global $wpdb; $company = (int) TZSEM_Scoped_Store::company_id();
+        $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,form_name,form_structure FROM %i WHERE company_id=%d ORDER BY id', $wpdb->prefix . TZSEM_Tables::FORMS, $company ), ARRAY_A );
+        if ( ! is_array( $rows ) ) { echo '</div>'; return; }
+        $forms = array(); foreach ( $rows as $row ) { $forms[(int) $row['id']] = $row; }
+        $selected = 0; $catalogue = false; $form = false;
+        if ( 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
+            check_admin_referer( self::SLUG );
+            $raw_id = tzsem_request_text( 'post', 'form_id' );
+            $selected = is_string( $raw_id ) && ctype_digit( $raw_id ) ? absint( $raw_id ) : 0;
+            $form = isset( $forms[$selected] ) ? self::form( $forms[$selected] ) : false;
+            if ( $form ) {
+                // Existing local records are not mirrored into native availability.
+                // Only a new/empty form can be mapped until an explicit migration is built.
+                $count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE formid=%d AND company_id=%d', $wpdb->prefix . TZSEM_Tables::BOOKINGS, $selected, $company ) );
+                if ( null === $count || '0' !== (string) $count ) { $form = false; }
+            }
+            if ( $form ) { $catalogue = TZSEM_Connected_Booking_Read::catalogue(); }
+            if ( ! $form || ! $catalogue ) { echo '<p>' . esc_html__( 'The form is unsupported or the signed native catalogue is unavailable. No mapping was changed.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>'; }
+            elseif ( isset( $_POST['review_save'] ) ) {
+                $calendars = self::index( $catalogue['calendars'] ); $native = self::index( $catalogue['services'] );
+                $calendar = tzsem_request_text( 'post', 'calendar' ); $name = tzsem_request_text( 'post', 'name' ); $phone = tzsem_request_text( 'post', 'phone' );
+                $submitted = isset( $_POST['service'] ) && is_array( $_POST['service'] ) ? map_deep( wp_unslash( $_POST['service'] ), 'sanitize_text_field' ) : array(); $map = array();
+                $ok = '1' === tzsem_request_text( 'post', 'acknowledge' ) && is_string( $calendar ) && is_string( $name ) && is_string( $phone ) && isset( $calendars[$calendar], $form['names'][$name] ) && ( '' === $phone || isset( $form['phones'][$phone] ) ) && $phone !== $name && count( $submitted ) === count( $form['services'] );
+                foreach ( $form['services'] as $id => $s ) { $choice = isset( $submitted[$id] ) && is_string( $submitted[$id] ) ? sanitize_text_field( $submitted[$id] ) : ''; if ( ! isset( $native[$choice] ) || $native[$choice]['duration_minutes'] !== $s['duration'] ) { $ok = false; break; } $map[$id] = $choice; }
+                if ( $ok ) {
+                    $value=array('local_company_id'=>$company,'company_uuid'=>$catalogue['company_uuid'],'calendar_id'=>$calendar,'timezone'=>$calendars[$calendar]['timezone'],'field'=>$form['field'],'name_field'=>$name,'phone_field'=>$phone,'services'=>$map);
+                    $key=TZSEM_Connected_Booking::MAP_PREFIX.$selected;
+                    update_option( $key,$value,false );
+                    $ok = get_option( $key,null ) === $value;
+                }
+                echo '<p>' . esc_html( $ok ? __( 'Mapping saved. Customer bookings use Titan Zero only.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Mapping validation or persistence failed. Review the selections again.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
+            }
+        }
+        echo '<form method="post">'; wp_nonce_field( self::SLUG ); echo '<label>' . esc_html__( 'Local booking form', 'titan-zero-scheduling-enquiries-manager' ) . ' <select name="form_id">';
+        foreach ( $forms as $id => $row ) { echo '<option value="'.esc_attr($id).'" '.selected($selected,$id,false).'>'.esc_html($row['form_name']).'</option>'; }
+        echo '</select></label> '; submit_button( __( 'Read signed catalogue', 'titan-zero-scheduling-enquiries-manager' ),'secondary','preview',false ); echo '</form>';
+        if ( $catalogue && $form ) {
+            echo '<form method="post">'; wp_nonce_field(self::SLUG); echo '<input type="hidden" name="form_id" value="'.esc_attr($selected).'">';
+            echo '<p><label>'.esc_html__('Native calendar','titan-zero-scheduling-enquiries-manager').' <select name="calendar" required>'; foreach($catalogue['calendars'] as $row){echo '<option value="'.esc_attr($row['id']).'">'.esc_html($row['name'].' — '.$row['timezone']).'</option>';} echo '</select></label></p>';
+            foreach($form['services'] as $id=>$s){echo '<p><label>'.esc_html($s['name']).' <select name="service['.esc_attr($id).']" required><option value="">'.esc_html__('Select native service','titan-zero-scheduling-enquiries-manager').'</option>';foreach($catalogue['services'] as $row){if($row['duration_minutes']===$s['duration'])echo '<option value="'.esc_attr($row['id']).'">'.esc_html($row['name']).'</option>';}echo '</select></label></p>';}
+            foreach(array('name'=>$form['names'],'phone'=>$form['phones']) as $key=>$fields){echo '<p><label>'.esc_html('name'===$key?__('Customer name field','titan-zero-scheduling-enquiries-manager'):__('Optional phone field','titan-zero-scheduling-enquiries-manager')).' <select name="'.esc_attr($key).'">';if('phone'===$key)echo '<option value="">'.esc_html__('None','titan-zero-scheduling-enquiries-manager').'</option>';foreach($fields as $id=>$label){echo '<option value="'.esc_attr($id).'">'.esc_html((string)$label).'</option>';}echo '</select></label></p>';}
+            echo '<p><label><input type="checkbox" name="acknowledge" value="1" required> '.esc_html__('I reviewed this mapping. Available times come from Titan Zero and the final booking is confirmed there. Booking data is sent to Titan Zero and not stored locally.', 'titan-zero-scheduling-enquiries-manager').'</label></p>';submit_button(__('Save reviewed mapping','titan-zero-scheduling-enquiries-manager'),'primary','review_save');echo '</form>';
+        }
+        echo '</div>';
+    }
+}

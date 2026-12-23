@@ -269,6 +269,52 @@ reset_state();
 add_filter( 'tzsem_central_entitlements_ttl', function () { return 10 * 86400; } );
 check( 'H6 the TTL filter is bounded to at most 48 hours', 172800 === E::ttl() );
 
+// ---- H7-H15. The bearer destination is pinned to the verified pairing origin. ----
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+$site = TZSEM_AI_Pairing::site_id();
+check( 'H7 successful pairing pins the actual canonical HTTPS origin', 'https://titanzero.pro' === TZSEM_Central_Tenant::pairing_origin( $site ) );
+TZSEM_AI_Connector::grant_consent( array( 'faq' ) );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+$r = E::refresh();
+check( 'H8 changed HTTPS host receives no bearer and existing paid admission is withdrawn', 'origin_mismatch' === $r['status'] && array() === $GLOBALS['tz_gets'] && 'free_ai' === level() && ! TZSEM_AI_Connector::status()['consent'] );
+check( 'H9 origin mismatch preserves the previous pin and local pairing, not the new destination', 'https://titanzero.pro' === TZSEM_Central_Tenant::pairing_origin( $site ) && $site === E::paired_site_id() );
+check( 'H10 an explicit new signed pairing pins the new origin and checks the new plan', 'paired' === pair()['status'] && 'https://other.example.test' === TZSEM_Central_Tenant::pairing_origin( $site ) && 'assistant' === level() && 'https://other.example.test/api/tzfd/entitlements' === $GLOBALS['tz_gets'][0]['url'] && ! TZSEM_AI_Connector::status()['consent'] );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test:8443/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+check( 'H11 changed HTTPS port cannot receive a bearer', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
+
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+$legacy = get_option( TZSEM_Central_Tenant::OPTION );
+unset( $legacy['pairing_origin'] );
+update_option( TZSEM_Central_Tenant::OPTION, $legacy );
+$GLOBALS['tz_gets'] = array();
+check( 'H12 legacy record without pin may refresh only at exact canonical route', 'ok' === E::refresh()['status'] && 1 === count( $GLOBALS['tz_gets'] ) && 'https://titanzero.pro/api/tzfd/entitlements' === $GLOBALS['tz_gets'][0]['url'] );
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://titanzero.pro/other/pair'; } );
+$GLOBALS['tz_gets'] = array();
+check( 'H13 legacy record cannot send the bearer even to another path on the canonical host', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
+
+reset_state();
+$GLOBALS['tz_plan'] = 'assistant';
+pair();
+E::ensure_schedule();
+add_filter( 'tzsem_ai_pairing_endpoint', function () { return 'https://other.example.test/api/tzfd/pair'; } );
+$GLOBALS['tz_gets'] = array();
+E::run_scheduled();
+check( 'H14 a stale scheduled refresh after host change sends nothing, clears cron and closes paid admission', array() === $GLOBALS['tz_gets'] && ! wp_next_scheduled( E::CRON ) && 'free_ai' === level() && 'origin_mismatch' === E::last_check()['status'] );
+
+reset_state();
+pair();
+$broken = get_option( TZSEM_Central_Tenant::OPTION );
+$broken['pairing_origin'] = null;
+update_option( TZSEM_Central_Tenant::OPTION, $broken );
+$GLOBALS['tz_gets'] = array();
+check( 'H15 malformed pin fails closed instead of falling back', 'origin_mismatch' === E::refresh()['status'] && array() === $GLOBALS['tz_gets'] );
+
 // ---- I. Disconnect removes the plan, and the hosted gate follows the plan ----
 reset_state();
 $GLOBALS['tz_plan'] = 'agent_team';

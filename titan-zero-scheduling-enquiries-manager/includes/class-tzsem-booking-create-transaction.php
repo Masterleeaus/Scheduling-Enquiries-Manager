@@ -10,6 +10,30 @@ require_once __DIR__ . '/class-tzsem-recurring-series.php';
 require_once __DIR__ . '/class-tzsem-connected-booking.php';
 
 final class TZSEM_Booking_Create_Transaction {
+    /** Only a real, wholly approved appointment booking is a confirmed outcome. */
+    private static function confirmation_eligible( array $params, $intake_mode ) {
+        if ( TZSEM_Intake_Mode::MODE_INSTANT !== $intake_mode ||
+             empty( $params['apps'] ) || ! is_array( $params['apps'] ) ) { return false; }
+        foreach ( $params['apps'] as $appointment ) {
+            if ( ! is_array( $appointment ) || ! array_key_exists( 'cancelled', $appointment ) ||
+                 '' !== $appointment['cancelled'] ) { return false; }
+        }
+        return true;
+    }
+
+    /** The receipt writer uses the global WP connection; a mismatched connection is never atomic. */
+    private static function confirmation_table( $db ) {
+        global $wpdb;
+        if ( $db !== $wpdb || ! class_exists( 'TZSEM_Smart_Task_Outbox' ) ||
+             ! TZSEM_Smart_Task_Outbox::installed() ) { return null; }
+        return TZSEM_Smart_Task_Outbox::table();
+    }
+
+    private static function stage_confirmation( $company_id, $booking_id ) {
+        return TZSEM_Smart_Task_Outbox::enqueue( $company_id, 'booking.confirmed',
+            'booking:confirmed:' . $booking_id, 0, 0, '', false );
+    }
+
     /**
      * Result is success, failed or unknown. An unknown COMMIT acknowledgement
      * is not proof of a rollback and MUST NOT invite an automatic retry.
@@ -26,7 +50,9 @@ final class TZSEM_Booking_Create_Transaction {
             return array( 'status' => 'failed', 'id' => 0 );
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
-        if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table ), $db ) ) {
+        $receipt_table = self::confirmation_eligible( $params, $intake_mode ) ? self::confirmation_table( $db ) : null;
+        $transaction_tables = null === $receipt_table ? array( $table ) : array( $table, $receipt_table );
+        if ( ! TZSEM_Transaction_Storage::require_innodb( $transaction_tables, $db ) ) {
             return array( 'status' => 'failed', 'id' => 0 );
         }
         $started = false;
@@ -47,11 +73,17 @@ final class TZSEM_Booking_Create_Transaction {
             if ( ! TZSEM_Final_Booking_Write::persist( $db, $id, $company_id, serialize( $params ) ) ) {
                 return array( 'status' => 'failed', 'id' => 0 );
             }
+            if ( null !== $receipt_table && ! self::stage_confirmation( $company_id, $id ) ) {
+                return array( 'status' => 'failed', 'id' => 0 );
+            }
             // The acknowledgement can be lost even if the database committed.
             $commit_attempted = true;
             $committed = $db->query( 'COMMIT' );
             if ( false === $committed || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'unknown', 'id' => $id );
+            }
+            if ( null !== $receipt_table ) {
+                try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) { /* Committed; cron can recover. */ }
             }
             return array( 'status' => 'success', 'id' => $id, 'params' => $params );
         } catch ( Throwable $exception ) {
@@ -91,7 +123,15 @@ final class TZSEM_Booking_Create_Transaction {
                  ! TZSEM_Connected_Booking::local_write_allowed( $job['initial_row']['formid'] ?? null ) ) { return $refused; }
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
-        if ( ! TZSEM_Transaction_Storage::require_innodb( array( $table ), $db ) ) {
+        $receipt_table = null;
+        foreach ( $jobs as $job ) {
+            if ( is_array( $job['params'] ?? null ) && self::confirmation_eligible( $job['params'], $intake_mode ) ) {
+                $receipt_table = self::confirmation_table( $db );
+                break;
+            }
+        }
+        $transaction_tables = null === $receipt_table ? array( $table ) : array( $table, $receipt_table );
+        if ( ! TZSEM_Transaction_Storage::require_innodb( $transaction_tables, $db ) ) {
             return $refused;
         }
         $started          = false;
@@ -121,6 +161,8 @@ final class TZSEM_Booking_Create_Transaction {
                 if ( ! TZSEM_Final_Booking_Write::persist( $db, $id, $company_id, serialize( $params ) ) ) {
                     return $refused;
                 }
+                if ( null !== $receipt_table && self::confirmation_eligible( $params, $intake_mode ) &&
+                     ! self::stage_confirmation( $company_id, $id ) ) { return $refused; }
                 $ids[]      = $id;
                 $payloads[] = $params;
             }
@@ -128,6 +170,9 @@ final class TZSEM_Booking_Create_Transaction {
             $committed        = $db->query( 'COMMIT' );
             if ( false === $committed || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'unknown', 'ids' => $ids );
+            }
+            if ( null !== $receipt_table ) {
+                try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) { /* Committed; cron can recover. */ }
             }
             return array( 'status' => 'success', 'ids' => $ids, 'params' => $payloads );
         } catch ( Throwable $exception ) {

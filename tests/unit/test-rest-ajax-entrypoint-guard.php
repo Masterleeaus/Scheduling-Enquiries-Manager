@@ -20,8 +20,13 @@ function tzsem_rest_ajax_guard_sources() {
 }
 
 function tzsem_test_rest_ajax_entrypoint_guard() {
-	// Reviewed admin-ajax actions. Empty: the plugin registers no wp_ajax_ handlers today.
-	$ajax_allowlist = array();
+	// Reviewed public recovery has an opaque request token, POST nonce, exact stored original mapping/company.
+	// Keep the class, action, and both mounted auth policies exact; any extra registration fails.
+	$ajax_allowlist = array(
+		'class-tzsem-connected-booking-recovery.php::auth::tzsem_booking_recover' => true,
+		'class-tzsem-connected-booking-recovery.php::nopriv::tzsem_booking_recover' => true,
+	);
+	$ajax_seen = array();
 
 	$sources     = tzsem_rest_ajax_guard_sources();
 	tzsem_assert( count( $sources ) > 50, 'plugin source is readable for the entrypoint guard' );
@@ -41,14 +46,16 @@ function tzsem_test_rest_ajax_entrypoint_guard() {
 		}
 
 		if ( preg_match_all( "/['\"]wp_ajax_(nopriv_)?([A-Za-z0-9_]+)['\"]/", $src, $m ) ) {
-			foreach ( $m[2] as $action ) {
-				tzsem_assert( in_array( $action, $ajax_allowlist, true ), "admin-ajax action {$action} in {$rel} is on the reviewed allowlist" );
+			foreach ( $m[2] as $index => $action ) {
+				$key = $rel . '::' . ( empty( $m[1][$index] ) ? 'auth' : 'nopriv' ) . '::' . $action;
+				tzsem_assert( isset( $ajax_allowlist[$key] ) && ! isset( $ajax_seen[$key] ), "admin-ajax action {$action} in {$rel} is on the reviewed allowlist" );
+				$ajax_seen[$key] = true;
 			}
 		}
 	}
 
 	tzsem_assert( $routes >= 9, "entrypoint guard found the registered REST routes ({$routes})" );
-	tzsem_assert( array() === $ajax_allowlist, 'no admin-ajax actions are registered beyond the reviewed allowlist' );
+	tzsem_assert( count( $ajax_seen ) === count( $ajax_allowlist ) && ! array_diff_key( $ajax_seen, $ajax_allowlist ) && ! array_diff_key( $ajax_allowlist, $ajax_seen ), 'all and only explicitly reviewed admin-ajax actions are registered' );
 }
 
 // Run on its own (php tests/unit/<this file>): one PASS or FAIL line per assertion, exit 1 on failure.

@@ -60,7 +60,7 @@ lg_check( 'connect 9: the pairing code is stored nowhere', false === strpos( ser
 
 // ---- 2. Status display -----------------------------------------------------------------------------------------
 $html = page();
-lg_check( 'status 1: the screen says paired and until when', false !== strpos( $html, 'Supercharged pairing' ) && false !== strpos( $html, 'Paired. The pairing is valid until ' . gmdate( 'Y-m-d', health()['expires_at'] ) ) );
+lg_check( 'status 1: the screen says paired and until when', false !== strpos( $html, 'Titan Zero pairing' ) && false !== strpos( $html, 'Paired. The pairing is valid until ' . gmdate( 'Y-m-d', health()['expires_at'] ) ) );
 lg_check( 'status 2: the screen never shows the secret or the company UUID', false === strpos( $html, $GLOBALS['lg_central']['secret'] ) && false === strpos( $html, COMPANY_A ) );
 lg_check( 'status 3: a paired site shows Disconnect and Check plan now, not the first-time connect form', false !== strpos( $html, 'value="tzsem_ai_connector_disconnect"' ) && false !== strpos( $html, 'Check plan now' ) && false === strpos( $html, 'id="tzsem-ai-pairing-code"' ) );
 preg_match_all( '/name="([^"]+)"/', $html, $m );

@@ -83,6 +83,10 @@ function restore_current_blog() {
 	$GLOBALS['t_wpdb']->prefix = 'wp_';
 }
 function wp_unschedule_hook( $hook ) { $GLOBALS['t_unsched'][] = $hook; return 0; }
+function get_option( $name, $default = '' ) { return $GLOBALS['t_photo_options'][$name] ?? $default; }
+function esc_html__( $text, $domain = '' ) { return $text; }
+function wp_die( $message ) { throw new RuntimeException( $message ); }
+function delete_transient( $name ) { return true; }
 function delete_option( $name ) { $GLOBALS['t_deleted_opts'][] = $name; return true; }
 function wp_upload_dir() { return array( 'basedir' => $GLOBALS['t_uploads'] ); }
 function wp_delete_file( $file ) { return unlink( $file ); }
@@ -237,6 +241,15 @@ foreach ( array( "'tzsem_report_views_'", "'tzsem_enquiry_outcomes_schema'" ) as
 	t_ok( false !== strpos( $report_src, $report_name ), "report code still uses the option name $report_name checked above" );
 }
 t_ok( in_array( 'tz_enquiries', TZSEM_Uninstaller::tables_to_drop(), true ), 'opt-in uninstall drops tz_enquiries, which holds the booking link and first-reply columns' );
+
+/* ---- inaccessible named photo store must retain booking tables and options ---- */
+$GLOBALS['t_network'] = false;
+$GLOBALS['t_photo_options'] = array( 'tzsem_private_uploads_dir' => 'tzsem-private-' . str_repeat( 'a', 24 ) );
+$wpdb->queries = array();
+$failed_safe = false;
+try { TZSEM_Uninstaller::uninstall_site( true ); } catch ( RuntimeException $e ) { $failed_safe = false !== strpos( $e->getMessage(), 'Photo storage could not be erased' ); }
+t_ok( $failed_safe && ! $wpdb->drops() && ! $wpdb->option_deletes(), 'unavailable private photo store blocks data wipe before receipt identity is dropped' );
+$GLOBALS['t_photo_options'] = array();
 
 /* ---- report ---- */
 $fail = $GLOBALS['t_fail'];

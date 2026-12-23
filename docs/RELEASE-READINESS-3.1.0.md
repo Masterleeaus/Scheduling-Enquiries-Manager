@@ -17,7 +17,7 @@ It replaces, for 3.1.0, the November records in `THREAT-MODEL.md`, `THREAT-MODEL
 | Licence | GPL-2.0-only. `LICENSE.txt` sha256 `edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6` |
 | Candidate ZIP, CI builder (`tools/release/build-zip.sh`) | sha256 `e2882b3a530606cc8c6c1b5070de5a8116f7543ade81bd1c38b6a18590bb44b9` |
 | Same ZIP rebuilt locally from `9516416` | sha256 `e2882b3a…bb44b9`, identical to CI |
-| ZIP from the documented builder (`scripts/build-package.sh`) | sha256 `7d070628e6f553ed8b09594817700cc7fa04b16efc3916e6909c6f64487bb959` |
+| ZIP from the documented builder (`scripts/build-package.sh`) | sha256 `7d070628e6f553ed8b09594817700cc7fa04b16efc3916e6909c6f64487bb959` at `9516416` (old builder settings); it now gives the CI builder's hash, see open item 3 |
 | Files in the ZIP | 814, one top folder `titan-zero-scheduling-enquiries-manager/`, `unzip -t` clean, no tests, docs, scripts, `.md`, `.sh`, `.yml` or `node_modules` |
 | CI run | [Tests run 51206440593](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51206440593): 22 of 22 jobs passed |
 | Candidate with this PR's photo upload fix (head `f2b9ccb`) | ZIP sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`, [run 51212263075](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51212263075): 22 of 22 jobs, Plugin Check 0 errors and 0 warnings |
@@ -139,8 +139,8 @@ upgraded site, then goes back to 3.0.128. A two-site network runs the same. Roll
 
 1. Plugin Check ERROR row from #623: fixed in this PR, 0 errors on run 51212263075. Confirm the ZIP hash on the merge.
 2. Consent wording on the public enquiry form (blocker; Jason's answer).
-3. Two ZIP builders give two hashes for the same files. Suggest building the release ZIP with `tools/release/build-zip.sh`,
-   the one CI tests, or making `scripts/build-package.sh` match it.
+3. Two ZIP builders gave two hashes for the same files. Resolved: `scripts/build-package.sh` now writes its archive with
+   `tools/release/build-zip.sh`, both give `87636139…24f60f`, and CI checks they match.
 4. Photo files in the privacy export (Jason's decision).
 5. Branch protection on `main` (Jason's repository setting; not readable from here).
 6. Jason's acceptance of #609 and the release go-ahead on #543, then WordPress.org submission.

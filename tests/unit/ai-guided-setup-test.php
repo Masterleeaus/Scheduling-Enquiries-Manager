@@ -93,7 +93,8 @@ gs_ok( 'wizard: ai_setup action is handled in handle_post', false !== strpos( $a
 gs_ok( 'wizard: review form posts ai_setup', false !== strpos( $addon, 'name="tz_sem_setup_action" value="ai_setup"' ) );
 gs_ok( 'wizard: ticked ids use the ai_pick field', false !== strpos( $addon, 'name="ai_pick[]"' ) );
 gs_ok( 'wizard: writes go through the planner', false !== strpos( $addon, 'TZSEM_Ai_Setup_Check::plan_apply(' ) );
-gs_ok( 'wizard: FAQs are saved unapproved', false !== strpos( $addon, "'approved' => false" ) );
+// Issue #558: FAQs go to the FAQ answers store as drafts (not approved, so never answered from until approved).
+gs_ok( 'wizard: FAQs are saved unapproved', false !== strpos( $addon, "'status' => TZSEM_Knowledge_Store::STATUS_DRAFT" ) && false !== strpos( $addon, 'TZSEM_FAQ_Answers_Admin::store()' ) );
 
 // Reachability (issue #450): the Get started screen links to the wizard, whose review step has the AI-guided suggestions.
 $setup_page = file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-setup-page.php' );

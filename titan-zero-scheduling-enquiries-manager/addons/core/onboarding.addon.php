@@ -845,19 +845,19 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
          */
         private static function apply_ai_setup( array $draft, array $picks )
         {
-            if ( ! class_exists( 'TZSEM_Ai_Setup_Check' ) || ! class_exists( 'TZSEM_Faq_Retrieval' ) ) return 0;
+            // Issue #558: suggestions go to the FAQ answers store that FAQ search and the Answer Box read
+            // (TZSEM_Knowledge_Store), as drafts. The earlier store (TZSEM_Faq_Retrieval) was never loaded at boot,
+            // so ticked suggestions were silently not saved.
+            if ( ! class_exists( 'TZSEM_Ai_Setup_Check' ) || ! class_exists( 'TZSEM_FAQ_Answers_Admin' ) ) return 0;
             $state = self::ai_setup_state( $draft );
             $plan  = TZSEM_Ai_Setup_Check::plan_apply( $state, $picks );
-            $company = TZSEM_Scoped_Store::company_id();
             $written = 0;
             if ( ! empty( $plan['faqs'] ) ) {
-                $entries = TZSEM_Faq_Retrieval::all_entries( $company );
+                $store = TZSEM_FAQ_Answers_Admin::store();
                 foreach ( $plan['faqs'] as $faq ) {
-                    // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- 'exclude' is the FAQ entry schema key read by TZSEM_Faq_Retrieval (not a get_posts() argument); the array is empty and no post query runs.
-                    $entries[] = array( 'question' => $faq['question'], 'answer' => $faq['answer'], 'keywords' => array(), 'exclude' => array(), 'approved' => false );
-                    $written++;
+                    $result = $store->save_entry( array( 'question' => $faq['question'], 'answer' => $faq['answer'], 'keywords' => array(), 'lang' => 'en', 'status' => TZSEM_Knowledge_Store::STATUS_DRAFT ) );
+                    if ( ! empty( $result['ok'] ) ) { $written++; }
                 }
-                TZSEM_Faq_Retrieval::save_entries( $company, $entries );
             }
             return $written;
         }
@@ -876,8 +876,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             // Saved FAQ questions, so an existing FAQ is not suggested again on an upgraded site.
             $faq_questions = array();
             $company = TZSEM_Scoped_Store::company_id();
-            if ( $company > 0 && class_exists( 'TZSEM_Faq_Retrieval' ) && class_exists( 'TZSEM_Ai_Setup_Check' ) ) {
-                $faq_questions = TZSEM_Ai_Setup_Check::faq_questions_from_entries( TZSEM_Faq_Retrieval::all_entries( $company ) );
+            if ( $company > 0 && class_exists( 'TZSEM_FAQ_Answers_Admin' ) && class_exists( 'TZSEM_Ai_Setup_Check' ) ) {
+                $faq_questions = TZSEM_Ai_Setup_Check::faq_questions_from_entries( array_values( TZSEM_FAQ_Answers_Admin::store()->entries( true ) ) );
             }
             return array(
                 'business_name'       => $name,

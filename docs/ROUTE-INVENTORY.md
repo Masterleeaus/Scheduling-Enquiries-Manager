@@ -13,6 +13,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 ## What the inventory shows
 
 - **Access:** every admin screen asks for `tz_sem_access` or `manage_options`. `tz_sem_access` is granted to administrators and to the `titan_zero_worker` and `titan_zero_manager` roles (`TZSEM_Access`). Editors, authors, contributors and subscribers get no plugin screens.
+- **Smart Tasks health** is in the plugin's own menu (it was under Tools until issue #558).
 - **Screens not in the menu:** `tzsem-setup`, `tz-fd-smart-reply`, `tz_sem_support`, `tzsem-booking-portal-builder`, `tzsem-packs` and `tzsem-scheduling-preview` are opened from links on other screens. They still check the same capability.
 - **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. The connected booking recovery AJAX endpoint accepts only its exact original request token and uses a short-lived encrypted envelope; it cannot create a local fallback. Every other REST route has its own permission check, listed in the table.
 - **Titan Zero:** the plan, pairing and consent actions on the Intelligence screen (`tzsem_central_check_plan`, `tzsem_ai_connector_*`) contact Titan Zero only after the site is paired. On a Free site nothing in this list contacts Titan Zero; the Free egress checks for #580 cover this.
@@ -47,6 +48,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tzsem-connected-booking` | Connected booking | `tzsem` | `manage_options` |
 | `tzsem-customer-portal-manager` | Forms & portal | `tzsem` | `tz_sem_access` |
 | `tzsem-equipment` | Equipment & rooms | `tzsem` | `tz_sem_access` |
+| `tzsem-faq-answers` | FAQ answers | `tzsem` | `tz_sem_access` |
 | `tzsem-get-started` | Get started | `tzsem` | `manage_options` |
 | `tzsem-location-access` | Location access & policies | `tzsem` | `manage_options` |
 | `tzsem-locations` | Locations | `tzsem` | `tz_sem_access` |
@@ -57,7 +59,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tzsem-resources` | Workers | `tzsem` | `tz_sem_access` |
 | `tzsem-scheduling-preview` | Scheduling Preview | `(not in the menu)` | `tz_sem_access` |
 | `tzsem-setup` | Setup | `(not in the menu)` | `tz_sem_access` |
-| `tzsem-smart-task-health` | Scheduling & Enquiries Manager Smart Tasks | `tools.php` | `manage_options` |
+| `tzsem-smart-task-health` | Smart Tasks health | `tzsem` | `manage_options` |
 | `tzsem-staff-access` | Staff access | `tzsem` | `manage_options` |
 
 ## Form and AJAX actions
@@ -103,6 +105,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_dismiss_notice` | yes | no | `TZSEM_Admin_Notices::handle_dismiss` |
 | form | `tzsem_enquiry_link_booking` | yes | no | `TZSEM_Enquiry_Outcomes::handle_link` |
 | form | `tzsem_enquiry_log_reply` | yes | no | `TZSEM_Enquiry_Outcomes::handle_log_reply` |
+| form | `tzsem_faq_answer` | yes | no | `TZSEM_FAQ_Answers_Admin::handle` |
 | form | `tzsem_handoff_request` | yes | yes | `TZSEM_Human_Handoff::handle_request` |
 | form | `tzsem_location_save` | yes | no | `TZSEM_Location_Admin::handle_save` |
 | form | `tzsem_location_status` | yes | no | `TZSEM_Location_Admin::handle_status` |

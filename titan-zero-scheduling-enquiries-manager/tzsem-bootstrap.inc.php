@@ -22,6 +22,7 @@ require_once dirname( __FILE__ ) . '/includes/class-tzsem-automation.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-status-api.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-business-knowledge.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-service-contract-rest.php';
+include_once dirname( __FILE__ ) . '/includes/class-tzsem-local-rest-api.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-addon-loader.php';
 
 // loading add-ons

@@ -14,7 +14,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 
 - **Access:** every admin screen asks for `tz_sem_access` or `manage_options`. `tz_sem_access` is granted to administrators and to the `titan_zero_worker` and `titan_zero_manager` roles (`TZSEM_Access`). Editors, authors, contributors and subscribers get no plugin screens.
 - **Screens not in the menu:** `tzsem-setup`, `tz-fd-smart-reply`, `tz_sem_support`, `tzsem-booking-portal-builder`, `tzsem-packs` and `tzsem-scheduling-preview` are opened from links on other screens. They still check the same capability.
-- **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. The connected booking recovery AJAX endpoint accepts only its exact original request token and uses a short-lived encrypted envelope; it cannot create a local fallback. Every other REST route has its own permission check, listed in the table.
+- **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. The connected booking recovery AJAX endpoint accepts only its exact original request token and uses a short-lived encrypted envelope; it cannot create a local fallback. Every other REST route has its own permission check, listed in the table. The `/manage` routes are the local owner and staff API (`docs/LOCAL-REST-API.md`): reading needs `tz_sem_access`, a status change also needs `manage_options`, and none of them contacts anything outside the site.
 - **Titan Zero:** the plan, pairing and consent actions on the Intelligence screen (`tzsem_central_check_plan`, `tzsem_ai_connector_*`) contact Titan Zero only after the site is paired. On a Free site nothing in this list contacts Titan Zero; the Free egress checks for #580 cover this.
 - **Add-on routes:** the Missed-Call Text-Back add-on adds the `missed-call` REST route only while it is on, so that row is marked. Regenerating on a site with add-ons off drops it; keep it.
 - **Not seen here:** hooks that are added only while a particular screen loads, or only during `admin_init`.
@@ -131,6 +131,20 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `/titan-zero-scheduling-enquiries-manager/v1/cancel-assistant` | POST | `TZSEM_Cancel_Assistant_API::authorise` |
 | `/titan-zero-scheduling-enquiries-manager/v1/knowledge/answer` | GET | `TZSEM_Business_Knowledge::can_read` |
 | `/titan-zero-scheduling-enquiries-manager/v1/knowledge/items` | POST | `TZSEM_Business_Knowledge::can_manage` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/(?P<id>\d+)/status` | POST | `TZSEM_Local_REST_API::can_write` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/calendars` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/calendars/(?P<id>\d+)/booked-slots` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/customers` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/customers/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries/(?P<id>\d+)/status` | POST | `TZSEM_Local_REST_API::can_write` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/locations` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/services` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/workers` | GET | `TZSEM_Local_REST_API::can_read` |
 | `/titan-zero-scheduling-enquiries-manager/v1/messaging-events` | POST | `TZSEM_Messaging_Replies::authorise` |
 | `/titan-zero-scheduling-enquiries-manager/v1/resources/catalog` | GET | `TZSEM_Resource_Admin::allowed` |
 | `/titan-zero-scheduling-enquiries-manager/v1/resources/preview` | POST | `TZSEM_Resource_Admin::allowed` |

@@ -34,7 +34,10 @@ Close to ready. Two items block the release and one needs Jason's word:
    `Generic.PHP.ForbiddenFunctions.Found`, `move_uploaded_file()` in `includes/class-tzsem-booking-uploads.php` line 293.
    It appeared with the photo upload change (#623): the run on `31843d9` had 0 errors, the run on `81b3fbf` has 1. The
    CI job is report-only, so it stayed green. This PR moves the file with `wp_handle_upload()` (which still requires a
-   real HTTP upload), adds a runtime check that a non-uploaded file is refused, and makes the job print ERROR rows.
+   real HTTP upload), adds runtime checks that a non-uploaded file is refused (M1) and that a real multipart HTTP upload is staged byte
+   for byte in the private folder with no public copy (U1 to U5, `tests/runtime/booking-uploads-http-tests.sh`), and
+   makes the job print ERROR rows. The first fix passed the upload array by value, a fatal error the M1 check caught on
+   every WordPress job; it is corrected.
    Because this changes the shipped code, the candidate ZIP hash changes once this PR merges; the final hash is the
    one the clean-install job prints on that merge.
 2. **Blocker, Jason's answer:** the public enquiry form's consent line still reads
@@ -106,6 +109,10 @@ session.
 - On Nginx (and any server that ignores `.htaccess` and `web.config`), photo files rely on unguessable folder and file
   names and the empty index files; the deny rules do not apply there. No file has a public link.
 - Photo upload checks content with `getimagesize`, not a full image re-encode.
+- Photos are moved with WordPress's `wp_handle_upload()`, so other plugins' `wp_handle_upload_prefilter` and
+  `wp_handle_upload` filters also see each customer photo (for example an image optimiser). WordPress offers no
+  argument to skip those filters. The plugin still keeps the photo only at its own private path and name, and removes
+  any file the handler put anywhere else.
 - No rate limit on the public guided-booking step or the cancel-assistant route. Neither makes a remote call.
 - The outgoing webhook keeps its version 1 signature, which does not cover the timestamp; receivers should check the
   version 2 header.

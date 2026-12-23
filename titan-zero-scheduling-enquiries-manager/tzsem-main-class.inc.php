@@ -349,7 +349,14 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
     }
 
 
-    public function update_status($id, $status, $indexonly = '-1', $company_id = null)
+    /** Trusted automation-only entry; never downgrade to an unguarded status change. */
+    public function cancel_pending_revision( $id, $company_id, $revision ) {
+        if ( ! is_int( $company_id ) || $company_id < 1 ||
+             ! is_string( $revision ) || 1 !== preg_match( '/^[a-f0-9]{64}$/D', $revision ) ) { return false; }
+        return $this->update_status( $id, 'Cancelled', -1, $company_id, $revision );
+    }
+
+    public function update_status($id, $status, $indexonly = '-1', $company_id = null, $expected_pending_revision = null)
     {
         global $wpdb;
         if ( (!is_int($id) && !is_string($id)) ||
@@ -358,6 +365,16 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
              1!==preg_match('//u',$status) || preg_match('/[\x00-\x1F\x7F]/',$status) ) { return false; }
         if ( (!is_int($indexonly) && !is_string($indexonly)) ||
              false===filter_var($indexonly,FILTER_VALIDATE_INT,array('options'=>array('min_range'=>-1))) ) { return false; }
+        require_once __DIR__ . '/includes/class-tzsem-lifecycle-rules.php';
+        $status = 'Approved' === $status ? '' : $status;
+        if ( ! TZSEM_Lifecycle_Rules::is_allowed_admin_status( $status, $this->get_status_list() ) ) { return false; }
+        // The legacy list is the only generic approval caller; invoice updates use TZSEM_API.
+        // The automatic cancellation caller never approves a booking.
+        if ( '' === $status &&
+             ( ! current_user_can( 'tz_sem_access' ) ||
+               'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ||
+               ! wp_verify_nonce( tzsem_request_text( 'post', 'anonce' ), 'tz_sem_actions_booking' ) ) ) { return false; }
+
         // Enforcement belongs at the mutation layer, not only in a screen that calls it.
         // Background jobs pass the company resolved from their authoritative form row.
         require_once __DIR__ . '/includes/class-tzsem-scoped-store.php';
@@ -366,17 +383,6 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
         // A browser request cannot override the active Workspace company by supplying an ID.
         if ( is_user_logged_in() && TZSEM_Scoped_Store::company_id() > 0 &&
              $tzsem_local_company !== TZSEM_Scoped_Store::company_id() ) { return false; }
-        $tzsem_table = $wpdb->prefix . TZSEM_Tables::BOOKINGS;
-        $tzsem_events = $wpdb->get_results( $wpdb->prepare(
-            'SELECT * FROM %i WHERE id=%d AND company_id=%d', $tzsem_table, $id, $tzsem_local_company
-        ) );
-        if (!is_array($tzsem_events) || !isset($tzsem_events[0]->posted_data) || !empty($wpdb->last_error)) { return false; }
-        $tzsem_posted_data = TZSEM_Stored_Data::decode_booking($tzsem_events[0]->posted_data);
-        if (!is_array($tzsem_posted_data) || !isset($tzsem_posted_data['apps']) || !is_array($tzsem_posted_data['apps'])) { return false; }
-        $countapps = count($tzsem_posted_data['apps']);
-        if (!$countapps || array_keys($tzsem_posted_data['apps'])!==range(0,$countapps-1) || $indexonly>=$countapps) { return false; }
-        $something_changed = false;
-        $status_changed = false;
         // Optional cancel reason (rs) from the admin list action. It is read only when the list nonce is valid
         // (the same tz_sem_actions_booking nonce that the list branches check before they call this method).
         // Unslash once, then sanitise before the value is used.
@@ -390,42 +396,13 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
         // Length cap applies to the sanitised reason that would be stored.
         $tzsem_reason_nonce_ok = $tzsem_reason_read_ok && strlen( $tzsem_cancel_reason ) <= 1000;
         $tzsem_cancel_reason = $tzsem_reason_nonce_ok ? $tzsem_cancel_reason : '';
-        $tzsem_reason_is_string = $tzsem_reason_nonce_ok;
-        $tzsem_has_reason = $tzsem_reason_nonce_ok && '' !== $tzsem_cancel_reason;
-        for($tzsem_k=0; $tzsem_k<$countapps; $tzsem_k++)
-            if (($indexonly == '-1' || $indexonly == $tzsem_k) && (!isset($tzsem_posted_data["apps"][$tzsem_k]["cancelled"]) || $tzsem_posted_data["apps"][$tzsem_k]["cancelled"] != $status || $tzsem_has_reason))
-            {
-                 if (!isset($tzsem_posted_data["apps"][$tzsem_k]["cancelled"]) || $tzsem_posted_data["apps"][$tzsem_k]["cancelled"] != $status)
-                     $status_changed = true;
-                 $tzsem_posted_data["apps"][$tzsem_k]["cancelled"] = $status;
-                 $tzsem_posted_data["app_status_".($tzsem_k+1)] = $status;
-                 if ($tzsem_reason_is_string)
-                 {
-                     $tzsem_posted_data["apps"][$tzsem_k]["cancelreason"] = $tzsem_cancel_reason;
-                     $tzsem_posted_data["app_cancelreason_".($tzsem_k+1)] = $tzsem_posted_data["apps"][$tzsem_k]["cancelreason"];
-                 }
-                 $something_changed = true;
-            }
-        if ($something_changed)
-        {
-            $tzsem_posted_data = serialize($tzsem_posted_data);
-            $update_result = $wpdb->update(
-                $tzsem_table,
-                array( 'posted_data' => $tzsem_posted_data ),
-                array( 'id' => $id, 'company_id' => $tzsem_local_company ),
-                array( '%s' ),
-                array( '%d', '%d' )
-            );
-            if ( false === $update_result ) { return false; }
-            if ( $update_result > 0 ) {
-                do_action( 'tzsem_update_status', $id, $status );
-            }
-            if ( $status_changed && $update_result > 0 ) {
-                do_action( 'tzsem_booking_status_persisted', $id, $status, $indexonly );
-            }
-            return $update_result > 0;
-        }
-        return false;
+        require_once __DIR__ . '/includes/class-tzsem-local-status-transaction.php';
+        $result = TZSEM_Local_Status_Transaction::mutate( $wpdb, $this, (int) $id, (int) $tzsem_local_company,
+            $status, (int) $indexonly, $tzsem_reason_nonce_ok ? $tzsem_cancel_reason : null, null, $expected_pending_revision );
+        if ( empty( $result['ok'] ) || empty( $result['changed'] ) ) { return false; }
+        do_action( 'tzsem_update_status', $id, $status );
+        if ( ! empty( $result['status_changed'] ) ) { do_action( 'tzsem_booking_status_persisted', $id, $status, $indexonly ); }
+        return true;
     }
 
 
@@ -2377,6 +2354,11 @@ public function render_form_admin( $atts ) {
             $tzsem_local_params,
             $tzsem_intake_mode
         );
+        // If rollback and connection closure are not acknowledged, the authority lock is retained.
+        // Retain the capacity frame too, so a later writer cannot check stale availability before authority.
+        if ( ! empty( $tzsem_create_result['authority_unresolved'] ) && $this instanceof TZSEM_Scheduling_Plugin ) {
+            $this->retain_capacity_reservation();
+        }
         if ( 'failed' === $tzsem_create_result['status'] && '' !== $tzsem_upload_token ) {
             // Only a definitive pre-commit failure permits discarding staged bytes.
             TZSEM_Booking_Uploads::discard( $tzsem_upload_token );

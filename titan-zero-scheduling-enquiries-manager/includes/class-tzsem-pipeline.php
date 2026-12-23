@@ -3,9 +3,15 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-pipeline-rules.php';
+require_once __DIR__ . '/class-tzsem-booking-outcome-tasks.php';
 require_once __DIR__ . '/class-tzsem-stored-data.php';
 require_once __DIR__ . '/class-tzsem-capacity-lock.php';
 require_once __DIR__ . '/class-tzsem-connected-booking.php';
+require_once __DIR__ . '/class-tzsem-smart-task-outbox.php';
+require_once __DIR__ . '/class-tzsem-transaction-storage.php';
+require_once __DIR__ . '/class-tzsem-booking-capacity-reader.php';
+require_once __DIR__ . '/class-tzsem-scheduling.php';
+require_once __DIR__ . '/class-tzsem-calendar.php';
 require_once __DIR__ . '/class-tzsem-pipeline-notification-outbox.php';
 require_once __DIR__ . '/class-tzsem-workspace-customer-owner.php';
 require_once __DIR__ . '/agents/class-tzsem-orchestrator.php';
@@ -167,6 +173,7 @@ final class TZSEM_Pipeline {
         try {
         $capacity = self::capacity( $formid, $date, $slot );
         $taken    = self::occupied_count( $formid, $date, $slot, 0 );
+        if ( PHP_INT_MAX === $taken || $capacity < 1 ) { return self::fail('availability_unavailable'); }
         if ( ! TZSEM_Pipeline_Rules::fulfilment( array( 'occupied' => $taken, 'capacity' => $capacity ) )['ok'] ) {
             return self::fail( 'slot_taken' );
         }
@@ -256,6 +263,9 @@ final class TZSEM_Pipeline {
 
         $lock = TZSEM_Capacity_Lock::acquire( $wpdb, $facts['formid'] );
         if ( false === $lock ) { return self::fail( 'busy' ); }
+        $authority = TZSEM_Connected_Booking::lock_local_forms( $wpdb, array( $facts['formid'] ) );
+        if ( false === $authority ) { TZSEM_Capacity_Lock::release( $wpdb, $lock ); return self::fail( 'local_authority_unavailable' ); }
+        $safe_unlock = true;
         try {
         // The state and slot observed before the mutex may be stale after waiting.
         $locked_row = self::row( $id );
@@ -265,17 +275,27 @@ final class TZSEM_Pipeline {
             return self::fail( 'bad_transition' );
         }
         $facts = $locked_facts;
-        $check = TZSEM_Pipeline_Rules::fulfilment( array(
-            'occupied' => self::occupied_count( $facts['formid'], $facts['date'], $facts['slot'], $id ),
-            'capacity' => self::capacity( $facts['formid'], $facts['date'], $facts['slot'] ),
-        ) );
+        $parts=TZSEM_Pipeline_Rules::split_slot($facts['slot']);
+        try {
+            if ( null===$parts || TZSEM_Pipeline_Rules::duration_minutes($parts['start'],$parts['end'])===null ||
+                 TZSEM_Calendar::instant($facts['date'].' '.$parts['start'].':00',wp_timezone()) <= time() ||
+                 TZSEM_Calendar::instant($facts['date'].' '.$parts['end'].':00',wp_timezone()) -
+                 TZSEM_Calendar::instant($facts['date'].' '.$parts['start'].':00',wp_timezone()) !== $facts['duration']*60 ) { return self::fail('slot_unavailable'); }
+        } catch(Throwable $error) { return self::fail('slot_unavailable'); }
+        $occupied = self::occupied_count( $facts['formid'], $facts['date'], $facts['slot'], $id );
+        $capacity = self::capacity( $facts['formid'], $facts['date'], $facts['slot'] );
+        if ( PHP_INT_MAX === $occupied || $capacity < 1 ) { return self::fail('availability_unavailable'); }
+        $check = TZSEM_Pipeline_Rules::fulfilment( array( 'occupied'=>$occupied, 'capacity'=>$capacity ) );
         if ( ! $check['ok'] ) {
             return self::fail( 'slot_taken' );
         }
         return self::transactional_decision( $id, TZSEM_Pipeline_Rules::APPROVED,
-            0 === strpos( (string) $actor, 'specialist:' ) ? 'specialist' : 'staff', $actor, $reason, '' );
+            0 === strpos( (string) $actor, 'specialist:' ) ? 'specialist' : 'staff', $actor, $reason, '', $facts, $safe_unlock );
         } finally {
-            TZSEM_Capacity_Lock::release( $wpdb, $lock );
+            if ( $safe_unlock ) {
+                TZSEM_Connected_Booking::unlock_forms( $wpdb, $authority );
+                TZSEM_Capacity_Lock::release( $wpdb, $lock );
+            }
         }
     }
 
@@ -288,6 +308,7 @@ final class TZSEM_Pipeline {
         if ( ! TZSEM_Pipeline_Rules::can_move( $row->state, TZSEM_Pipeline_Rules::REJECTED ) ) { return self::fail( 'bad_transition' ); }
         $lock = TZSEM_Capacity_Lock::acquire( $wpdb, (int) $row->formid );
         if ( false === $lock ) { return self::fail( 'busy' ); }
+        $safe_unlock = true;
         try {
             $locked_row = self::row( $id );
             if ( ! $locked_row || (int) $locked_row->formid !== (int) $row->formid ||
@@ -295,9 +316,9 @@ final class TZSEM_Pipeline {
                 return self::fail( 'bad_transition' );
             }
             return self::transactional_decision( $id, TZSEM_Pipeline_Rules::REJECTED,
-                'staff', $actor, $reason, 'Rejected' );
+                'staff', $actor, $reason, 'Rejected', null, $safe_unlock );
         } finally {
-            TZSEM_Capacity_Lock::release( $wpdb, $lock );
+            if ( $safe_unlock ) { TZSEM_Capacity_Lock::release( $wpdb, $lock ); }
         }
     }
 
@@ -493,37 +514,74 @@ final class TZSEM_Pipeline {
         }
     }
 
-    /** Active bookings in the same slot, not counting $exclude_id. Pending and Attended count as occupied. */
-    public static function occupied_count( $formid, $date, $slot, $exclude_id = 0 ) {
+    /**
+     * Pipeline appointments have a legacy calendar-wide identity, not a configured service ID.
+     * Use the most conservative configured buffers/capacity across that calendar instead of
+     * pretending exact slot strings are the occupancy boundary.
+     */
+    private static function calendar_facts( $formid, $company ) {
         global $wpdb;
-        // Public capacity checks may run without an interactive Workspace session.
-        // Resolve the company from the authoritative calendar row, never from an untrusted request.
-        $company = TZSEM_Scoped_Store::company_for_form( (int) $formid );
-        if ( $company < 1 ) { return PHP_INT_MAX; }
-        $active_company = TZSEM_Scoped_Store::company_id();
-        if ( $active_company > 0 && $active_company !== $company ) { return PHP_INT_MAX; }
-        $rows = $wpdb->get_results( $wpdb->prepare(
-            'SELECT id, posted_data FROM %i WHERE formid = %d AND company_id = %d AND posted_data LIKE %s ORDER BY id DESC LIMIT %d',
-            $wpdb->prefix . self::MESSAGES, (int) $formid, $company, '%' . $wpdb->esc_like( $date ) . '%', self::SCAN_LIMIT
-        ) );
-        $count = 0;
-        foreach ( (array) $rows as $row ) {
-            if ( (int) $row->id === (int) $exclude_id ) { continue; }
-            $data = TZSEM_Stored_Data::decode_booking( (string) $row->posted_data );
-            if ( ! is_array( $data ) || empty( $data['apps'] ) || ! is_array( $data['apps'] ) ) { continue; }
-            foreach ( $data['apps'] as $app ) {
-                if ( ! is_array( $app ) ) { continue; }
-                if ( ( $app['date'] ?? '' ) !== $date || ( $app['slot'] ?? '' ) !== $slot ) { continue; }
-                if ( TZSEM_Scheduling_Rules::is_occupied_status( (string) ( $app['cancelled'] ?? '' ) ) ) { $count++; }
-            }
-        }
-        return $count;
+        $raw = $wpdb->get_var( $wpdb->prepare( 'SELECT form_structure FROM %i WHERE id=%d AND company_id=%d',
+            $wpdb->prefix . TZSEM_Tables::FORMS, (int)$formid, (int)$company ) );
+        if ( ! is_string($raw) || ! empty($wpdb->last_error) ) { return null; }
+        $form = json_decode($raw);
+        if ( ! is_array($form) || ! isset($form[0]) || ! is_array($form[0]) ) { return null; }
+        try {
+            $map = TZSEM_Scheduling::configuration($form[0]);
+            $before=0; $after=0; $capacity=1000;
+            foreach($map as $field){foreach($field['services'] as $service){
+                $before=max($before,$service['pb']); $after=max($after,$service['pa']); $capacity=min($capacity,$service['capacity']);
+            }}
+            return array('before'=>$before,'after'=>$after,'capacity'=>$capacity);
+        } catch (Throwable $error) { return null; }
     }
 
-    /** Places in a slot, between 1 and 1000. */
+    /** Peak overlapping occupancy, not just equal slot strings. Read every page; unknown storage fails closed. */
+    public static function occupied_count( $formid, $date, $slot, $exclude_id = 0 ) {
+        $company = (int) TZSEM_Scoped_Store::company_for_form( (int) $formid );
+        $active_company = (int) TZSEM_Scoped_Store::company_id();
+        if ( $company < 1 || ( $active_company > 0 && $active_company !== $company ) ) { return PHP_INT_MAX; }
+        $facts = self::calendar_facts($formid,$company);
+        if ( null === $facts ) { return PHP_INT_MAX; }
+        $rows = TZSEM_Booking_Capacity_Reader::all_for_calendar((int)$formid,$company);
+        if ( ! is_array($rows) ) { return PHP_INT_MAX; }
+        try {
+            $candidate=TZSEM_Scheduling::interval($date,$slot,$facts['before'],$facts['after']);
+            $events=array();
+            foreach($rows as $row){
+                if ((int)$row->id===(int)$exclude_id){continue;}
+                $data=TZSEM_Stored_Data::decode_booking((string)$row->posted_data);
+                if (!is_array($data)){return PHP_INT_MAX;}
+                if (!array_key_exists('apps',$data)){continue;}
+                if (!is_array($data['apps'])){return PHP_INT_MAX;}
+                foreach($data['apps'] as $app){
+                    if (!is_array($app)){return PHP_INT_MAX;}
+                    $locked=array_key_exists('lock',$data);
+                    // Only explicit release states relinquish capacity; unknown extensions are conservative.
+                    if (!$locked && in_array($app['cancelled']??'',array('Cancelled','Cancelled by customer','Rejected'),true)){continue;}
+                    $range=TZSEM_Scheduling::interval($app['date']??null,$app['slot']??null,$facts['before'],$facts['after']);
+                    $start=max($range['start'],$candidate['start']);$end=min($range['end'],$candidate['end']);
+                    if ($start >= $end){continue;}
+                    $q=$app['quant']??($app['quantity']??1);
+                    if ($locked || (-1===(int)($app['serviceindex']??0)&&''===($app['field']??''))){return 1000;}
+                    $quantity=TZSEM_Scheduling::integer($q,1,100000);
+                    if (null===$quantity){return PHP_INT_MAX;}
+                    $events[$start]=($events[$start]??0)+$quantity; $events[$end]=($events[$end]??0)-$quantity;
+                }
+            }
+            ksort($events,SORT_NUMERIC);$count=0;$peak=0;
+            foreach($events as $change){$count+=$change;$peak=max($peak,$count);}
+            return $peak;
+        } catch(Throwable $error){return PHP_INT_MAX;}
+    }
+
+    /** Explicit pipeline policy may be more restrictive, never more permissive than configured service capacities. */
     public static function capacity( $formid, $date, $slot ) {
+        $company=(int)TZSEM_Scoped_Store::company_for_form((int)$formid);
+        $facts=$company>0?self::calendar_facts($formid,$company):null;
+        if(null===$facts){return 0;}
         $capacity = (int) apply_filters( 'tzsem_pipeline_slot_capacity', 1, (int) $formid, $date, $slot );
-        return max( 1, min( 1000, $capacity ) );
+        return max(1,min($facts['capacity'],1000,$capacity));
     }
 
     /**
@@ -585,20 +643,34 @@ final class TZSEM_Pipeline {
     }
 
     /** Apply calendar/state/event changes as one database commit; publish hooks only after COMMIT. */
-    private static function transactional_decision( $id, $to, $stage, $actor, $reason, $status ) {
+    private static function transactional_decision( $id, $to, $stage, $actor, $reason, $status, $approval_facts, &$safe_unlock ) {
         global $wpdb;
-        if ( ! self::decision_storage_ready() ) { return self::fail( 'transaction_storage_required' ); }
-        if ( false === $wpdb->query( 'START TRANSACTION' ) ) { return self::fail( 'transaction_unavailable' ); }
+        $approving = TZSEM_Pipeline_Rules::APPROVED === $to;
+        if ( ! self::decision_storage_ready() || ( $approving && (
+             ! TZSEM_Smart_Task_Outbox::schema_ready() ||
+             ! TZSEM_Transaction_Storage::require_innodb( array( TZSEM_Smart_Task_Outbox::table() ), $wpdb ) ) ) ) { return self::fail( 'transaction_storage_required' ); }
         $committed = false;
+        $commit_attempted = false;
         $from = '';
         try {
+            if ( false === $wpdb->query( 'START TRANSACTION' ) || ! empty($wpdb->last_error) ) { return self::fail( 'transaction_unavailable' ); }
             $row = self::row( $id );
             if ( ! $row || ! TZSEM_Pipeline_Rules::can_move( $row->state, $to ) ) {
                 return self::fail( 'bad_transition' );
             }
             $from = (string) $row->state;
-            if ( null === self::calendar_snapshot( $id ) ) { return self::fail( 'unreadable' ); }
-            if ( ! self::set_calendar_status( $id, $status, 'Rejected' === $status ? $reason : '' ) ) {
+            $snapshot = self::calendar_snapshot( $id );
+            if ( null === $snapshot ) { return self::fail( 'unreadable' ); }
+            $calendar = TZSEM_Stored_Data::decode_booking( $snapshot->posted_data );
+            // The capacity check was performed under the form lock for exactly this pending appointment.
+            // Never restore a cancelled/edited/ambiguous appointment or mark a different slot as confirmed.
+            if ( $approving && ( ! is_array( $approval_facts ) ||
+                 (int) $snapshot->formid !== (int) $approval_facts['formid'] ||
+                 ! isset( $calendar['apps'] ) || ! is_array( $calendar['apps'] ) || array_keys( $calendar['apps'] ) !== array( 0 ) ||
+                 'Pending' !== ( $calendar['apps'][0]['cancelled'] ?? null ) ||
+                 $approval_facts['date'] !== ( $calendar['apps'][0]['date'] ?? null ) ||
+                 $approval_facts['slot'] !== ( $calendar['apps'][0]['slot'] ?? null ) ) ) { return self::fail( 'bad_transition' ); }
+            if ( ! self::set_calendar_status( $id, $snapshot->posted_data, $status, 'Rejected' === $status ? $reason : '' ) ) {
                 return self::fail( 'save_failed' );
             }
             // move() persists the state and event within the same transaction.
@@ -611,15 +683,25 @@ final class TZSEM_Pipeline {
             if ( ! TZSEM_Pipeline_Notification_Outbox::stage( $company, (int) $id, $from, $to, $stage, $status, (string) $reason ) ) {
                 return self::fail( 'notification_stage_failed' );
             }
-            if ( false === $wpdb->query( 'COMMIT' ) ) { return self::fail( 'commit_outcome_unknown' ); }
+            if ( $approving && ! TZSEM_Booking_Outcome_Tasks::stage_approval( (int) $company, (int) $id ) ) {
+                return self::fail( 'confirmation_stage_failed' );
+            }
+            $commit_attempted = true;
+            if ( false === $wpdb->query( 'COMMIT' ) || ! empty($wpdb->last_error) ) { return self::fail( 'commit_outcome_unknown' ); }
             $committed = true;
         } catch ( Throwable $error ) {
-            return self::fail( 'transaction_failed' );
+            return self::fail( $commit_attempted ? 'commit_outcome_unknown' : 'transaction_failed' );
         } finally {
-            if ( ! $committed ) { $wpdb->query( 'ROLLBACK' ); }
+            if ( ! $committed && ! TZSEM_Transaction_Storage::rollback_acknowledged_or_close( $wpdb ) ) {
+                $safe_unlock = false;
+                return self::fail( 'commit_outcome_unknown' );
+            }
         }
         // Do not invoke untracked hooks directly; the queue is recoverable after a crash.
-        TZSEM_Pipeline_Notification_Outbox::schedule();
+        try { TZSEM_Pipeline_Notification_Outbox::schedule(); } catch ( Throwable $ignored ) { /* Hourly recovery remains. */ }
+        if ( $approving ) {
+            try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) { /* Committed; hourly recovery can dispatch. */ }
+        }
         return array( 'ok' => true, 'state' => $to );
     }
 
@@ -628,21 +710,20 @@ final class TZSEM_Pipeline {
         global $wpdb;
         $company = TZSEM_Scoped_Store::company_id();
         if ( $company < 1 || (int) $id < 1 ) { return null; }
-        $raw = $wpdb->get_var( $wpdb->prepare(
-            'SELECT posted_data FROM %i WHERE id = %d AND company_id = %d',
+        $snapshot = $wpdb->get_row( $wpdb->prepare(
+            'SELECT formid, posted_data FROM %i WHERE id = %d AND company_id = %d FOR UPDATE',
             $wpdb->prefix . self::MESSAGES, (int) $id, $company
         ) );
-        return is_string( $raw ) && is_array( TZSEM_Stored_Data::decode_booking( $raw ) ) ? $raw : null;
+        return is_object( $snapshot ) && empty( $wpdb->last_error ) && is_string( $snapshot->posted_data ) && is_array( TZSEM_Stored_Data::decode_booking( $snapshot->posted_data ) ) ? $snapshot : null;
     }
 
     /** Writes the calendar status on the booking's only appointment. Status hooks run from the outbox, not here. */
-    private static function set_calendar_status( $id, $status, $cancelreason = '' ) {
+    private static function set_calendar_status( $id, $raw, $status, $cancelreason = '' ) {
         global $wpdb;
         $table = $wpdb->prefix . self::MESSAGES;
         // Company isolation: only this company's booking is read and written.
         $company = TZSEM_Scoped_Store::company_id();
         if ( $company < 1 ) { return false; }
-        $raw   = $wpdb->get_var( $wpdb->prepare( 'SELECT posted_data FROM %i WHERE id = %d AND company_id = %d', $table, (int) $id, $company ) );
         $data  = TZSEM_Stored_Data::decode_booking( (string) $raw );
         if ( ! is_array( $data ) || empty( $data['apps'][0] ) || ! is_array( $data['apps'][0] ) ) { return false; }
 
@@ -653,7 +734,7 @@ final class TZSEM_Pipeline {
             $data['apps'][0]['cancelreason'] = $cancelreason;
             $data['app_cancelreason_1']      = $cancelreason;
         }
-        $saved = $wpdb->update( $table, array( 'posted_data' => serialize( $data ) ), array( 'id' => (int) $id, 'company_id' => $company, 'posted_data' => $raw ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- The calendar stores bookings this way.
+        $saved = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET posted_data=%s WHERE id=%d AND company_id=%d AND BINARY posted_data=BINARY %s', $table, serialize( $data ), (int) $id, $company, $raw ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- The calendar stores bookings this way.
         if ( 1 !== (int) $saved ) { return false; }
         return true;
     }

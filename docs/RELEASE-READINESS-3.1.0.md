@@ -1,6 +1,6 @@
 # 3.1.0 release readiness report and threat model (#533, for #543)
 
-> Historical candidate report: the exact run/hash evidence below describes the earlier 3.1.0 candidate, not the consolidated candidate. Current commercial scope is customer-funded AI only (BYOK), Assistant A$79/month, Agent Team A$199/month AUD, no included AI calls or usage credits; paid sales stay closed pending separate release approval. Current photo containment and data-rights gates are in [PHOTO-STORAGE-RELEASE-GATE.md](PHOTO-STORAGE-RELEASE-GATE.md).
+> Engineering evidence updated 2026-12-23. The original candidate tables and measured diff are retained as history, not proof for a different ZIP. The safe follow-up below does not activate paid sales, managed AI, quote handoff, voice expansion or the default-off local waitlist. The implemented Free boundary remains local; the owner-approved shared managed-plan policy needs its separate implementation and release gates. Current photo containment and data-rights gates are in [PHOTO-STORAGE-RELEASE-GATE.md](PHOTO-STORAGE-RELEASE-GATE.md).
 
 Recorded 2026-12-23 by agent 5 (Claude). This is an engineering record of the Free plugin release candidate. It is not
 owner acceptance, WordPress.org approval, a security audit or a release. Jason's own steps (accept #609, the release
@@ -9,7 +9,7 @@ go-ahead and the WordPress.org submission) stay with him.
 It replaces, for 3.1.0, the November records in `THREAT-MODEL.md`, `THREAT-MODEL-AND-READINESS.md` and
 `RELEASE-READINESS-340.md`. Those stay as history.
 
-## 1. Candidate
+## 1. Earlier candidates (historical)
 
 | Item | Value |
 |---|---|
@@ -24,39 +24,72 @@ It replaces, for 3.1.0, the November records in `THREAT-MODEL.md`, `THREAT-MODEL
 | CI run | [Tests run 51206440593](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51206440593): 22 of 22 jobs passed |
 | Candidate with this PR's photo upload fix (head `f2b9ccb`) | ZIP sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`, [run 51212263075](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51212263075): 22 of 22 jobs, Plugin Check 0 errors and 0 warnings |
 
-The CI builder stamps a fixed file time, so its hash depends only on the plugin files. Confirmed after the merge: on
+The earlier CI builder stamped a fixed file time. Reproduction must also use the same ZIP timezone and tooling. Confirmed after the historical merge: on
 main `3159113` the [clean-install job](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51215255297/job/158192427728)
 printed the same `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f` (upgrade checks 93 passed, 0
-failed), and a local build of `3159113` matches. That hash is the release candidate unless the plugin folder changes.
+failed), and a local build of `3159113` matched in the same environment. That historical hash is superseded by the newer source.
 
 The two builders pack the same 814 files with identical content (checked with `diff -r` on both extracted trees). Their
 archive hashes differ because they stamp different file times (fixed 2026-01-01 against the commit time) and use
 different compression levels. CI installs, browser-tests and Plugin-Checks the archive from `tools/release/build-zip.sh`,
 so that archive and its hash are the candidate. See open item 3.
 
-## 2. Verdict
+## 2. Current engineering evidence and release gates
 
-Close to ready. Two items block the release and one needs Jason's word:
+**Not launched.** PR #633 merged to main `afce33f0ab29d16ca6e53f9f37d8c079342d7830`,
+tree `ee494feb117b5a1793ae8ad995427bfb593b1abc`. Its exact hosted [Tests run 51258624226](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51258624226)
+passed 22/22 and [Smart setup browser run 51258624230](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51258624230) passed.
+The already-merged #640 paid-no-voice boundary test is retained byte-for-byte. The later safe follow-up remains a
+separate candidate requiring its own hosted checks and review.
 
-1. **Blocker, fixed in this PR:** Plugin Check reports 1 ERROR row on the candidate (0 warnings):
-   `Generic.PHP.ForbiddenFunctions.Found`, `move_uploaded_file()` in `includes/class-tzsem-booking-uploads.php` line 293.
-   It appeared with the photo upload change (#623): the run on `31843d9` had 0 errors, the run on `81b3fbf` has 1. The
-   CI job is report-only, so it stayed green. This PR moves the file with `wp_handle_upload()` (which still requires a
-   real HTTP upload), adds runtime checks that a non-uploaded file is refused (M1) and that a real multipart HTTP upload is staged byte
-   for byte in the private folder with no public copy (U1 to U5, `tests/runtime/booking-uploads-http-tests.sh`), and
-   makes the job print ERROR rows. The first fix passed the upload array by value, a fatal error the M1 check caught on
-   every WordPress job; it is corrected.
-   Because this changes the shipped code, the candidate ZIP hash changes once this PR merges; the final hash is the
-   one the clean-install job prints on that merge.
-2. **Blocker, Jason's answer:** the public enquiry form's consent line still reads
-   `[PLACEHOLDER - pending owner review] I agree that my details may be used to reply to this enquiry.`
-   (`includes/class-tzsem-lead-intake.php`). The coordinator has asked Jason for the wording.
-3. **Jason's decision:** customer photos are listed in a privacy export by name, type and size, but the photo files
-   themselves are not included. Erase and delete remove the files.
+- **Consent wording resolved on main.** The localized default enquiry statement in `includes/class-tzsem-lead-intake.php`
+  is the owner's approved wording: “I agree that this business may use the details I provide to receive, manage and
+  respond to my enquiry, including contacting me about it. This does not sign me up for marketing.” The existing
+  consent checkbox and owner override remain, and the configured WordPress privacy policy is linked when available.
+  This is enquiry consent, not marketing enrollment.
+- **Photo containment and privacy export updated.** Local photo booking refuses without a verified dedicated storage
+  directory configured outside the webroot, WordPress installation and uploads tree. Connected photo submissions refuse
+  rather than silently discard attachments. Genuine PHP uploads are copied and verified privately without general
+  media-upload filters. An uncertain database or receipt outcome retains recoverable bytes instead of reporting success.
+  The WordPress privacy exporter includes bounded verified original Base64 bytes and digest. Scoped erase and opt-in
+  uninstall fail closed when storage cannot be safely erased. Existing public-root stores require deliberate
+  administrator remediation and verified no-public-alias configuration; see the photo-storage release gate.
+- **Plugin Check evidence.** The merged #633 report contained five missing translator-comment errors and eight
+  warnings (report-only CI). The independently repeated comment-only correction on the same official Plugin Check
+  2.2.0 scanner changed five errors to zero; the eight existing warnings were unchanged. Four further translator
+  comments in the follow-up's dormant waitlist source were added after the same i18n sniff reproduced those errors.
+  The repeat sniff on all 23 changed PHP source paths reported zero errors. The complete official Plugin Check
+  2.2.0 scan of the final UTC package identified below then reported **0 ERROR, 8 WARNING**. The warning identities
+  are unchanged from the comment-only baseline: booking-upload request-method/input/nonce static advisories and
+  connected-booking admin's scoped direct-query/no-cache advisories. They remain visible for release review.
+  This report is engineering evidence, not WordPress.org acceptance or submission.
+- **Safe follow-up, locally verified.** Runtime-equivalent tree `75a86e4260e2b58d1adbac4fd04d8616c0155eee`
+  passed a fresh installed WordPress/MariaDB ordered regression (68 steps, 1,347 PASS lines, zero failing steps),
+  including automatic-cancellation timer and exact-revision races, admin/invoicing approval receipts, accepted-mail
+  outcome accounting, photo privacy, and destructive opt-in uninstall (last, on the disposable site). All 122
+  standalone harness files and 11 additional harness files passed with native PHP 8.4, including SQLite privacy;
+  PHP 7.4.33 parsed all 550 PHP files without errors. Actual 3.0.128 → 3.1.0 → 3.0.128 single-site
+  upgrade/downgrade with customer journeys passed 78/78, and the two-site network passed 69/69; no gaps.
+  Synthetic paid tenant cost simulation passed 12/12; no
+  actual model, mail, telephony or external provider calls were made. The local waitlist is held **off by default**:
+  there is no new public action or owner offering route without explicit configuration opt-in. The disposable
+  fixture verified both disabled and enabled behavior, restored the default, and proved existing lawful records
+  remain exportable/erasable without affecting another customer. It is not a launch announcement.
+- **Exact package.** With `TZ=UTC` and the default fixed source timestamp, both normal builders and a repeat
+  build produced SHA-256 `754b73525a118d7fc2338b77358a484b0d5eacdf220dcfc6e6978a814764e197`.
+  The official scan uses that UTC ZIP. The reproducible-package check found no development files and included
+  the required license/provenance notices. Info-ZIP timestamps are timezone-dependent: a separate repeat in the
+  inherited AEDT environment was byte-identical within that environment but had a different ZIP hash
+  (`313febfb5f155a8e8a091820cc69647adda3d133f9a223e955c779283bcba3ad`). Do not compare package hashes
+  across timezones or claim cross-timezone byte reproducibility. The docs-only readiness update is outside the
+  packaged plugin folder and does not change its ZIP bytes.
 
-Everything else below passes on the candidate or is outside the Free release.
+The remaining release gates are the exact follow-up's hosted matrix and review of the eight existing advisory warnings,
+the hosting and privacy operator prerequisites above, and the owner's separate acceptance/submission decisions.
+No WordPress.org approval, production deployment, paid sales activation or managed/voice/quote activation is
+claimed by this engineering evidence.
 
-## 3. Evidence on the candidate (run 51206440593)
+## 3. Historical evidence on the earlier candidate (run 51206440593)
 
 | Area | Result |
 |---|---|
@@ -70,7 +103,7 @@ Everything else below passes on the candidate or is outside the Free release.
 | Photo uploads (#623): unit 35 checks, WordPress runtime suite | pass |
 | DB integration (MariaDB 10.11) | pass |
 | Screen check at five widths and by keyboard, 44 screens (#558, PR #622) | report-only, ran; fixes from it merged in #622 |
-| Plugin Check on the candidate ZIP | **1 ERROR, 0 WARNING** (see verdict 1) |
+| Plugin Check on that historical candidate ZIP | **1 ERROR, 0 WARNING** (the historical upload implementation was subsequently replaced; see current evidence in section 2) |
 
 Opt-in uninstall wipe runs last on each site in its own process. Branch protection on `main` could not be read from this
 session.
@@ -81,15 +114,16 @@ session.
 
 - Bookings and their posted data: name, contact details, notes, service address, and now customer photos.
 - Customer records, scoped by company id.
-- Calendar capacity (oversell protection) and waitlists.
+- Calendar capacity (oversell protection) and retained waitlist records; new local waitlist entry/offering is held off by default.
 - Customer links: cancel, reschedule and portal sign-in links, and portal sessions.
 - Staff actions: bookings, settings, staff access, exports, Smart Tasks.
 - Secrets: missed-call inbound secret and any optional Twilio or hosted-service credential, held server side.
 
 ### Who can reach the plugin
 
-- Anonymous visitors: booking page, enquiry form, photo upload on the booking and quote forms, cancel and reschedule
-  links, waitlist, portal sign-in, guided booking step.
+- Anonymous visitors: booking page, enquiry form, photo upload on supported local booking forms with verified
+  private storage, cancel and reschedule links, portal sign-in, guided booking step. New local waitlist visitor
+  entry is not registered by default; quote handoff is separately gated.
 - Customers holding a link or a portal session.
 - Logged-in WordPress users: staff, administrators, subscribers.
 - Outside systems, only where the owner sets them up: signed missed-call and SMS callbacks, Twilio status callbacks,
@@ -101,9 +135,9 @@ session.
 |---|---|---|---|
 | Public enquiry form | Spam, forged company, repeat submits | Nonce, honeypot, consent required, one enquiry per address per company per minute, company must resolve | `tests/unit/test-rate-limit.php`; clean ZIP consented enquiry |
 | Public booking form | Two customers take one slot | Per-calendar capacity lock, occupancy recounted under the lock, `slot_taken` refusal | oversell-http 6/0; slot-holds 5/0 |
-| Photo upload (new, #623) | Script or oversized file uploaded; photo read by someone else; folder listing exposes photos | JPEG, PNG and WebP only, checked by content (`getimagesize`) and extension, 5 files of 5 MB; one bad file refuses the submission. Files staged privately and discarded if the booking save fails. Stored under `uploads/tzsem-private-<random>/b-<keyed hash>/<random>.upload` with Apache and IIS deny rules and empty index files in every folder. Staff open a photo through admin-post with `tz_sem_access`, a nonce bound to booking and file, and a business-scoped booking lookup; served as an attachment with `nosniff` and a sandbox CSP | `tests/unit/booking-uploads-tests.php` (35); `tests/runtime/booking-uploads-wp-tests.php` |
+| Photo upload (new, #623) | Script or oversized file uploaded; photo read by someone else; folder listing exposes photos | JPEG, PNG and WebP only, checked by content and extension, up to 5 files of 5 MB per supported multiple-file field. Genuine PHP uploads are copied and hash-verified in a dedicated configured non-webroot store. A definite pre-commit failure permits scoped discard; uncertain booking/receipt outcomes retain bytes for review. Staff reads require booking capability, nonce bound to booking/file and business scope; served as attachment with `nosniff` and sandbox CSP. No new public-root intake or generic media hooks. | `tests/unit/booking-uploads-tests.php` (35); `tests/runtime/booking-uploads-wp-tests.php` |
 | Cancel and reschedule links | Forged or replayed link, change to another booking, move into a taken slot | HMAC token bound to booking id, e-mail, version and expiry; POST nonce; compare-and-swap; shared capacity lock | customer-cancel-http 12/0, customer-reschedule-http 18/0 |
-| Customer portal and waitlist | Session switch, one client reading another's bookings, forged requests | New sign-in ends the older session; 2-hour sessions; reads by session e-mail and company; CSRF checks | portal-csrf-wp 22/0; waitlist and portal forgery tests (#619) |
+| Customer portal and retained waitlist records | Session switch, one client reading another's bookings, forged requests | New sign-in ends the older session; 2-hour sessions; reads by session e-mail and company; CSRF checks. New waitlist visitor/owner offering routes absent by default; privacy rights remain. | portal-csrf-wp and local disabled/enabled waitlist fixture |
 | Customer records | Cross-company read | Exact integer company match | `tests/unit/test-customer-record-exposure.php` |
 | Admin screens, admin-post, REST | Subscriber or anonymous reads or changes data | Capability and nonce on every admin-post handler; `permission_callback` on every REST route; refusals answer 403 | HTTP auth tests; staff-access-runtime 33/0; `test-rest-ajax-authz-inventory.php` |
 | Signed callbacks (missed-call, Twilio, telephony) | Forged or replayed request | HMAC in the permission step, five-minute window, one atomic claim per signature | concurrent replay test; webhook adversarial tests |
@@ -114,16 +148,15 @@ session.
 
 ### Known gaps, not blocking unless Jason says so
 
-- On Nginx (and any server that ignores `.htaccess` and `web.config`), photo files rely on unguessable folder and file
-  names and the empty index files; the deny rules do not apply there. No file has a public link.
+- Deployment administrators must verify the configured private photo location cannot be reached through any web-server alias.
+  Random names or `.htaccess`/`web.config` alone are not sufficient. Existing public-root stores require deliberate
+  scoped migration; no automatic deletion or migration is claimed.
 - Photo upload checks content with `getimagesize`, not a full image re-encode.
-- Photos are moved with WordPress's `wp_handle_upload()`, so other plugins' `wp_handle_upload_prefilter` and
-  `wp_handle_upload` filters also see each customer photo (for example an image optimiser). WordPress offers no
-  argument to skip those filters. The plugin still keeps the photo only at its own private path and name, and removes
-  any file the handler put anywhere else.
-- On multisite, WordPress's network upload checks (maximum upload size and site storage quota) can also refuse a
-  photo, because the photo now goes through WordPress's upload handler. A refused photo refuses the booking, as with
-  any other bad photo. This has not been tested on a network with low limits.
+- Unmatched staged bytes without a confirmed booking cannot automatically be attributed to a customer or erased:
+  the operator must reconcile evidence and retention. The exact stored receipt is used for confirmed booking review.
+- Local photo storage does not go through general WordPress media upload hooks. Hosting capacity and actual
+  private storage permissions/limits must be verified, including on a multisite installation.
+
 - No rate limit on the public guided-booking step or the cancel-assistant route. Neither makes a remote call.
 - The outgoing webhook keeps its version 1 signature, which does not cover the timestamp; receivers should check the
   version 2 header.
@@ -133,21 +166,26 @@ session.
 
 ## 5. Tested downgrade and rollback
 
-Every runtime job upgrades a seeded 3.0.128 site (bookings and AI history) to 3.1.0, runs the customer journeys on the
-upgraded site, then goes back to 3.0.128. A two-site network runs the same. Rollback and migrations are documented in
+The hosted #633 runtime jobs upgraded a seeded 3.0.128 site (bookings and AI history) to 3.1.0, ran the customer journeys on the
+upgraded site, then went back to 3.0.128. A two-site network ran the same. The separate follow-up must pass its own upgrade matrix. Rollback and migrations are documented in
 `RELEASE-3.1.0-ROLLBACK-AND-MIGRATIONS.md`.
 
 ## 6. Open items
 
-1. Plugin Check ERROR row from #623: fixed in this PR, 0 errors on run 51212263075. Confirm the ZIP hash on the merge.
-2. Consent wording on the public enquiry form (blocker; Jason's answer).
-3. Two ZIP builders gave two hashes for the same files. Resolved: `scripts/build-package.sh` now writes its archive with
-   `tools/release/build-zip.sh`, both give `87636139…24f60f`, and CI checks they match.
-4. Photo files in the privacy export (Jason's decision).
-5. Branch protection on `main` (Jason's repository setting; not readable from here).
-6. Jason's acceptance of #609 and the release go-ahead on #543, then WordPress.org submission.
+1. The local full official Plugin Check report for the exact UTC cumulative ZIP has 0 errors and eight unchanged
+   advisory warnings. Review those warnings and the separate follow-up's full fresh hosted checks before release.
+   The hosted Plugin Check job is report-only, not WordPress.org approval.
+2. The enquiry consent wording is resolved on main; do not restore a placeholder or shorten the approved statement.
+3. Both package entry points now use the same builder. Use the canonical UTC environment and verify the SHA
+   for each exact release candidate.
+4. Existing public-root photo migration, no-public-alias verification, private storage retention and unresolved
+   receipt handling are operator gates. Keep photo intake fail-closed where those prerequisites are absent.
+5. Branch protection on `main` is not asserted by this evidence.
+6. Owner acceptance and release go-ahead (#609/#543), then WordPress.org submission. Those have not been performed.
+   Managed AI, higher-risk quote handoff, unsupported voice and default-off waitlist activation are separate
+   launch decisions, not part of this safe follow-up.
 
-## 7. Measured diff from 3.0.128 (#389)
+## 7. Historical measured diff from 3.0.128 (#389; earlier candidate only)
 
 Measured with `bash tools/release/measured-diff.sh` on `6a3cb6c`. The base is the v3.0.128 release ZIP read from git
 history (`22dc106^:titan-zero-trades-front-desk-3.0.128-r16.zip`, sha256

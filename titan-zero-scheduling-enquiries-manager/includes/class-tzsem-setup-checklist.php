@@ -21,6 +21,13 @@ final class TZSEM_Setup_Checklist {
 	const MANUAL_OPTION   = 'tzsem_setup_manual';
 	const DISCOVERY_OPTION = 'tzsem_setup_discovery';
 
+	/** WordPress reads a saved boolean true as the string '1' in a later request.
+	 * Do not accept arbitrary truthy values: only the explicit stored opt-in counts.
+	 */
+	public static function stored_opt_in( $value ) {
+		return true === $value || '1' === $value;
+	}
+
 	/**
 	 * Discovery links to optional services. Off by default, and shown only after the administrator opts in AND the
 	 * plugin is in use (see discovery_visible()). Each link opens an admin screen; none asks for registration.

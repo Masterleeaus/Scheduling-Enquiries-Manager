@@ -158,6 +158,12 @@ check( 'connector accepts retention set by the page', $P::normalise_retention( '
 $desc_levels = TZSEM_AI_Services::descriptors()['levels'];
 $html        = render_page();
 check( 'usage section heading renders', false !== strpos( $html, 'Usage and funding terms' ) );
+$activity_source = (string) file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-services-page.php' );
+check( 'legacy immutable reminder task identity is labeled accepted for sending, not delivered',
+    false !== strpos( $activity_source, "'booking.reminder_delivered' => __( 'Reminders accepted for sending'" ) &&
+    false !== strpos( $activity_source, 'recipient delivery is not confirmed' ) &&
+    false === strpos( $activity_source, "'Reminders delivered'" ) );
+
 check( 'assistant usage model renders', false !== strpos( $html, htmlspecialchars( $desc_levels['assistant']['usage_model'], ENT_QUOTES ) ) );
 check( 'agent team usage model renders funding terms without a voice offer', false !== strpos( $html, htmlspecialchars( $desc_levels['agent_team']['usage_model'], ENT_QUOTES ) ) && false !== strpos( $html, 'non-voice communications are customer-funded' ) && false === strpos( $html, 'SMS and voice' ) );
 check( 'free level shows no hosted usage model', false !== strpos( $html, 'No hosted usage model for this level.' ) );

@@ -18,6 +18,7 @@ require_once __DIR__ . '/class-tzsem-central-tenant.php';
 require_once __DIR__ . '/class-tzsem-ai-pairing.php';
 require_once __DIR__ . '/class-tzsem-central-entitlements.php';
 require_once __DIR__ . '/class-tzsem-paid-ai-workspace.php';
+require_once __DIR__ . '/class-tzsem-plan-summary.php';
 
 final class TZSEM_AI_Services_Page {
     const SLUG   = 'tzsem-ai-services';
@@ -190,6 +191,9 @@ final class TZSEM_AI_Services_Page {
             case 'unsigned_paid_refused':
                 /* translators: %s: date and time in UTC */
                 return sprintf( __( 'Supercharged reported a paid plan at %s without a signature, so it was not applied. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
+            case 'unsigned_refused':
+                /* translators: %s: date and time in UTC */
+                return sprintf( __( 'Supercharged answered the plan check at %s without a signature, so the answer was not used. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
             case 'offline':
             case 'rate_limited':
             case 'unavailable':
@@ -370,6 +374,7 @@ final class TZSEM_AI_Services_Page {
                 <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
+            <?php TZSEM_Plan_Summary::render( $payload, $resolved, ! empty( $tenant['connected'] ) ); ?>
             <?php self::render_intelligence_hub( $resolved, $health ); ?>
             <?php self::render_smart_task_activity(); ?>
             <h2><?php esc_html_e( 'Current status', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>

@@ -370,6 +370,8 @@ final class TZSEM_AI_Services_Page {
         echo '<div class="tzsem-table-wrap"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Outcome', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Accepted', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Kept on this site', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Waiting / in progress', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
         foreach ( $labels as $type => $label ) {
             $counts = $summary['types'][$type] ?? array( 'accepted' => 0, 'local' => 0, 'pending' => 0, 'leased' => 0 );
+            // This is historical reporting, not a waitlist offer. Do not advertise a zero-history capability.
+            if ( 'booking.waitlist_filled' === $type && 0 === array_sum( $counts ) ) { continue; }
             echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>' . esc_html( (string) $counts['accepted'] ) . '</td><td>' . esc_html( (string) $counts['local'] ) . '</td><td>' . esc_html( (string) ( $counts['pending'] + $counts['leased'] ) ) . '</td></tr>';
         }
         echo '</tbody></table></div>';

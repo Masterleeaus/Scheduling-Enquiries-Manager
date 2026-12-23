@@ -58,6 +58,14 @@ final class TZSEM_AI_Connector {
     // of sending a request (and reserving another local budget unit) for every visitor.
     const SERVER_HOLD_OPTION = 'tzsem_ai_server_hold';
     const SERVER_MONTH_TZ    = 'Australia/Melbourne'; // the hosted service counts calendar months here
+    // Issue #551: the last signed service_error reason (allowlisted, never the body), for the AI Services screen.
+    const LAST_ERROR_OPTION  = 'tzsem_ai_last_service_error';
+    // Issue #551: an unsigned HTTP 401 on the AI route is confirmed with one plan check before the pairing ends,
+    // at most once per PROBE_INTERVAL seconds. Titan Zero answers 401 on the AI route for a revoked or unknown site
+    // but also for a stale timestamp, a bad signature or a replayed nonce; its plan check keeps 401 for revocation
+    // only (400 stale, 409 replayed), so a clock or nonce fault never ends the pairing.
+    const PROBE_OPTION       = 'tzsem_ai_unauthorised_probe';
+    const PROBE_INTERVAL     = 300;
 
     // Entitlement names reported for this site (TZSEM_Central_Entitlements writes them from Central's plan level).
     // Shown on the status screen. The plan gate itself reads the cached entitlement through TZSEM_AI_Services.
@@ -218,10 +226,25 @@ final class TZSEM_AI_Connector {
         $latency = (int) round( ( microtime( true ) - $started ) * 1000 );
         $outcome = self::interpret( $raw, $cfg, $secret, $nonce );
 
+        // Issue #551: the AI route refused the site's credentials with an unsigned 401. Titan Zero ends a revoked or
+        // unknown site this way, so the plan check confirms it and, on its own 401, ends the pairing through the same
+        // path (pairing_revoked()). Anything else keeps the pairing and answers service_error with reason unauthorised.
+        if ( ! empty( $outcome['unauthorised'] ) && self::confirm_unauthorised() ) {
+            $outcome = array( 'status' => 'pairing_revoked', 'data' => array(), 'usage' => array(), 'revoked' => true );
+        }
+
         // Nothing reached the model: give the reserved allowance back. The service refuses at its cap before any
         // model call, so a signed allowance_exhausted gives the unit back too, and holds further calls (#542).
-        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted', 'pairing_revoked' ), true ) ) {
+        // Issue #551: so does a 401, and a signed service_error whose reason says the service did no work.
+        $no_work = 'service_error' === $outcome['status'] && isset( $outcome['data']['reason'] )
+            && in_array( $outcome['data']['reason'], self::no_work_reasons(), true );
+        if ( '' !== $budget && ( $no_work || in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted', 'pairing_revoked' ), true ) ) ) {
             self::release( $budget );
+        }
+        if ( 'service_error' === $outcome['status'] && isset( $outcome['data']['reason'] ) ) {
+            update_option( self::LAST_ERROR_OPTION, array( 'reason' => $outcome['data']['reason'], 'feature' => (string) $feature, 'at' => time() ), false );
+        } elseif ( 'ok' === $outcome['status'] && false !== get_option( self::LAST_ERROR_OPTION, false ) ) {
+            delete_option( self::LAST_ERROR_OPTION );
         }
         if ( '' !== $budget && 'allowance_exhausted' === $outcome['status'] ) {
             $reason = isset( $outcome['data']['reason'] ) ? $outcome['data']['reason'] : '';
@@ -231,7 +254,8 @@ final class TZSEM_AI_Connector {
 
         // The hosted service said, in a reply signed with this site's secret, that the site is no longer paired.
         // The pairing, secret, endpoint, consent and cached plan go at once, so nothing more is sent.
-        if ( 'pairing_revoked' === $outcome['status'] ) {
+        // A 401 confirmed by the plan check has already ended it there (TZSEM_Central_Entitlements::refresh()).
+        if ( 'pairing_revoked' === $outcome['status'] && empty( $outcome['revoked'] ) ) {
             self::pairing_revoked();
         }
 
@@ -262,12 +286,42 @@ final class TZSEM_AI_Connector {
             'retention_days'  => self::retention_days(),
             'event_count'     => count( self::events() ),
             'server_hold'     => self::server_hold(),
+            'last_service_error' => self::last_service_error(),
         );
     }
 
     /**
+     * Signed service_error reasons the plugin keeps (issue #551). Any other reason, or none, is kept as
+     * service_error. unauthorised is the plugin's own name for an unsigned HTTP 401 that did not end the pairing.
+     */
+    public static function service_error_reasons() {
+        return array( 'plan_required', 'plan_unavailable', 'permission_denied', 'feature_unavailable', 'invalid_payload',
+            'service_unavailable', 'budget_exhausted', 'rate_limited', 'unauthorised', 'service_error' );
+    }
+
+    /**
+     * service_error reasons the hosted service gives before any model work (issue #551): the reserved monthly
+     * unit is given back. Titan Zero refuses these at admission (plan, feature, permission, payload) or, for
+     * unauthorised, before it reads the request at all.
+     */
+    public static function no_work_reasons() {
+        return array( 'plan_required', 'plan_unavailable', 'permission_denied', 'feature_unavailable', 'invalid_payload', 'unauthorised' );
+    }
+
+    /**
+     * The last service_error the hosted service gave, or null: array( 'reason' => string, 'feature' => string,
+     * 'at' => int ). The reason is one of service_error_reasons(); a successful call clears it.
+     */
+    public static function last_service_error() {
+        $e = get_option( self::LAST_ERROR_OPTION, null );
+        if ( ! is_array( $e ) || ! isset( $e['reason'] ) || ! in_array( $e['reason'], self::service_error_reasons(), true ) ) { return null; }
+        $feature = isset( $e['feature'] ) && is_string( $e['feature'] ) && isset( self::features()[ $e['feature'] ] ) ? $e['feature'] : '';
+        return array( 'reason' => (string) $e['reason'], 'feature' => $feature, 'at' => isset( $e['at'] ) ? (int) $e['at'] : 0 );
+    }
+
+    /**
      * Active hold set by the hosted service's monthly cap, or null. array( 'reason' => string, 'until' => int ).
-     * site_cap, company_cap and site_requests hold until the service's next month; service_cap for an hour (the
+     * site_cap, company_cap, budget_exhausted and site_requests hold until the service's next month; service_cap for an hour (the
      * service-wide ceiling can be raised); paused for 15 minutes; rate_limited for a minute; no reason for 15 minutes.
      */
     public static function server_hold() {
@@ -287,6 +341,7 @@ final class TZSEM_AI_Connector {
         switch ( $reason ) {
             case 'site_cap':
             case 'company_cap':
+            case 'budget_exhausted': // Titan Zero's company AI budget for the month is spent: the same wait as company_cap (#551)
             case 'site_requests':
                 try {
                     $tz   = new DateTimeZone( self::SERVER_MONTH_TZ );
@@ -581,11 +636,34 @@ final class TZSEM_AI_Connector {
         if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
         delete_option( self::SECRET_OPTION );
         delete_option( self::SERVER_HOLD_OPTION );
+        delete_option( self::LAST_ERROR_OPTION );
+        delete_option( self::PROBE_OPTION );
         $keep = array();
         $opt  = self::raw_option();
         if ( isset( $opt['retention_days'] ) ) { $keep['retention_days'] = $opt['retention_days']; }
         if ( isset( $opt['enabled'] ) ) { $keep['enabled'] = $opt['enabled']; }
         update_option( self::OPTION, $keep + array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
+    }
+
+    /**
+     * Issue #551: after an unsigned 401 on the AI route, asks Titan Zero's plan check whether the site is still
+     * paired, at most once per PROBE_INTERVAL. The plan check answers 401 only for a revoked site or a secret it no
+     * longer accepts, and on that 401 TZSEM_Central_Entitlements::refresh() ends the pairing itself (through
+     * pairing_revoked()). Returns true only then. Offline, stale clock (400), replay (409), any other answer, or a
+     * check made too recently: false, and the pairing stays.
+     */
+    private static function confirm_unauthorised() {
+        if ( ! class_exists( 'TZSEM_Central_Entitlements' ) ) { return false; }
+        $last = (int) get_option( self::PROBE_OPTION, 0 );
+        $now  = time();
+        if ( $last > 0 && $last <= $now && $now - $last < self::PROBE_INTERVAL ) { return false; }
+        update_option( self::PROBE_OPTION, $now, false );
+        try {
+            $check = TZSEM_Central_Entitlements::refresh( $now );
+        } catch ( Throwable $e ) {
+            return false;
+        }
+        return is_array( $check ) && isset( $check['status'] ) && 'unauthenticated' === $check['status'];
     }
 
     /**
@@ -718,6 +796,11 @@ final class TZSEM_AI_Connector {
         $none = array( 'data' => array(), 'usage' => array() );
         if ( ! is_array( $raw ) || isset( $raw['error'] ) ) { return array( 'status' => 'offline' ) + $none; }
         $code = isset( $raw['status_code'] ) ? (int) $raw['status_code'] : 0;
+        // Issue #551: an unsigned 401 is held apart so dispatch() can confirm it with the plan check. A 400 or 409
+        // (or any other code) is a plain service_error and never touches the pairing.
+        if ( 401 === $code ) {
+            return array( 'status' => 'service_error', 'data' => array( 'reason' => 'unauthorised' ), 'usage' => array(), 'unauthorised' => true );
+        }
         if ( 200 !== $code ) { return array( 'status' => 'service_error' ) + $none; }
 
         $body = isset( $raw['body'] ) && is_string( $raw['body'] ) ? $raw['body'] : '';
@@ -754,14 +837,26 @@ final class TZSEM_AI_Connector {
             );
         }
         if ( 'allowance_exhausted' === $status ) {
-            $reasons = array( 'site_cap', 'company_cap', 'service_cap', 'site_requests', 'paused', 'rate_limited' );
+            $reasons = array( 'site_cap', 'company_cap', 'service_cap', 'site_requests', 'paused', 'rate_limited', 'budget_exhausted' );
             $reason  = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && in_array( $json['data']['reason'], $reasons, true ) ? $json['data']['reason'] : '';
             return array( 'status' => 'allowance_exhausted', 'data' => '' === $reason ? array() : array( 'reason' => $reason ), 'usage' => array() );
         }
         // Signed with this site's secret, for this site, echoing this request's nonce: the hosted service ended the pairing.
         if ( 'pairing_revoked' === $status ) { return array( 'status' => 'pairing_revoked' ) + $none; }
-        if ( 'service_error' === $status ) { return array( 'status' => 'service_error' ) + $none; }
+        if ( 'service_error' === $status ) {
+            // Issue #551: keep the reason (allowlisted, at most 40 characters) so the owner can see why; never the body.
+            $reason = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && strlen( $json['data']['reason'] ) <= 40
+                ? self::key( $json['data']['reason'] ) : '';
+            if ( 'unauthorised' === $reason || ! in_array( $reason, self::service_error_reasons(), true ) ) { $reason = 'service_error'; }
+            return array( 'status' => 'service_error', 'data' => array( 'reason' => $reason ), 'usage' => array() );
+        }
         return array( 'status' => 'invalid_response' ) + $none;
+    }
+
+    /** sanitize_key() when WordPress is loaded; the same rule otherwise (pure-PHP test suites). */
+    private static function key( $value ) {
+        if ( function_exists( 'sanitize_key' ) ) { return sanitize_key( $value ); }
+        return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $value ) );
     }
 
     /** Atomic mutex on a unique option row. Returns false when another request holds it. */

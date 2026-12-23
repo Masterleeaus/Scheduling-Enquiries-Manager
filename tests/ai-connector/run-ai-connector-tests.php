@@ -804,5 +804,128 @@ $before = $GLOBALS['tz_hosted_sends'];
 $blocked = TZSEM_Hosted_AI_Connector::request( 'free_ai' );
 check( 'legacy hosted connector: repeated request after downgrade remains blocked', is_wp_error( $blocked ) && 'tzsem_hosted_ai_plan_required' === $blocked->get_error_code() && $before === $GLOBALS['tz_hosted_sends'] );
 
+// 23. Issue #551: reply handling. An unsigned 401 on the AI route is confirmed by the plan check, whose own 401
+// ends the pairing through the shared revoke path; a stale clock (400) or replay (409) never does. Titan Zero's AI
+// route answers 401 for a stale timestamp or replayed nonce too, so a plan check that is not a 401 keeps the pairing.
+require_once __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ai-pairing.php';
+$GLOBALS['tz_plan_reply'] = null;
+$GLOBALS['tz_plan_gets']  = 0;
+add_filter( 'tzsem_central_entitlements_transport', function ( $raw, $request ) {
+    $GLOBALS['tz_plan_gets']++;
+    return null === $GLOBALS['tz_plan_reply'] ? array( 'error' => 'offline' ) : $GLOBALS['tz_plan_reply'];
+}, 10, 2 );
+
+foreach ( array( 400 => 'stale clock', 409 => 'replayed nonce' ) as $code => $label ) {
+    reset_state();
+    connect_all();
+    $GLOBALS['tz_plan_gets'] = 0;
+    $GLOBALS['tz_reply'] = array( 'status_code' => $code, 'headers' => array(), 'body' => '{"error":"x"}' );
+    $r = $C::request( 'faq.answer' );
+    check( "reply $code ($label): service_error, pairing kept, no plan check", 'service_error' === $r['status'] && array() === $r['data']
+        && '' !== $C::status()['site_id'] && $C::status()['secret_set'] && 0 === $GLOBALS['tz_plan_gets'] && ! empty( TZSEM_Central_Tenant::status()['connected'] ) );
+}
+
+reset_state();
+connect_all();
+with_limits( array( 'model_fallback' => 5 ) );
+$GLOBALS['tz_plan_gets'] = 0;
+$GLOBALS['tz_reply']      = array( 'status_code' => 401, 'headers' => array(), 'body' => '{"error":"unauthorised"}' );
+$GLOBALS['tz_plan_reply'] = array( 'status_code' => 401, 'headers' => array(), 'body' => '{"error":"unauthorised"}' );
+$r = $C::request( 'faq.answer' );
+$st = $C::status();
+check( 'reply 401: plan check confirms, pairing ends (secret, endpoint, site, consent gone)', 'pairing_revoked' === $r['status'] && true === $r['use_local']
+    && 1 === $GLOBALS['tz_plan_gets'] && ! $st['secret_set'] && ! $st['endpoint_set'] && '' === $st['site_id'] && ! $st['consent']
+    && empty( TZSEM_Central_Tenant::status()['connected'] ) );
+check( 'reply 401: revocation recorded once in the audit trail', 1 === count( array_filter( $C::audit_log(), function ( $e ) { return 'revoked' === $e['action']; } ) ) );
+check( 'reply 401: reserved unit given back', 0 === (int) ( $C::usage()['budget']['model_fallback'] ?? 0 ) );
+$before = calls();
+$r = $C::request( 'faq.answer' );
+check( 'reply 401: nothing more is sent after the pairing ended', $before === calls() && 'pairing_revoked' !== $r['status'] && true === $r['use_local'] );
+
+foreach ( array( 'offline' => array( 'error' => 'offline' ), 'plan check 400 (stale)' => array( 'status_code' => 400, 'headers' => array(), 'body' => '' ),
+                 'plan check 409 (replay)' => array( 'status_code' => 409, 'headers' => array(), 'body' => '' ) ) as $label => $plan ) {
+    reset_state();
+    connect_all();
+    with_limits( array( 'model_fallback' => 5 ) );
+    $GLOBALS['tz_plan_gets']  = 0;
+    $GLOBALS['tz_reply']      = array( 'status_code' => 401, 'headers' => array(), 'body' => '' );
+    $GLOBALS['tz_plan_reply'] = $plan;
+    $r = $C::request( 'faq.answer' );
+    check( "reply 401, $label: pairing kept, reason unauthorised, unit given back", 'service_error' === $r['status'] && array( 'reason' => 'unauthorised' ) === $r['data']
+        && 1 === $GLOBALS['tz_plan_gets'] && $C::status()['secret_set'] && ! empty( TZSEM_Central_Tenant::status()['connected'] )
+        && 0 === (int) ( $C::usage()['budget']['model_fallback'] ?? 0 ) && 'unauthorised' === $C::status()['last_service_error']['reason'] );
+    $r = $C::request( 'faq.answer' );
+    check( "reply 401, $label: a second 401 within five minutes does not check again", 1 === $GLOBALS['tz_plan_gets'] && 'service_error' === $r['status'] );
+}
+$GLOBALS['tz_plan_reply'] = null;
+
+// service_error reasons: allowlisted reason kept, the rest read service_error; no-work reasons give the unit back.
+$signed_error = function ( $reason ) {
+    return function ( $req ) use ( $reason ) {
+        $data = null === $reason ? array() : array( 'reason' => $reason );
+        return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'service_error', 'data' => $data ) ) );
+    };
+};
+$cases = array(
+    'feature_unavailable' => array( 'feature_unavailable', 0 ),
+    'plan_required'       => array( 'plan_required', 0 ),
+    'permission_denied'   => array( 'permission_denied', 0 ),
+    'service_unavailable' => array( 'service_unavailable', 1 ),
+    '<b>evil</b>'         => array( 'service_error', 1 ),
+    str_repeat( 'a', 41 ) => array( 'service_error', 1 ),
+    'unauthorised'        => array( 'service_error', 1 ), // only the plugin names an unsigned 401 this way
+    'Plan_Required'       => array( 'plan_required', 0 ),  // sanitize_key lower-cases, as WordPress does
+);
+foreach ( $cases as $sent => $want ) {
+    reset_state();
+    connect_all();
+    with_limits( array( 'model_fallback' => 5 ) );
+    $GLOBALS['tz_reply'] = $signed_error( $sent );
+    $r = $C::request( 'faq.answer' );
+    $used = (int) ( $C::usage()['budget']['model_fallback'] ?? 0 );
+    $last = $C::status()['last_service_error'];
+    check( 'service_error reason ' . substr( $sent, 0, 20 ) . ': kept as ' . $want[0] . ', units used ' . $want[1],
+        'service_error' === $r['status'] && array( 'reason' => $want[0] ) === $r['data'] && $want[1] === $used
+        && is_array( $last ) && $want[0] === $last['reason'] && 'faq.answer' === $last['feature'] && $C::status()['secret_set'] );
+}
+reset_state();
+connect_all();
+$GLOBALS['tz_reply'] = $signed_error( null );
+$r = $C::request( 'faq.answer' );
+check( 'service_error with no reason reads service_error', array( 'reason' => 'service_error' ) === $r['data'] );
+$GLOBALS['tz_reply'] = function ( $req ) { return fake_reply( $req ); };
+$r = $C::request( 'faq.answer' );
+check( 'service_error: a successful call clears the last error', 'ok' === $r['status'] && null === $C::status()['last_service_error'] );
+$GLOBALS['tz_reply'] = $signed_error( 'plan_required' );
+$C::request( 'faq.answer' );
+$C::disconnect();
+check( 'service_error: disconnect clears the last error', null === $C::last_service_error() );
+update_option( $C::LAST_ERROR_OPTION, array( 'reason' => '<script>', 'at' => time() ) );
+check( 'service_error: a stored reason outside the allowlist is not shown', null === $C::last_service_error() );
+
+// budget_exhausted (Titan Zero's company AI budget is spent) is kept and waits for the next month, like company_cap.
+reset_state();
+connect_all();
+with_limits( array( 'model_fallback' => 5 ) );
+$GLOBALS['tz_reply'] = function ( $req ) {
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted', 'data' => array( 'reason' => 'budget_exhausted' ) ) ) );
+};
+$r = $C::request( 'faq.answer' );
+$hold = $C::server_hold();
+check( 'budget_exhausted: reason passed to the caller, unit given back', 'allowance_exhausted' === $r['status'] && array( 'reason' => 'budget_exhausted' ) === $r['data']
+    && 0 === (int) ( $C::usage()['budget']['model_fallback'] ?? 0 ) );
+check( 'budget_exhausted: held until the next month, as company_cap', is_array( $hold ) && 'budget_exhausted' === $hold['reason']
+    && $C::server_hold_until( 'company_cap' ) === $hold['until'] && $hold['until'] > time() + 900 );
+$t = gmmktime( 12, 0, 0, 11, 30, 2026 ); // 30 Nov 2026 23:00 in Melbourne
+check( 'budget_exhausted: at 11 pm on 30 Nov the hold ends at Melbourne midnight', gmmktime( 13, 0, 0, 11, 30, 2026 ) === $C::server_hold_until( 'budget_exhausted', $t )
+    && $C::server_hold_until( 'company_cap', $t ) === $C::server_hold_until( 'budget_exhausted', $t ) );
+reset_state();
+connect_all();
+$GLOBALS['tz_reply'] = function ( $req ) {
+    return fake_reply( $req, array( 'json' => array( 'contract' => 'tzsem-ai/1', 'site' => SITE, 'status' => 'allowance_exhausted', 'data' => array( 'reason' => 'budget_exhausted' ) ) ) );
+};
+$r = $C::request( 'assistant.turn', array( 'text' => 'hi' ) );
+check( 'budget_exhausted on an AI Assistant turn: reason passed to the caller', 'allowance_exhausted' === $r['status'] && array( 'reason' => 'budget_exhausted' ) === $r['data'] );
+
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( $GLOBALS['tz_fail'] > 0 ? 1 : 0 );

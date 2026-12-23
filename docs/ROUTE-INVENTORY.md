@@ -108,6 +108,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_pipeline_save_labels` | yes | no | `TZSEM_Pipeline_Screen::save_labels` |
 | form | `tzsem_policy_bulk` | yes | no | `TZSEM_Location_Policy_Admin::handle_bulk` |
 | form | `tzsem_public_enquiry` | yes | yes | `TZSEM_Lead_Intake::submit_public` |
+| form | `tzsem_quote_request_share` | yes | no | `TZSEM_Quote_Request_Share::handle_save` |
 | form | `tzsem_rearm_smart_tasks` | yes | no | `TZSEM_Operations_Monitor::rearm` |
 | form | `tzsem_report_view_delete` | yes | no | `TZSEM_Booking_Report_Admin::handle_delete_view` |
 | form | `tzsem_report_view_save` | yes | no | `TZSEM_Booking_Report_Admin::handle_save_view` |

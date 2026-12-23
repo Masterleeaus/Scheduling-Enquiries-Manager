@@ -190,6 +190,9 @@ final class TZSEM_AI_Services_Page {
             case 'unsigned_paid_refused':
                 /* translators: %s: date and time in UTC */
                 return sprintf( __( 'Supercharged reported a paid plan at %s without a signature, so it was not applied. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
+            case 'unsigned_refused':
+                /* translators: %s: date and time in UTC */
+                return sprintf( __( 'Supercharged answered the plan check at %s without a signature, so the answer was not used. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
             case 'offline':
             case 'rate_limited':
             case 'unavailable':

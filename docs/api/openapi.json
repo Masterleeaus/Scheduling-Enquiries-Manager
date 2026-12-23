@@ -1,0 +1,573 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Scheduling & Enquiries Manager REST API",
+    "version": "1.0.0",
+    "description": "The plugin's own REST API for owners and staff, namespace tzsem/v1. Every route needs a signed-in WordPress user with the tz_sem_access capability: a WordPress cookie login with the wp_rest nonce in the X-WP-Nonce header, or an application password. Each route reads only the current business's records; another business's record answers 404, like an unknown id. Errors use WordPress's standard shape. The API runs on the site itself and makes no outside request. See docs/API.md."
+  },
+  "servers": [
+    {
+      "url": "{site}/wp-json/tzsem/v1",
+      "variables": {
+        "site": {
+          "default": "https://example.com",
+          "description": "The WordPress site address."
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "wpCookieNonce": []
+    },
+    {
+      "applicationPassword": []
+    }
+  ],
+  "paths": {
+    "/calendars": {
+      "get": {
+        "summary": "List the business's calendars (booking forms).",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Items per page, at most 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of records.",
+            "headers": {
+              "X-WP-Total": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Records in all pages."
+              },
+              "X-WP-TotalPages": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Number of pages."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Calendar"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotLoggedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/calendars/{id}": {
+      "get": {
+        "summary": "Read one calendar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Record id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotLoggedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/services": {
+      "get": {
+        "summary": "List the business's active services.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Items per page, at most 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of records.",
+            "headers": {
+              "X-WP-Total": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Records in all pages."
+              },
+              "X-WP-TotalPages": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Number of pages."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Service"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotLoggedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/enquiries": {
+      "get": {
+        "summary": "List website enquiries, newest first. Enquiries held or confirmed as spam are left out unless include_spam is true.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1."
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Items per page, at most 100."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "reviewed",
+                "closed"
+              ]
+            },
+            "description": "Only enquiries with this status."
+          },
+          {
+            "name": "include_spam",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Include enquiries held or confirmed as spam."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of records.",
+            "headers": {
+              "X-WP-Total": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Records in all pages."
+              },
+              "X-WP-TotalPages": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Number of pages."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EnquirySummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotLoggedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/enquiries/{id}": {
+      "get": {
+        "summary": "Read one enquiry, with its message.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Record id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotLoggedIn"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "wpCookieNonce": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-WP-Nonce",
+        "description": "WordPress login cookie plus a wp_rest nonce."
+      },
+      "applicationPassword": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "A WordPress application password."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "Calendar": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Service": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "price",
+          "duration_minutes",
+          "gst_applies"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "description": "Decimal, in the site's currency."
+          },
+          "duration_minutes": {
+            "type": "integer"
+          },
+          "gst_applies": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EnquirySummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "received_utc",
+          "name",
+          "email",
+          "phone",
+          "preferred_contact",
+          "source",
+          "status",
+          "booking_id",
+          "first_response_utc",
+          "intent",
+          "urgency",
+          "spam"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "received_utc": {
+            "type": "string",
+            "description": "Y-m-d H:i:s, UTC."
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "preferred_contact": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "reviewed",
+              "closed"
+            ]
+          },
+          "booking_id": {
+            "type": "integer",
+            "description": "Linked booking, 0 when none."
+          },
+          "first_response_utc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intent": {
+            "type": "string"
+          },
+          "urgency": {
+            "type": "string"
+          },
+          "spam": {
+            "type": "boolean",
+            "description": "Held or confirmed as spam."
+          }
+        }
+      },
+      "Enquiry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EnquirySummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "A parameter is missing or not valid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotLoggedIn": {
+        "description": "Not signed in.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Signed in without booking access, or no business is set up.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such record for this business.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "The records cannot be read right now.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

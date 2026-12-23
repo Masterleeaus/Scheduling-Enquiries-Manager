@@ -45,7 +45,8 @@ for i in $(seq 1 100); do [ ! -f "$DIR/locked" ] || break; sleep .05; done; test
 worker cancel "$G" "$ID" "$REV" > "$DIR/second"; wait "$PID"
 grep -qx 'WORKER_RESULT=changed' "$DIR/first";grep -qx 'WORKER_HOOKS=1' "$DIR/first";grep -qx 'WORKER_RESULT=refused' "$DIR/second";grep -qx 'WORKER_HOOKS=0' "$DIR/second"
 base snapshot "$G" "$ID" | grep -qx 'STATUS_SNAPSHOT=Cancelled:0:0'
-echo 'PASS concurrent workers with same exact revision produce one cancellation hook and zero confirmation receipts'
+base snapshot "$G" "$ID" | grep -qx 'STATUS_CANCEL_RECEIPTS=1'
+echo 'PASS concurrent workers with same exact revision produce one cancellation hook and receipt, zero confirmation receipts'
 H="$(base setup | sed -n 's/^STATUS_FORM=//p')";ID="$(base multi "$H" | sed -n 's/^STATUS_ID=//p')"
 H_ID="$ID"; worker setting_on "$H" "$ID"
 base admin_first "$H" "$ID" | grep -qx 'STATUS_RESULT=changed'

@@ -7,10 +7,12 @@ BASE="${B:?loopback WordPress URL required}"
 WP_ROOT="${WP_ROOT:?}"
 WP_CLI="${WP_CLI:-wp}"
 T="$(mktemp -d)"
+legacy_mu=""
 export TZSEM_PORTAL_CACHE_NEW_SESSION=""
 export TZSEM_PORTAL_CACHE_FIXTURE="$(od -An -tx1 -N10 /dev/urandom | tr -d ' \n')"
 cleanup() {
     TZSEM_PORTAL_CACHE_MODE=cleanup $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/portal-cache-state.php" --user=1 >/dev/null 2>&1 || true
+    if [ -n "$legacy_mu" ]; then rm -f "$legacy_mu"; fi
     rm -rf "$T"
 }
 trap cleanup EXIT
@@ -49,8 +51,28 @@ fetch offpage_link "$public" '' "&tz_sem_portal_login=$link"
 curl -fsS -D "$T/home_link.h" -o "$T/home_link.b" "${BASE%/}/?tz_sem_portal_login=$link"
 curl -fsS -D "$T/offpage_post.h" -o "$T/offpage_post.b" \
     --data-urlencode "tz_sem_portal_login=$link" --data-urlencode "_wpnonce=invalid" "${BASE%/}/?page_id=$public"
+# WordPress 6.6's anonymous wp_get_nocache_headers() supplies only
+# no-cache/must-revalidate/max-age=0. Its wp_die() invokes nocache_headers()
+# after the initial protection. Reproduce that default even on newer cores
+# using a temporary, test-only MU shim gated by a synthetic request header.
+mkdir -p "$WP_ROOT/wp-content/mu-plugins"
+legacy_mu="$(mktemp "$WP_ROOT/wp-content/mu-plugins/tzsem-portal-cache-legacy-XXXXXX.php")"
+cat > "$legacy_mu" <<'PHP'
+<?php
+add_filter( 'nocache_headers', static function ( $headers ) {
+    if ( isset( $_SERVER['HTTP_X_TZSEM_PORTAL_CACHE_LEGACY_FIXTURE'] ) && '1' === $_SERVER['HTTP_X_TZSEM_PORTAL_CACHE_LEGACY_FIXTURE'] && ! is_user_logged_in() ) {
+        $headers['Cache-Control'] = 'no-cache, must-revalidate, max-age=0';
+    }
+    return $headers;
+}, PHP_INT_MIN );
+PHP
+curl -fsS -D "$T/legacy_link.h" -o "$T/legacy_link.b" -H 'X-TZSEM-Portal-Cache-Legacy-Fixture: 1' "${BASE%/}/?page_id=$portal&tz_sem_portal_login=$link"
+curl -fsS -D "$T/legacy_offpage.h" -o "$T/legacy_offpage.b" -H 'X-TZSEM-Portal-Cache-Legacy-Fixture: 1' "${BASE%/}/?page_id=$public&tz_sem_portal_login=$link"
+curl -fsS -D "$T/legacy_home.h" -o "$T/legacy_home.b" -H 'X-TZSEM-Portal-Cache-Legacy-Fixture: 1' "${BASE%/}/?tz_sem_portal_login=$link"
+rm -f "$legacy_mu"; legacy_mu=""
 
-for response in signed other foreign guest embedded cookie_public link offpage_link home_link offpage_post; do
+
+for response in signed other foreign guest embedded cookie_public link offpage_link home_link offpage_post legacy_link legacy_offpage legacy_home; do
     label="$response is private, no-store and no-referrer without validators"; check private "$response"
 done
 label="ordinary anonymous public response is not unnecessarily marked private"; check bash -c '! grep -qi "^Cache-Control:.*no-store" "$1" && ! grep -qi "^Referrer-Policy: no-referrer" "$1"' _ "$T/public.h"

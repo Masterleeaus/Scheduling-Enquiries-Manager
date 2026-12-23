@@ -127,6 +127,17 @@ final class TZSEM_Client_Portal {
         if ( ! defined( 'DONOTCACHEPAGE' ) ) {
             define( 'DONOTCACHEPAGE', true );
         }
+        // Older WordPress versions replace anonymous cache-control in wp_die()
+        // after these initial headers. Keep every subsequent core no-cache
+        // response private for this sensitive request only.
+        add_filter( 'nocache_headers', array( __CLASS__, 'private_nocache_headers' ), PHP_INT_MAX );
+    }
+
+    public static function private_nocache_headers( $headers ) {
+        $headers['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0';
+        $headers['Referrer-Policy'] = 'no-referrer';
+        unset( $headers['ETag'] );
+        return $headers;
     }
 
     private static function protect_portal_response() {

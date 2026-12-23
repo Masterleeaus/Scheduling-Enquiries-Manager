@@ -34,7 +34,7 @@ final class TZSEM_Local_Status_Transaction {
         if ( false === $capacity ) { return self::failure( 'busy' ); }
         $authority = TZSEM_Connected_Booking::lock_local_forms( $db, array( $form ) );
         if ( false === $authority ) { TZSEM_Capacity_Lock::release( $db, $capacity ); return self::failure( 'authority' ); }
-        $start_attempted = false; $commit_attempted = false; $commit_confirmed = false; $receipt = false;
+        $start_attempted = false; $commit_attempted = false; $commit_confirmed = false; $receipt = false; $cancel_receipt = false;
         try {
             $tables = array( $table );
             if ( is_callable( $audit ) ) { $tables[] = TZSEM_Local_Audit::table_name(); }
@@ -42,7 +42,7 @@ final class TZSEM_Local_Status_Transaction {
             $start_attempted = true;
             $started = false !== $db->query( 'START TRANSACTION' ) && empty( $db->last_error );
             if ( ! $started ) { return self::failure( 'db' ); }
-            $row = $db->get_row( $db->prepare( 'SELECT formid,time,posted_data FROM %i WHERE id=%d AND company_id=%d FOR UPDATE', $table, $id, $company ) );
+            $row = $db->get_row( $db->prepare( 'SELECT formid,time,notifyto,posted_data FROM %i WHERE id=%d AND company_id=%d FOR UPDATE', $table, $id, $company ) );
             if ( ! empty( $db->last_error ) ) { return self::failure( 'db' ); }
             if ( ! is_object( $row ) || (int) $row->formid !== $form ) { return self::failure( 'not_found' ); }
             // The worker's initial scan cannot authorize a stale booking. Recheck
@@ -72,7 +72,7 @@ final class TZSEM_Local_Status_Transaction {
                     if ( ! is_array( $app ) || 'Pending' !== ( $app['cancelled'] ?? null ) ) { return self::failure( 'stale' ); }
                 }
             }
-            $next = $old; $changed = false; $status_changed = false; $approving = array(); $occupied = array(); $all_approved = true;
+            $next = $old; $changed = false; $status_changed = false; $approving = array(); $occupied = array(); $all_approved = true; $cancelled_active = false;
             foreach ( $old['apps'] as $k=>$app ) {
                 if ( ! is_array( $app ) || ! is_string( $app['cancelled'] ?? null ) ) { return self::failure( 'no_apps' ); }
                 $before = $app['cancelled'];
@@ -85,6 +85,10 @@ final class TZSEM_Local_Status_Transaction {
                         if ( 'Pending' !== $before || array_key_exists( 'lock', $old ) ) { return self::failure( 'unsupported' ); }
                         $approving[] = $app;
                     }
+                    // Count the booking only when its final occupied appointment is
+                    // genuinely cancelled. A partial release, rejection, reason edit
+                    // or a relabel of an already released appointment is not a booking cancellation.
+                    if ( ! self::released( $before ) && in_array( $after, array( 'Cancelled', 'Cancelled by customer' ), true ) ) { $cancelled_active = true; }
                     $status_changed = $status_changed || $before !== $after;
                     $next['apps'][$k]['cancelled'] = $after;
                     $next['app_status_' . ($k+1)] = $after;
@@ -112,13 +116,20 @@ final class TZSEM_Local_Status_Transaction {
                     $engine->setId( $old_form ); $engine->option_buffered_id = $old_id; $engine->option_buffered_item = $old_item;
                 }
                 $receipt = $all_approved;
-                if ( $receipt && ( ! TZSEM_Smart_Task_Outbox::schema_ready() || ! TZSEM_Transaction_Storage::require_innodb( array( TZSEM_Smart_Task_Outbox::table() ), $db ) ) ) { return self::failure( 'storage' ); }
             }
+            // Blocked-time rows share the bookings table but are not customer
+            // appointments. Keep their existing release behavior without accounting
+            // an outcome. Older lock rows use the reserved payload marker.
+            $blocked_time = array_key_exists( 'lock', $old ) ||
+                ( is_string( $row->notifyto ?? null ) && 0 === strcasecmp( $row->notifyto, TZSEM_SchedulingPlugin::BLOCKED_BY_ADMIN_INDICATOR ) );
+            $cancel_receipt = $cancelled_active && ! $occupied && ! $blocked_time;
+            if ( ( $receipt || $cancel_receipt ) && ( ! TZSEM_Smart_Task_Outbox::schema_ready() || ! TZSEM_Transaction_Storage::require_innodb( array( TZSEM_Smart_Task_Outbox::table() ), $db ) ) ) { return self::failure( 'storage' ); }
             $saved = $db->query( $db->prepare( 'UPDATE %i SET posted_data=%s WHERE id=%d AND formid=%d AND company_id=%d AND BINARY posted_data=BINARY %s',
                 $table, serialize( $next ), $id, $form, $company, $row->posted_data ) );
             if ( 1 !== $saved || ! empty( $db->last_error ) ) { return self::failure( 'db' ); }
             if ( is_callable( $audit ) && true !== $audit() ) { return self::failure( 'audit' ); }
             if ( $receipt && ! TZSEM_Booking_Outcome_Tasks::stage_approval( $company, $id ) ) { return self::failure( 'receipt' ); }
+            if ( $cancel_receipt && ! TZSEM_Booking_Outcome_Tasks::stage_cancellation( $company, $id ) ) { return self::failure( 'receipt' ); }
             $commit_attempted = true;
             if ( false === $db->query( 'COMMIT' ) || ! empty( $db->last_error ) ) { return self::failure( 'commit_unknown' ); }
             $commit_confirmed = true;
@@ -129,7 +140,7 @@ final class TZSEM_Local_Status_Transaction {
             TZSEM_Connected_Booking::unlock_forms( $db, $authority );
             TZSEM_Capacity_Lock::release( $db, $capacity );
         }
-        if ( $receipt ) { try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) {} }
+        if ( $receipt || $cancel_receipt ) { try { TZSEM_Smart_Task_Outbox::schedule_dispatch(); } catch ( Throwable $ignored ) {} }
         return array( 'ok'=>true,'changed'=>true,'status_changed'=>$status_changed );
     }
 }

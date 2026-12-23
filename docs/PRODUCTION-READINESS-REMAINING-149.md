@@ -1,5 +1,7 @@
 # Production-readiness record: remaining work from #149 (carried from #7 and #73)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Scope: the nine checkboxes in #149. Recorded 2026-11-22 on branch `claude/issue-149`, base `origin/main` at `cb8144e`.
 Plugin version in the checkout: 3.0.128 (Requires WordPress 6.6, Requires PHP 7.4, Tested up to 7.1).
 

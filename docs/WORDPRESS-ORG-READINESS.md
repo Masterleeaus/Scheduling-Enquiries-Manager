@@ -147,7 +147,7 @@ Checked by grep and by reading the files named. No WordPress site was available,
 |---|---|---|
 | Live call sites match the readme | Partial | Missed-call SMS (`wp_safe_remote_post`), Twilio (`wp_remote_post` to `api.twilio.com`, only when `TZSEM_TWILIO_SMS_ENABLED` is true), web import (`wp_safe_remote_get`), webhook (`wp_safe_remote_post`). Gating of the SMS and webhook paths was not traced |
 | AI connector transport | Open (decision 3) | `includes/class-tzsem-ai-connector.php:285` calls `wp_remote_post()` (not the safe variant) when `TZSEM_AI_Connector::request()` runs. No file in the shipped tree calls `request()` or `configure()`. The readme says the version "does not contact any AI provider" |
-| Hosted AI links in code | Done | `includes/class-tzsem-upgrades.php` holds two `titanzero.io` product URLs. The readme describes them under "Optional upgrades" |
+| Hosted links in code | Recheck | Updated 2026-12-23 (#663): `includes/class-tzsem-upgrades.php` no longer exists, and the readme has no "Optional upgrades" section. Links in code now: `https://titanzero.pro` for pairing (`class-tzsem-ai-pairing.php`), the plan check (`class-tzsem-central-entitlements.php`), connected booking reads (`class-tzsem-connected-booking-read.php`) and the AI Services screen (`class-tzsem-ai-services-page.php`); `titanzero.io` terms (`class-tzsem-ai-connector.php`) and privacy (`class-tzsem-privacy-exporter.php`) pages. Check each against the readme's external services section before submission |
 | `mailto:` support links | Done | `support@titanzero.io` only |
 
 ### 6g. PHP version floor

@@ -77,7 +77,7 @@ tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQue
                     if ($("#tzsemtabs-1").append('<div style="clear:both;"></div><div>' + categoryList[i].title + "</div><hr />"), void 0 === categoryList[i].description || /^\s*$/.test(categoryList[i].description) || $("#tzsemtabs-1").append('<div style="clear:both;"></div><div class="category-description">' + categoryList[i].description + "</div>"), void 0 !== categoryList[i].typeList)
                         for (var j = 0, k = categoryList[i].typeList.length; j < k; j++) {
                             var index = categoryList[i].typeList[j];
-                            $("#tzsemtabs-1").append('<div class="button ' + (0 != j && 1 != j && 2 != j && 3 != j || i > 1 ? "n" : "itemForm") + '  width40" id="' + typeList[index].id + '">' + typeList[index].name + "</div>")
+                            $("#tzsemtabs-1").append('<div class="button ' + ("ffile" != typeList[index].id && (0 != j && 1 != j && 2 != j && 3 != j || i > 1) ? "n" : "itemForm") + '  width40" id="' + typeList[index].id + '">' + typeList[index].name + "</div>")
                         }
                 $("#tzsemtabs-1").append('<div class="clearer"></div>'), $(".button").button();
                 var items = [],
@@ -1388,13 +1388,13 @@ tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQue
                 name: "Upload File",
                 control_category: 3
             }), $.tzsemform.controls.ffile = function() {}, $.extend($.tzsemform.controls.ffile.prototype, $.tzsemform.controls.ffields.prototype, {
-                title: "Untitled",
+                title: "Photos",
                 ftype: "ffile",
                 required: !1,
                 size: "medium",
                 accept: "",
                 upload_size: "",
-                multiple: !1,
+                multiple: !0,
                 display: function() {
                     return '<div class="fields ' + this.name + '" id="field' + this.form_identifier + '-' + this.index + '"><div class="arrow ui-icon ui-icon-play "></div><div title="Delete" class="remove ui-icon ui-icon-trash "></div><div title="Duplicate" class="copy ui-icon ui-icon-copy "></div><label>' + $.tzsemform.htmlEncode(this.title) + '' + ((this.required) ? "*" : "") + '</label><div class="dfield"><span class="uh">' + $.tzsemform.htmlEncode(this.userhelp) + '</span></div><div class="clearer"></div></div>'
                 },

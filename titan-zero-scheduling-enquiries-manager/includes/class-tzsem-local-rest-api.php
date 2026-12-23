@@ -243,7 +243,9 @@ final class TZSEM_Local_REST_API {
     public static function get_booking( $request ) {
         $bad = self::guard( $request, 'GET' );
         if ( $bad ) { return $bad; }
-        $row = self::booking_row( (int) $request->get_param( 'id' ) );
+        $id = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
+        $row = self::booking_row( $id );
         if ( is_wp_error( $row ) ) { return $row; }
         $booking = self::booking_projection( $row, TZSEM_Booking_View::calendar_names() );
         return null === $booking ? self::not_found() : self::response( $booking );
@@ -254,7 +256,8 @@ final class TZSEM_Local_REST_API {
         $bad = self::guard( $request, 'POST' );
         if ( $bad ) { return $bad; }
         if ( ! self::can_write( $request ) ) { return self::forbidden(); }
-        $id  = (int) $request->get_param( 'id' );
+        $id  = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
         $row = self::booking_row( $id );
         if ( is_wp_error( $row ) ) { return $row; }
         if ( ! class_exists( 'TZSEM_API' ) || ! is_callable( array( 'TZSEM_API', 'set_booking_status' ) ) ) { return self::unavailable(); }
@@ -268,6 +271,33 @@ final class TZSEM_Local_REST_API {
             'changed'    => ! empty( $result['changed'] ),
             'booking'    => $booking,
         ) );
+    }
+
+    /**
+     * The record id from the route path only (review on PR #657). WordPress merges JSON, body and query parameters
+     * ahead of URL parameters, so get_param( 'id' ) could act on a different record than the URL names. Any id key
+     * in the query, form body or JSON body is refused, and the path id must be a positive decimal integer.
+     *
+     * @return int|WP_Error
+     */
+    public static function url_id( $request ) {
+        $url = is_object( $request ) && method_exists( $request, 'get_url_params' ) ? (array) $request->get_url_params() : array();
+        foreach ( array( 'get_query_params', 'get_body_params', 'get_json_params' ) as $source ) {
+            $params = is_object( $request ) && method_exists( $request, $source ) ? $request->$source() : array();
+            if ( is_array( $params ) && array_key_exists( 'id', $params ) ) {
+                return self::error( 'tzsem_rest_ambiguous_id', 'The record id must be given only in the address.', 400 );
+            }
+        }
+        $raw = array_key_exists( 'id', $url ) ? $url['id'] : null;
+        if ( ! is_string( $raw ) && ! is_int( $raw ) ) {
+            return self::error( 'tzsem_rest_invalid_id', 'The record id is missing or not valid.', 400 );
+        }
+        $raw = (string) $raw;
+        $id  = 1 === preg_match( '/^[1-9][0-9]*$/D', $raw ) ? filter_var( $raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+        if ( false === $id || (string) $id !== $raw ) {
+            return self::error( 'tzsem_rest_invalid_id', 'The record id is missing or not valid.', 400 );
+        }
+        return (int) $id;
     }
 
     /** One company booking row joined to a company calendar, or a WP_Error. */
@@ -378,7 +408,9 @@ final class TZSEM_Local_REST_API {
     public static function get_enquiry( $request ) {
         $bad = self::guard( $request, 'GET' );
         if ( $bad ) { return $bad; }
-        $row = self::enquiry_row( (int) $request->get_param( 'id' ) );
+        $id = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
+        $row = self::enquiry_row( $id );
         return is_wp_error( $row ) ? $row : self::response( self::enquiry_projection( $row ) );
     }
 
@@ -387,7 +419,8 @@ final class TZSEM_Local_REST_API {
         $bad = self::guard( $request, 'POST' );
         if ( $bad ) { return $bad; }
         if ( ! self::can_write( $request ) ) { return self::forbidden(); }
-        $id  = (int) $request->get_param( 'id' );
+        $id  = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
         $row = self::enquiry_row( $id );
         if ( is_wp_error( $row ) ) { return $row; }
         if ( ! class_exists( 'TZSEM_Enquiry_Review' ) || ! is_callable( array( 'TZSEM_Enquiry_Review', 'set_status' ) ) ) { return self::unavailable(); }
@@ -473,7 +506,9 @@ final class TZSEM_Local_REST_API {
         $bad = self::guard( $request, 'GET' );
         if ( $bad ) { return $bad; }
         require_once __DIR__ . '/class-tzsem-local-customers.php';
-        $customer = TZSEM_Local_Customers::find( (int) $request->get_param( 'id' ) );
+        $id = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
+        $customer = TZSEM_Local_Customers::find( $id );
         if ( ! is_array( $customer ) || (int) ( $customer['company_id'] ?? 0 ) !== self::company() ) { return self::not_found(); }
         $out = self::customer_projection( $customer );
         $out['address'] = (string) ( $customer['address'] ?? '' );
@@ -557,7 +592,8 @@ final class TZSEM_Local_REST_API {
     public static function booked_slots( $request ) {
         $bad = self::guard( $request, 'GET' );
         if ( $bad ) { return $bad; }
-        $calendar = (int) $request->get_param( 'id' );
+        $calendar = self::url_id( $request );
+        if ( is_wp_error( $calendar ) ) { return $calendar; }
         $date     = (string) $request->get_param( 'date' );
         $names    = TZSEM_Booking_View::calendar_names();
         if ( ! TZSEM_Booking_View::calendar_names_available() ) { return self::unavailable(); }

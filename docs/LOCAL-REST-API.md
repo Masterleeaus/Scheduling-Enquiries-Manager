@@ -250,3 +250,8 @@ curl -s -u "$AUTH" "$SITE/wp-json/titan-zero-scheduling-enquiries-manager/v1/man
 - Creating, editing or deleting bookings, enquiries, customers, services, workers or locations. Those screens' save code reads its own form fields and nonces, so it cannot be called from REST without changing it; it will get routes when that code is split out.
 - Changing one appointment of a multi-appointment booking. The status route changes the whole booking, as Titan Zero Invoicing does.
 - Free time slots (see booked slots above).
+
+## Record ids
+
+A record id is read only from the address (for example `/manage/bookings/42`). A request that also sends an `id` in the query string, form body or JSON body is refused with 400 `tzsem_rest_ambiguous_id` before anything is read or changed. The address id must be a positive whole number without leading zeros; anything else gets 400 `tzsem_rest_invalid_id`.
+

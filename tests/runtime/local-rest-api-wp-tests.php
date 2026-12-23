@@ -256,6 +256,43 @@ $r = tzsem_lra_call( 'POST', '/bookings/' . $booking_a . '/status', array( 'stat
 $d = $r->get_data();
 tzsem_lra_ok( 'administrator cancels the booking', 200 === $r->get_status() && true === ( $d['changed'] ?? null ) && isset( $d['booking']['appointments'][0]['status'] ) && 'cancelled' === $d['booking']['appointments'][0]['status'], tzsem_lra_detail( $r ) );
 
+// 8b. The record id comes only from the address (review on PR #657). An id in the query, form body or JSON body is
+// refused before any lookup or change, so a request for one record can never act on another.
+wp_set_current_user( $users['administrator'] );
+$tzsem_lra_b_before = wp_json_encode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $bookings, $booking_b ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- reads this run's own row
+$r = tzsem_lra_call( 'GET', '/bookings/' . $booking_a, array( 'id' => $booking_b ) );
+tzsem_lra_ok( 'a query id beside the address id is refused', 400 === $r->get_status() && 'tzsem_rest_ambiguous_id' === ( $r->get_data()['code'] ?? '' ), tzsem_lra_detail( $r ) );
+$r = tzsem_lra_call( 'GET', '/bookings/' . $booking_a, array( 'id' => $booking_a ) );
+tzsem_lra_ok( 'even a matching query id is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+$r = tzsem_lra_call( 'POST', '/bookings/' . $booking_a . '/status', array( 'status' => 'Approved', 'id' => $booking_b ) );
+tzsem_lra_ok( 'a form-body id on a booking status change is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+$tzsem_lra_json = new WP_REST_Request( 'POST', '/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/' . $booking_a . '/status' );
+$tzsem_lra_json->set_header( 'Content-Type', 'application/json' );
+$tzsem_lra_json->set_body( wp_json_encode( array( 'status' => 'Approved', 'id' => $booking_b ) ) );
+$r = rest_do_request( $tzsem_lra_json );
+tzsem_lra_ok( 'a JSON-body id on a booking status change is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+$tzsem_lra_b_after = wp_json_encode( $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $bookings, $booking_b ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- reads this run's own row
+tzsem_lra_ok( 'the other booking is unchanged after refused requests', $tzsem_lra_b_before === $tzsem_lra_b_after, 'row changed' );
+if ( $enquiry > 0 ) {
+	$r = tzsem_lra_call( 'GET', '/enquiries/' . $enquiry, array( 'id' => $enquiry + 1 ) );
+	tzsem_lra_ok( 'a query id on an enquiry read is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+	$r = tzsem_lra_call( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status' => 'closed', 'id' => $enquiry + 1 ) );
+	tzsem_lra_ok( 'a form-body id on an enquiry status change is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+}
+if ( $customer > 0 ) {
+	$r = tzsem_lra_call( 'GET', '/customers/' . $customer, array( 'id' => $customer + 1 ) );
+	tzsem_lra_ok( 'a query id on a customer read is refused', 400 === $r->get_status(), tzsem_lra_detail( $r ) );
+}
+$tzsem_lra_unit = new WP_REST_Request( 'GET', '/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/1' );
+$tzsem_lra_unit->set_url_params( array( 'id' => '9223372036854775808' ) );
+tzsem_lra_ok( 'an address id beyond the integer range is refused', is_wp_error( TZSEM_Local_REST_API::url_id( $tzsem_lra_unit ) ) );
+$tzsem_lra_unit->set_url_params( array( 'id' => '007' ) );
+tzsem_lra_ok( 'an address id with leading zeros is refused', is_wp_error( TZSEM_Local_REST_API::url_id( $tzsem_lra_unit ) ) );
+$tzsem_lra_unit->set_url_params( array() );
+tzsem_lra_ok( 'a missing address id is refused', is_wp_error( TZSEM_Local_REST_API::url_id( $tzsem_lra_unit ) ) );
+$tzsem_lra_unit->set_url_params( array( 'id' => '42' ) );
+tzsem_lra_ok( 'a plain address id is accepted', 42 === TZSEM_Local_REST_API::url_id( $tzsem_lra_unit ) );
+
 // 9. Nothing left the site.
 tzsem_lra_ok( 'no outbound HTTP request was made', array() === $GLOBALS['tzsem_lra_http'], implode( ', ', array_slice( $GLOBALS['tzsem_lra_http'], 0, 3 ) ) );
 

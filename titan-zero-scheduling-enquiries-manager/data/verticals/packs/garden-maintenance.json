@@ -1,11 +1,11 @@
 {
   "format": 3,
-  "id": "landscaping",
-  "name": "Landscaping & Lawn",
+  "id": "garden-maintenance",
+  "name": "Garden maintenance and clean-ups",
   "icon": "🌿",
   "tagline": "Lawn mowing, garden maintenance, hedging, irrigation, tree work",
   "version": "1.1.0",
-  "category": "outdoor",
+  "category": "cleaning_services",
   "source_sha256": "490bcd44c8bfbdc983dcba58e763b81af940cf3ea6e9ffc047461612ce759603",
   "terminology": {
     "customer": "customer",

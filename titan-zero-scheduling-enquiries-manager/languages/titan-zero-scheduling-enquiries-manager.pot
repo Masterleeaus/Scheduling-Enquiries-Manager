@@ -468,7 +468,7 @@ msgid "The add-on requires customers to enter a password before a booking is acc
 msgstr ""
 
 #: addons/core/base.addon.php:70
-msgid "Scheduling & Enquiries Manager presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it."
+msgid "Scheduling & Enquiries Manager presets for the Titan Zero cleaning services. Install one to set your service types and reference answers. Review every answer and price before installing it."
 msgstr ""
 
 #: addons/core/base.addon.php:71
@@ -1458,6 +1458,10 @@ msgstr ""
 #: addons/core/vertical-packs.addon.php:658
 #, php-format
 msgid "Banner for the %s pack"
+msgstr ""
+
+#: addons/core/vertical-packs.addon.php:709
+msgid "Older vertical. Kept because this site uses it. It is no longer offered to new sites."
 msgstr ""
 
 #: addons/core/vertical-packs.addon.php:641

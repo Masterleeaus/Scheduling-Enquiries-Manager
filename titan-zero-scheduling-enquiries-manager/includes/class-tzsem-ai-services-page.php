@@ -184,9 +184,10 @@ final class TZSEM_AI_Services_Page {
                 return __( 'Not checked yet. The plan is checked with Titan Zero after pairing. A verified paid plan is checked hourly.', 'titan-zero-scheduling-enquiries-manager' );
             case 'ok':
                 $level = isset( $names[ $check['plan_level'] ] ) ? $names[ $check['plan_level'] ] : 'free_ai';
-                /* translators: 1: plan name, 2: date and time in UTC */
                 return true === ( $check['signature_verified'] ?? false )
+                    /* translators: 1: plan name, 2: date and time in UTC */
                     ? sprintf( __( '%1$s, confirmed by Titan Zero at %2$s.', 'titan-zero-scheduling-enquiries-manager' ), self::label_for( $level, $levels ), $when )
+                    /* translators: 1: plan name, 2: date and time in UTC */
                     : sprintf( __( '%1$s, reported at %2$s; no signed confirmation recorded for this check.', 'titan-zero-scheduling-enquiries-manager' ), self::label_for( $level, $levels ), $when );
             case 'unauthenticated':
                 /* translators: %s: date and time in UTC */
@@ -342,13 +343,13 @@ final class TZSEM_AI_Services_Page {
             echo '<p>' . esc_html__( 'Local reporting records are unavailable. This does not mean that local automations stopped.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></section>';
             return;
         }
-        echo '<p>' . esc_html__( 'These are local delivery records for completed business outcomes, not all Smart Tasks or the Titan Zero ledger total. Waiting and retrying describe reporting, not failed customer actions.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<p>' . esc_html__( 'These are local delivery records for completed business outcomes, not all Smart Tasks or the Titan Zero ledger total. Waiting and retrying describe reporting, not failed customer actions. Reminder acceptance means WordPress accepted the email for sending; recipient delivery is not confirmed.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         echo '<dl class="tzsem-intelligence-counts">';
         foreach ( array( 'accepted' => __( 'Accepted reports', 'titan-zero-scheduling-enquiries-manager' ), 'local' => __( 'Kept on this site (not sent)', 'titan-zero-scheduling-enquiries-manager' ), 'pending' => __( 'Waiting to report', 'titan-zero-scheduling-enquiries-manager' ), 'leased' => __( 'Reporting in progress', 'titan-zero-scheduling-enquiries-manager' ), 'retrying' => __( 'Of waiting: retry scheduled', 'titan-zero-scheduling-enquiries-manager' ) ) as $key => $label ) {
             echo '<div><dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( number_format_i18n( $summary[$key] ) ) . '</dd></div>';
         }
         echo '</dl>';
-        $labels = array( 'booking.confirmed' => __( 'Bookings confirmed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.rescheduled' => __( 'Bookings rescheduled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.cancelled' => __( 'Bookings cancelled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.reminder_delivered' => __( 'Reminders delivered', 'titan-zero-scheduling-enquiries-manager' ), 'call.callback_completed' => __( 'Callbacks completed', 'titan-zero-scheduling-enquiries-manager' ), 'call.recovery_delivered' => __( 'Missed-call recovery delivered', 'titan-zero-scheduling-enquiries-manager' ), 'call.routing_completed' => __( 'Calls routed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.waitlist_filled' => __( 'Waitlist bookings filled', 'titan-zero-scheduling-enquiries-manager' ) );
+        $labels = array( 'booking.confirmed' => __( 'Bookings confirmed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.rescheduled' => __( 'Bookings rescheduled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.cancelled' => __( 'Bookings cancelled', 'titan-zero-scheduling-enquiries-manager' ), 'booking.reminder_delivered' => __( 'Reminders accepted for sending', 'titan-zero-scheduling-enquiries-manager' ), 'call.callback_completed' => __( 'Callbacks completed', 'titan-zero-scheduling-enquiries-manager' ), 'call.recovery_delivered' => __( 'Missed-call recovery delivered', 'titan-zero-scheduling-enquiries-manager' ), 'call.routing_completed' => __( 'Calls routed', 'titan-zero-scheduling-enquiries-manager' ), 'booking.waitlist_filled' => __( 'Waitlist bookings filled', 'titan-zero-scheduling-enquiries-manager' ) );
         echo '<div class="tzsem-table-wrap"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Outcome', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Accepted', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Kept on this site', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th scope="col">' . esc_html__( 'Waiting / in progress', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
         foreach ( $labels as $type => $label ) {
             $counts = $summary['types'][$type] ?? array( 'accepted' => 0, 'local' => 0, 'pending' => 0, 'leased' => 0 );

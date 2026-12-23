@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-addon-support.php';
 require_once __DIR__ . '/class-tzsem-stored-data.php';
+require_once __DIR__ . '/class-tzsem-local-automation-settings.php';
 
 /**
  * Schedules and sends one email per appointment at a fixed offset from the
@@ -35,7 +36,8 @@ final class TZSEM_Timed_Notices {
         // Cron runs later with no user or company, so the company is written into each event now.
         $company = (int) $company_id > 0 ? (int) $company_id : ( class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::company_id() : 0 );
         if ( $company < 1 || $formid < 1 ||
-             TZSEM_Scoped_Store::company_for_form( $formid ) !== $company ) { return 0; }
+             TZSEM_Scoped_Store::company_for_form( $formid ) !== $company ||
+             ! TZSEM_Local_Automation_Settings::enabled( $tzsem_key, $company ) ) { return 0; }
 
         // A caller that passes the company has no request context (for example a customer's reschedule), so read that company's scoped settings.
         $settings = (int) $company_id > 0
@@ -131,7 +133,7 @@ final class TZSEM_Timed_Notices {
             $booking_id,
             $company_id
         ) );
-        if ( ! is_object( $row ) ) { return false; }
+        if ( ! is_object( $row ) || ! TZSEM_Local_Automation_Settings::enabled( $tzsem_key, $company_id ) ) { return false; }
 
         // The cron request has no interactive Workspace selection. Confirm the
         // authoritative form owner and resolve the saved settings for that owner.
@@ -168,6 +170,17 @@ final class TZSEM_Timed_Notices {
         $subject = TZSEM_Addon_Support::single_line( TZSEM_Addon_Support::fill_template( $settings['subject'], $values ) );
         $body    = TZSEM_Addon_Support::fill_template( $settings['body'], $values );
 
-        return (bool) wp_mail( $email, $subject, $body, array( 'Content-Type: text/plain; charset=UTF-8' ) );
+        // Re-read the scoped selection, not the boot-time global, immediately before mail handoff.
+        if ( ! TZSEM_Local_Automation_Settings::enabled( $tzsem_key, $company_id ) ) { return false; }
+        $accepted = (bool) wp_mail( $email, $subject, $body, array( 'Content-Type: text/plain; charset=UTF-8' ) );
+        if ( $accepted && 'reminder' === $tzsem_key && '' === ( $tzsem_app['cancelled'] ?? null ) ) {
+            require_once __DIR__ . '/class-tzsem-booking-outcome-tasks.php';
+            // Do not retry an accepted notification when only the accounting receipt fails.
+            try {
+                TZSEM_Booking_Outcome_Tasks::accepted_reminder( $company_id, $booking_id, (int) $row->formid, $index,
+                    $start->getTimestamp(), $end->getTimestamp() );
+            } catch ( Throwable $ignored ) { /* Mail acceptance is the local result, not proof of recipient delivery. */ }
+        }
+        return $accepted;
     }
 }

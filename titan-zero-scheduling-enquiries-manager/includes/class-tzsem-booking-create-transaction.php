@@ -56,7 +56,7 @@ final class TZSEM_Booking_Create_Transaction {
      * Result is success, failed or unknown. An unknown COMMIT acknowledgement
      * is not proof of a rollback and MUST NOT invite an automatic retry.
      */
-    public static function create( $db, $company_id, array $initial_row, array $params, $intake_mode ) {
+    public static function create( $db, $company_id, array $initial_row, array $params, $intake_mode, $waitlist_claim = null ) {
         if ( ! is_object( $db ) || ! method_exists( $db, 'query' ) || ! method_exists( $db, 'insert' ) ||
              ! isset( $db->prefix ) || ! is_string( $db->prefix ) ||
              ! is_int( $company_id ) || $company_id < 1 ||
@@ -69,6 +69,11 @@ final class TZSEM_Booking_Create_Transaction {
         }
         $table = $db->prefix . TZSEM_Tables::BOOKINGS;
         $receipt_table = self::confirmation_eligible( $params, $intake_mode ) ? self::confirmation_table( $db ) : null;
+        // The narrow, trusted waitlist acceptance callback must share this exact booking/receipt transaction.
+        if ( null !== $waitlist_claim && ( null === $receipt_table || ! is_array($waitlist_claim) ||
+             ! is_callable($waitlist_claim['check'] ?? null) || ! is_callable($waitlist_claim['stage'] ?? null) ) ) {
+            return array( 'status' => 'failed', 'id' => 0 );
+        }
         $transaction_tables = null === $receipt_table ? array( $table ) : array( $table, $receipt_table );
         if ( ! TZSEM_Transaction_Storage::require_innodb( $transaction_tables, $db ) ) {
             return array( 'status' => 'failed', 'id' => 0 );
@@ -82,6 +87,8 @@ final class TZSEM_Booking_Create_Transaction {
         try {
             $started = false !== $db->query( 'START TRANSACTION' ) && empty( $db->last_error );
             if ( ! $started ) { return array( 'status' => 'failed', 'id' => 0 ); }
+            // A local blocked-time writer also takes routing authority; recheck after obtaining it.
+            if ( null !== $waitlist_claim && true !== call_user_func($waitlist_claim['check']) ) { return array('status'=>'failed','id'=>0); }
             $initial_row['company_id'] = $company_id;
             if ( false === $db->insert( $table, $initial_row ) || empty( $db->insert_id ) || ! empty( $db->last_error ) ) {
                 return array( 'status' => 'failed', 'id' => 0 );
@@ -98,6 +105,9 @@ final class TZSEM_Booking_Create_Transaction {
             if ( null !== $receipt_table && ! self::stage_confirmation( $company_id, $id ) ) {
                 return array( 'status' => 'failed', 'id' => 0 );
             }
+            if ( null !== $waitlist_claim && true !== call_user_func( $waitlist_claim['stage'], $id ) ) {
+                return array( 'status' => 'failed', 'id' => 0 );
+            }
             // The acknowledgement can be lost even if the database committed.
             $commit_attempted = true;
             $committed = $db->query( 'COMMIT' );
@@ -112,7 +122,7 @@ final class TZSEM_Booking_Create_Transaction {
         } catch ( Throwable $exception ) {
             return array( 'status' => $commit_attempted ? 'unknown' : 'failed', 'id' => $commit_attempted ? $id : 0 );
         } finally {
-            if ( ! self::finish_authority( $db, $authority_locks, $commit_confirmed ) ) { return array( 'status' => 'unknown', 'id' => $id ); }
+            if ( ! self::finish_authority( $db, $authority_locks, $commit_confirmed ) ) { return array( 'status' => 'unknown', 'id' => $id, 'authority_unresolved' => true ); }
         }
     }
 

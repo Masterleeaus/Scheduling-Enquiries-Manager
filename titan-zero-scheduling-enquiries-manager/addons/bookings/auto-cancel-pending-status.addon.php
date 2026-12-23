@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 require_once dirname( __DIR__ ) . '/core/base.addon.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-tzsem-addon-support.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-tzsem-stored-data.php';
+require_once dirname( __DIR__, 2 ) . '/includes/class-tzsem-local-automation-settings.php';
 
 if( !class_exists( 'TZSEM_AutoCancelStatusManagement' ) )
 {
@@ -28,10 +29,9 @@ if( !class_exists( 'TZSEM_AutoCancelStatusManagement' ) )
         function __construct()
         {
 			$this->description = $this->tr_apply("The add-on cancels pending bookings that are not approved within a set number of hours.", 'titan-zero-scheduling-enquiries-manager' );
-            if ( ! $this->addon_is_active() ) return;
-
+            // Worker registration is independent of the request company's setting; each job checks its own company.
             add_action( self::HOOK, array( $this, 'run_auto_cancel' ) );
-            if ( ! wp_next_scheduled( self::HOOK ) ) {
+            if ( $this->addon_is_active() && ! wp_next_scheduled( self::HOOK ) ) {
                 wp_schedule_event( time() + 300, 'hourly', self::HOOK );
             }
         } // End __construct
@@ -79,7 +79,7 @@ if( !class_exists( 'TZSEM_AutoCancelStatusManagement' ) )
         public function run_auto_cancel()
         {
             global $wpdb, $tzsem_plugin;
-            if ( ! is_object( $wpdb ) || ! is_object( $tzsem_plugin ) || ! method_exists( $tzsem_plugin, 'update_status' ) ) {
+            if ( ! is_object( $wpdb ) || ! is_object( $tzsem_plugin ) || ! method_exists( $tzsem_plugin, 'cancel_pending_revision' ) ) {
                 return 0;
             }
 
@@ -90,7 +90,7 @@ if( !class_exists( 'TZSEM_AutoCancelStatusManagement' ) )
             foreach ( (array) $forms as $tzsem_local_form ) {
                 $formid   = (int) $tzsem_local_form->id;
                 $company_id = absint( $tzsem_local_form->company_id );
-                if ( $formid < 1 || $company_id < 1 ) { continue; }
+                if ( $formid < 1 || $company_id < 1 || ! TZSEM_Local_Automation_Settings::enabled( self::KEY, $company_id ) ) { continue; }
                 $settings = TZSEM_Addon_Support::form_settings_for_job( self::KEY, $formid, $company_id, self::defaults() );
                 $hours    = (int) $settings['hours'];
                 if ( $hours <= 0 ) { continue; }
@@ -108,7 +108,9 @@ if( !class_exists( 'TZSEM_AutoCancelStatusManagement' ) )
                     $tzsem_data = TZSEM_Stored_Data::decode_booking( $row->posted_data );
                     if ( ! is_array( $tzsem_data ) || empty( $tzsem_data['apps'] ) || ! is_array( $tzsem_data['apps'] ) ) { continue; }
                     if ( ! TZSEM_Addon_Support::all_have_status( $tzsem_data['apps'], 'Pending' ) ) { continue; }
-                    if ( false !== $tzsem_plugin->update_status( (int) $row->id, 'Cancelled', '-1', $company_id ) ) {
+                    if ( ! TZSEM_Local_Automation_Settings::enabled( self::KEY, $company_id ) ) { continue; }
+                    // Never use the ordinary admin status transition on a stale cron snapshot.
+                    if ( false !== $tzsem_plugin->cancel_pending_revision( (int) $row->id, $company_id, hash( 'sha256', (string) $row->posted_data ) ) ) {
                         $tzsem_cancelled++;
                     }
                 }

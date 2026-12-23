@@ -52,7 +52,7 @@ class TZSEM_Privacy_Exporter {
 		$sections = array(
 			array(
 				__( 'Bookings and booking forms', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'Each booking or form submission stores what the customer entered, such as name, email address, phone number, address, booking date and time, and the answers to the form fields. While the setting "Store user\'s IP address?" is on (it is on by default), the IP address of the request is stored with the booking too. The activity log records booking changes with the booking number, the time and the logged-in user who made the change. Booking records are kept until you delete them in Scheduling & Enquiries Manager. Calendar invitation files that contain booking details are saved in your uploads folder and are normally deleted once the email is sent.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Each booking or form submission stores what the customer entered, such as name, email address, phone number, address, booking date and time, and the answers to the form fields. While the setting "Store user\'s IP address?" is on (it is on by default), the IP address of the request is stored with the booking too. The activity log records booking changes with the booking number, the time and the logged-in user who made the change. Booking records are kept until you delete them in Scheduling & Enquiries Manager. If a customer explicitly joins the waitlist for a released booking, that record also stores their consent, the offered time and expiry, withdrawal or accepted booking reference. An offer does not reserve a slot or send an email. Calendar invitation files that contain booking details are saved in your uploads folder and are normally deleted once the email is sent.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Guided booking and the change-or-cancel assistant', 'titan-zero-scheduling-enquiries-manager' ),
@@ -802,8 +802,29 @@ class TZSEM_Privacy_Exporter {
 				}
 			}
 
-			unset( $tzsem_local_form['fields']['tzsem_upload_stage'], $tzsem_local_form['fields']['tzsem_uploads'] );
+			unset( $tzsem_local_form['fields']['tzsem_upload_stage'], $tzsem_local_form['fields']['tzsem_uploads'], $tzsem_local_form['fields']['tzsem_local_waitlist_v1'] );
 			$fields = self::submitted_fields( $booking, $tzsem_local_form['fields'] );
+            // Waitlist metadata is kept within the original booking, so existing booking erasure removes it.
+            // Export the person's data, not the internal signature/configuration hash.
+            $waitlist = $booking['tzsem_local_waitlist_v1'] ?? null;
+            if ( is_array( $waitlist ) ) {
+                $labels = array(
+                    'state' => __( 'Waitlist state', 'titan-zero-scheduling-enquiries-manager' ),
+                    'joined_at' => __( 'Waitlist consent time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'consent_version' => __( 'Waitlist consent version', 'titan-zero-scheduling-enquiries-manager' ),
+                    'offered_at' => __( 'Waitlist offer time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'date' => __( 'Waitlist offered date', 'titan-zero-scheduling-enquiries-manager' ),
+                    'slot' => __( 'Waitlist offered slot', 'titan-zero-scheduling-enquiries-manager' ),
+                    'expires_at' => __( 'Waitlist expiry (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'withdrawn_at' => __( 'Waitlist withdrawal time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'accepted_at' => __( 'Waitlist acceptance time (UTC timestamp)', 'titan-zero-scheduling-enquiries-manager' ),
+                    'accepted_id' => __( 'Waitlist new booking reference', 'titan-zero-scheduling-enquiries-manager' ),
+                );
+                foreach ( $labels as $key => $label ) {
+                    if ( isset( $waitlist[$key] ) && is_scalar( $waitlist[$key] ) ) { $fields[] = array( 'name'=>$label, 'value'=>self::plain_text( (string)$waitlist[$key] ) ); }
+                }
+            }
+
 			if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
 				$fields = array_merge( $fields, TZSEM_Booking_Uploads::export_items( $booking ) );
 			}

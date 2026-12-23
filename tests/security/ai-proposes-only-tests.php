@@ -201,7 +201,17 @@ foreach ( $it as $f ) {
     if ( preg_match( '/TZSEM_(?:Hosted_)?AI_Connector::request\(|TZSEM_Agent_Gateway::handle\(/', $src ) && preg_match( '/TZSEM_Booking_Create_Transaction|TZSEM_Final_Booking_Write/', $src ) ) { $callers['mixed'][] = basename( $f->getPathname() ); }
 }
 lg_check( 'scan 3: the final booking write is called only from the booking transaction', array( 'class-tzsem-booking-create-transaction.php' ) === array_values( array_unique( $callers['persist'] ) ) );
-lg_check( 'scan 4: the booking transaction is started only by the booking form submit', array( 'tzsem-main-class.inc.php' ) === array_values( array_unique( $callers['create'] ) ), implode( ',', $callers['create'] ) );
+$booking_callers = array_values( array_unique( $callers['create'] ) );
+sort( $booking_callers );
+lg_check( 'scan 4: the booking transaction is started only by public form submit or explicit local customer waitlist acceptance', array( 'class-tzsem-local-waitlist.php', 'tzsem-main-class.inc.php' ) === $booking_callers, implode( ',', $booking_callers ) );
+$waitlist_source = (string) file_get_contents( $root . 'class-tzsem-local-waitlist.php' );
+lg_check( 'scan 4b: waitlist writer requires explicit consent, current customer-owned session, offer revision and local capacity before canonical create',
+    1 === substr_count( $waitlist_source, 'TZSEM_Booking_Create_Transaction::create(' ) &&
+    false !== strpos( $waitlist_source, 'true !== $consent' ) &&
+    false !== strpos( $waitlist_source, 'TZSEM_Client_Portal::session_email()' ) &&
+    false !== strpos( $waitlist_source, 'assess_status_approval' ) &&
+    false !== strpos( $waitlist_source, 'hash_equals($state[\'rev\'],$rev)' ) &&
+    false !== strpos( $waitlist_source, 'booking.waitlist_filled' ) );
 lg_check( 'scan 5: no file both calls a hosted AI or agent route and writes a booking', empty( $callers['mixed'] ), isset( $callers['mixed'] ) ? implode( ',', $callers['mixed'] ) : '' );
 
 lg_finish();

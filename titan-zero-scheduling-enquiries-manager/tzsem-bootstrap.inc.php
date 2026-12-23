@@ -43,6 +43,12 @@ function tzsem_loading_add_ons()
     if (!is_array($tzsem_addons_active_list))
         $tzsem_addons_active_list	 = array();
     
+    // Local workers must be mounted even when the current request has no enabled add-ons.
+    // They revalidate each booking/company at schedule/delivery time. Do not load any provider add-on here.
+    require_once __DIR__ . '/addons/messaging/reminder.addon.php';
+    require_once __DIR__ . '/addons/messaging/followup.addon.php';
+    require_once __DIR__ . '/addons/bookings/auto-cancel-pending-status.addon.php';
+
     // --- ONE-TIME CHECK TO ENABLE CACHE ADD-ON ---
     //if ( ! get_option( 'tz_sem_cache_addon_initializeda', false ) ) {
     //    if ( ! in_array( 'tzsem-Cache', $tzsem_addons_active_list ) ) {
@@ -167,6 +173,8 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-sync-addon.php';
 ( new TZSEM_Customer_Cancellation() )->register();
 ( new TZSEM_Customer_Rescheduling( $tzsem_plugin ) )->register();
 ( new TZSEM_Client_Portal() )->register();
+require_once __DIR__ . '/includes/class-tzsem-local-waitlist.php';
+TZSEM_Local_Waitlist::register();
 ( new TZSEM_Status_Update_Emails() )->register();
 TZSEM_Outbox::boot();
 

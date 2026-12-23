@@ -41,8 +41,8 @@ final class TZSEM_Plan_Summary {
 
         if ( ! $paid ) {
             if ( $cached_paid ) {
-                /* translators: %s: cached hosted plan name */
                 $rows[] = self::row( 'cached', __( 'Cached hosted level', 'titan-zero-scheduling-enquiries-manager' ),
+                    /* translators: %s: cached hosted plan name */
                     sprintf( __( '%s (not confirmed for this site). Hosted access is not established by this display.', 'titan-zero-scheduling-enquiries-manager' ), self::plan_name( $level ) ), false );
             }
             $rows[] = self::row( 'included', __( 'Included', 'titan-zero-scheduling-enquiries-manager' ),
@@ -67,15 +67,15 @@ final class TZSEM_Plan_Summary {
             $confirmed_at = $checked_at;
         }
         if ( $confirmed_at > 0 && $confirmed_at <= (int) $now ) {
-            /* translators: %s: date and time in UTC */
             $rows[] = self::row( 'checked', __( 'Last confirmed', 'titan-zero-scheduling-enquiries-manager' ),
+                /* translators: %s: date and time in UTC */
                 sprintf( __( 'Signed plan confirmed by Titan Zero at %s.', 'titan-zero-scheduling-enquiries-manager' ), gmdate( 'Y-m-d H:i', $confirmed_at ) . ' UTC' ), true );
         }
         if ( $checked_at > 0 && $checked_at <= (int) $now &&
              ( true !== ( $check['signature_verified'] ?? false ) || 'ok' !== ( $check['status'] ?? '' ) ||
                $level !== ( $check['plan_level'] ?? '' ) ) ) {
-            /* translators: %s: date and time in UTC */
             $rows[] = self::row( 'attempt', __( 'Last plan check', 'titan-zero-scheduling-enquiries-manager' ),
+                /* translators: %s: date and time in UTC */
                 sprintf( __( 'Last check attempted at %s. Current plan confirmation was not established by that check.', 'titan-zero-scheduling-enquiries-manager' ), gmdate( 'Y-m-d H:i', $checked_at ) . ' UTC' ), false );
         }
         if ( isset( $resolved['reason'] ) && 'grace' === $resolved['reason'] ) {

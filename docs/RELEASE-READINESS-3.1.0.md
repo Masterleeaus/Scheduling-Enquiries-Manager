@@ -79,7 +79,7 @@ session.
 
 - Bookings and their posted data: name, contact details, notes, service address, and now customer photos.
 - Customer records, scoped by company id.
-- Calendar capacity (oversell protection) and waitlists.
+- Calendar capacity (oversell protection).
 - Customer links: cancel, reschedule and portal sign-in links, and portal sessions.
 - Staff actions: bookings, settings, staff access, exports, Smart Tasks.
 - Secrets: missed-call inbound secret and any optional Twilio or hosted-service credential, held server side.
@@ -87,7 +87,8 @@ session.
 ### Who can reach the plugin
 
 - Anonymous visitors: booking page, enquiry form, photo upload on the booking and quote forms, cancel and reschedule
-  links, waitlist, portal sign-in, guided booking step.
+  links, portal sign-in, guided booking step. (The booking waitlist has no way for customers to join and is not
+  offered on Free for this release.)
 - Customers holding a link or a portal session.
 - Logged-in WordPress users: staff, administrators, subscribers.
 - Outside systems, only where the owner sets them up: signed missed-call and SMS callbacks, Twilio status callbacks,
@@ -101,7 +102,7 @@ session.
 | Public booking form | Two customers take one slot | Per-calendar capacity lock, occupancy recounted under the lock, `slot_taken` refusal | oversell-http 6/0; slot-holds 5/0 |
 | Photo upload (new, #623) | Script or oversized file uploaded; photo read by someone else; folder listing exposes photos | JPEG, PNG and WebP only, checked by content (`getimagesize`) and extension, 5 files of 5 MB; one bad file refuses the submission. Files staged privately and discarded if the booking save fails. Stored under `uploads/tzsem-private-<random>/b-<keyed hash>/<random>.upload` with Apache and IIS deny rules and empty index files in every folder. Staff open a photo through admin-post with `tz_sem_access`, a nonce bound to booking and file, and a business-scoped booking lookup; served as an attachment with `nosniff` and a sandbox CSP | `tests/unit/booking-uploads-tests.php` (35); `tests/runtime/booking-uploads-wp-tests.php` |
 | Cancel and reschedule links | Forged or replayed link, change to another booking, move into a taken slot | HMAC token bound to booking id, e-mail, version and expiry; POST nonce; compare-and-swap; shared capacity lock | customer-cancel-http 12/0, customer-reschedule-http 18/0 |
-| Customer portal and waitlist | Session switch, one client reading another's bookings, forged requests | New sign-in ends the older session; 2-hour sessions; reads by session e-mail and company; CSRF checks | portal-csrf-wp 22/0; waitlist and portal forgery tests (#619) |
+| Customer portal | Session switch, one client reading another's bookings, forged requests | New sign-in ends the older session; 2-hour sessions; reads by session e-mail and company; CSRF checks | portal-csrf-wp 22/0; portal forgery tests (#619) |
 | Customer records | Cross-company read | Exact integer company match | `tests/unit/test-customer-record-exposure.php` |
 | Admin screens, admin-post, REST | Subscriber or anonymous reads or changes data | Capability and nonce on every admin-post handler; `permission_callback` on every REST route; refusals answer 403 | HTTP auth tests; staff-access-runtime 33/0; `test-rest-ajax-authz-inventory.php` |
 | Signed callbacks (missed-call, Twilio, telephony) | Forged or replayed request | HMAC in the permission step, five-minute window, one atomic claim per signature | concurrent replay test; webhook adversarial tests |

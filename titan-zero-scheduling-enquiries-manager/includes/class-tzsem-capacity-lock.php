@@ -17,9 +17,9 @@ final class TZSEM_Capacity_Lock {
         if ($id === false || $database === '' || $prefix === '') { return ''; }
 
         // MySQL lock names are limited to 64 characters. Hash the database,
-        // site table prefix and calendar ID so names stay isolated and bounded.
+        // site table prefix and scope ID (calendar or local enquiry company) so names stay isolated and bounded.
         // 'tzsem-capacity-' is 15 characters, so 49 hash characters keep the whole name at 64.
-        if (!in_array($scope, array('capacity', 'authority'), true)) { return ''; }
+        if (!in_array($scope, array('capacity', 'authority', 'enquiry-intake'), true)) { return ''; }
         return 'tzsem-'.$scope.'-'.substr(hash('sha256', $database.'|'.$prefix.'|'.$id), 0, 64 - strlen('tzsem-'.$scope.'-'));
     }
 

@@ -317,10 +317,9 @@ final class TZSEM_Booking_Uploads {
         };
         $keep_name = static function () use ( $name ) { return $name; };
         add_filter( 'upload_dir', $target, PHP_INT_MAX );
-        $result = wp_handle_upload(
-            array( 'name' => $name, 'type' => 'application/octet-stream', 'tmp_name' => $from, 'error' => 0, 'size' => (int) $size ),
-            array( 'test_form' => false, 'test_type' => false, 'unique_filename_callback' => $keep_name )
-        );
+        // wp_handle_upload() takes the file array by reference, so it must be a variable.
+        $upload = array( 'name' => $name, 'type' => 'application/octet-stream', 'tmp_name' => $from, 'error' => 0, 'size' => (int) $size );
+        $result = wp_handle_upload( $upload, array( 'test_form' => false, 'test_type' => false, 'unique_filename_callback' => $keep_name ) );
         remove_filter( 'upload_dir', $target, PHP_INT_MAX );
         if ( ! is_array( $result ) || ! empty( $result['error'] ) || empty( $result['file'] ) ) { return false; }
         if ( wp_normalize_path( (string) $result['file'] ) !== wp_normalize_path( $to ) ) {

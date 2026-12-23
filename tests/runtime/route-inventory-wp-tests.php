@@ -35,6 +35,7 @@ tzsem_rinv_ok( 'the live inventory lists admin screens', (bool) preg_grep( '/^sc
 // Keys in the document: the first backticked cell of each table row, by section, and the scheduled task list.
 $tzsem_rinv_prefix = array( 'Admin screens' => 'screen', 'REST routes' => 'rest', 'Shortcodes' => 'shortcode', 'Scheduled tasks' => 'cron' );
 $tzsem_rinv_documented = array();
+$tzsem_rinv_optional   = array();
 $tzsem_rinv_section    = '';
 foreach ( explode( "\n", $tzsem_rinv_doc ) as $line ) {
 	if ( 1 === preg_match( '/^## (.+)$/', $line, $m ) ) { $tzsem_rinv_section = trim( $m[1] ); continue; }
@@ -45,11 +46,13 @@ foreach ( explode( "\n", $tzsem_rinv_doc ) as $line ) {
 	} elseif ( isset( $tzsem_rinv_prefix[ $tzsem_rinv_section ] ) && 1 === preg_match( '/^\| `([^`]+)`/', $line, $m ) ) {
 		$key = 'Shortcodes' === $tzsem_rinv_section ? trim( $m[1], '[]' ) : str_replace( '\|', '|', $m[1] );
 		$tzsem_rinv_documented[] = $tzsem_rinv_prefix[ $tzsem_rinv_section ] . ' ' . $key;
+		// Rows that exist only while an add-on is on may be absent from the live site.
+		if ( false !== strpos( $line, 'add-on is on' ) ) { $tzsem_rinv_optional[] = $tzsem_rinv_prefix[ $tzsem_rinv_section ] . ' ' . $key; }
 	}
 }
 
 $tzsem_rinv_missing = array_diff( $tzsem_rinv_live, $tzsem_rinv_documented );
-$tzsem_rinv_stale   = array_diff( $tzsem_rinv_documented, $tzsem_rinv_live );
+$tzsem_rinv_stale   = array_diff( $tzsem_rinv_documented, $tzsem_rinv_live, $tzsem_rinv_optional );
 tzsem_rinv_ok( 'every live screen, action, route, shortcode and scheduled task is in docs/ROUTE-INVENTORY.md', array() === $tzsem_rinv_missing, implode( '; ', array_slice( $tzsem_rinv_missing, 0, 10 ) ) );
 tzsem_rinv_ok( 'docs/ROUTE-INVENTORY.md lists nothing that is gone', array() === $tzsem_rinv_stale, implode( '; ', array_slice( $tzsem_rinv_stale, 0, 10 ) ) );
 

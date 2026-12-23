@@ -5,8 +5,10 @@
  * Plugin-origin Assistant and Team plans exclude phone, voice reception and missed-call automation. This checks every
  * boundary where the plugin could hand such work to Titan Zero: the hosted feature registry and its scopes, the hosted
  * connector capabilities, the Team roles the workspace may start, and the paid levels in the capability catalogue.
- * It also checks that the Team roles match the list Titan Zero accepts (server/infrastructure/front-desk/paid-command.ts),
- * so a new role cannot be added on one side only. Pure PHP, no WordPress, no network.
+ * It also checks the Team roles against a copy of Titan Zero's FRONT_DESK_TEAM_ROLES
+ * (server/infrastructure/front-desk/paid-command.ts) taken at Titan Zero commit e49e4c0c on 23 December 2026. This repo
+ * cannot read Titan Zero in CI, so it is a snapshot: change both together. Issue #586 (the seven-role cleaning Team)
+ * replaces this list; whoever lands #586 updates the copy here at the same time. Pure PHP, no WordPress, no network.
  *   php tests/contract/paid-no-voice-boundary-tests.php
  */
 define( 'ABSPATH', sys_get_temp_dir() . '/' );
@@ -50,14 +52,20 @@ nv_check( 'U3 the hosted connector offers only free_ai, assistant and agent_team
 
 // 3. Team roles the workspace may start.
 $roles = TZSEM_Paid_AI_Workspace::ROLES;
+// The one role whose name says "callback" is checked by what it does, not by its name. In Titan Zero (commit e49e4c0c,
+// server/workforce/catalogue/roles/front-desk-callback-follow-up.ts) it only raises a staff task for a person to make
+// the call and drafts written follow-ups: channels web, chat and email; tools booking_requests.list, clients.get,
+// customer_messages.draft and staff_tasks.create; its prompt says never to phone, text or email anyone. The exemption
+// covers that exact id and label only. If that role gains a calling tool or channel, remove it from this list.
+$written_only = array( 'front-desk-callback-follow-up' => 'Callback and follow-up' );
 $bad = array();
 foreach ( $roles as $id => $label ) {
-	$text = str_replace( array( 'callback-follow-up', 'Callback and follow-up' ), 'follow-up', $id . ' ' . $label );
-	if ( nv_voice( $text ) ) { $bad[] = $id; }
+	if ( isset( $written_only[ $id ] ) && $written_only[ $id ] === $label ) { continue; }
+	if ( nv_voice( $id . ' ' . $label ) ) { $bad[] = $id; }
 }
 nv_check( 'U4 no Team role takes calls or runs voice or missed-call work', array() === $bad, implode( ',', $bad ) );
 $tz_roles = array( 'front-desk-enquiry-reception', 'front-desk-booking-coordinator', 'front-desk-callback-follow-up', 'front-desk-quote-intake', 'front-desk-supervisor' );
-nv_check( 'U5 the Team roles match the roles Titan Zero accepts', $tz_roles === array_keys( $roles ), implode( ',', array_keys( $roles ) ) );
+nv_check( 'U5 the Team roles match the copy of Titan Zero FRONT_DESK_TEAM_ROLES taken at e49e4c0c (23 Dec 2026; #586 replaces it)', $tz_roles === array_keys( $roles ), implode( ',', array_keys( $roles ) ) );
 
 // 4. Capability catalogue: paid levels list no phone, voice or missed-call service, and Team says so.
 $cat = json_decode( (string) file_get_contents( $root . '/data/ai-services/capabilities-v1.json' ), true );

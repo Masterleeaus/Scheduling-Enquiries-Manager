@@ -364,14 +364,39 @@ $GLOBALS['tz_plan'] = 'agent_team';
 $GLOBALS['tz_central'] = null;
 $GLOBALS['tz_sign'] = false;
 $r = E::refresh();
-check( 'K3 unsigned upgrade refused after signed mode is pinned', 'invalid_response' === $r['status'] && 'assistant' === level() );
+check( 'K3 unsigned upgrade refused after signed mode is pinned', 'unsigned_refused' === $r['status'] && 'assistant' === level() );
 $GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
 $r = E::refresh();
 check( 'K4 valid signed upgrade still accepted', 'ok' === $r['status'] && 'agent_team' === level() );
 TZSEM_AI_Connector::disconnect();
 check( 'K5 disconnect clears signed pin', '' === get_option( E::SIGNATURE_OPTION, '' ) );
 
-// ---- L. No unsigned paid grant (issue #551): an older unsigned server may only move a site down to Free ----
+// ---- K6-K9. Strict cutover is the default (issue #551): no constant defined, an unsigned reply never counts ----
+reset_state();
+$GLOBALS['tz_sign'] = false;
+pair();
+check( 'K6 by default an unsigned initial plan is refused', 'unsigned_refused' === E::last_check()['status'] && null === cached() );
+check( 'K6 by default signed replies are required', true === E::require_signed() );
+$GLOBALS['tz_plan'] = 'free';
+$r = E::refresh();
+check( 'K8 by default an unsigned free reply is refused too and changes nothing', 'unsigned_refused' === $r['status'] && null === cached() );
+add_filter( 'tzsem_require_signed_entitlements', function () { return false; } );
+check( 'K9 a filter cannot turn the signature requirement off', true === E::require_signed() );
+unset( $GLOBALS['tz_filters']['tzsem_require_signed_entitlements'] );
+$GLOBALS['tz_plan'] = 'assistant';
+$GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
+$r = E::refresh();
+check( 'K7 by default a valid signed plan is accepted', 'ok' === $r['status'] && 'assistant' === level() );
+$GLOBALS['tz_central'] = null;
+
+// The owner's opt-out for an older server that does not sign yet. Defined once, so every check after this runs with it.
+define( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS', false );
+check( 'K10 with the opt-out defined as false, signed replies are not required', false === E::require_signed() );
+add_filter( 'tzsem_require_signed_entitlements', function () { return true; } );
+check( 'K11 a filter can still require signed replies under the opt-out', true === E::require_signed() );
+unset( $GLOBALS['tz_filters']['tzsem_require_signed_entitlements'] );
+
+// ---- L. Under the opt-out, no unsigned paid grant (issue #551): an older unsigned server may only move a site down to Free ----
 reset_state();
 $GLOBALS['tz_sign'] = false;
 $GLOBALS['tz_plan'] = 'agent_team';
@@ -399,16 +424,6 @@ delete_option( E::SIGNATURE_OPTION );
 $GLOBALS['tz_sign'] = false;
 $r = E::refresh( $t0 + 200 );
 check( 'L6 an unsigned paid reply does not refresh a cached paid plan, which then expires to Free', 'unsigned_paid_refused' === $r['status'] && 'agent_team' === level( $t0 + 200 ) && 'free_ai' === level( $t0 + 43200 ) );
-
-reset_state();
-define( 'TZSEM_REQUIRE_SIGNED_ENTITLEMENTS', true );
-$GLOBALS['tz_sign'] = false;
-pair();
-check( 'K6 strict cutover refuses unsigned initial plan', 'invalid_response' === E::last_check()['status'] && null === cached() );
-$GLOBALS['tz_plan'] = 'assistant';
-$GLOBALS['tz_central'] = function ( $request ) { return signed_plan_reply( $request ); };
-$r = E::refresh();
-check( 'K7 strict cutover accepts a valid signed plan', 'ok' === $r['status'] && 'assistant' === level() );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

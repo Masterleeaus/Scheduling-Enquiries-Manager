@@ -1,5 +1,7 @@
 # Former Pro backlog: migration audit (issue #49)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../../START_HERE.md) for current terms.
+
 Source: `Masterleeaus/Titan-zero-front-desk-pro` issues #1 to #41. Destination: the one installed Free plugin, or a genuine hosted service through the same plugin (#46, #47, #48).
 
 This is a routing and evidence register. It is not an implementation claim. Status values:

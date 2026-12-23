@@ -1,5 +1,7 @@
 # WordPress.org readiness checklist (issues #3, #9, #44)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 Plugin: Scheduling & Enquiries Manager (folder and slug `titan-zero-scheduling-enquiries-manager`, version 3.1.0).
 
 This plugin is to be submitted to WordPress.org as a new plugin with the slug `titan-zero-scheduling-enquiries-manager`, which matches the folder, main file and text domain. The owner decided on 2026-12-13 to make a new submission rather than rename the earlier one. The earlier submission (2026-10-10) is not used for this plugin, and its slug appears in this repository only in historical records.

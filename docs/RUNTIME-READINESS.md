@@ -1,5 +1,7 @@
 # Runtime readiness: diff, threat model, booking-safety report (issue #370)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 Recorded 2026-11-23 on branch `a19/issue-149-runtime-harness` (merged with main at `e352141`) and branch `b17/issue-370-runtime-matrix`.
 Scope: the remaining items from #252 (which came from #149 and #173). This file is a record of what was measured and tested. It is not a
 WordPress.org review, a security audit, or a sign-off for production.

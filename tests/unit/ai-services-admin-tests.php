@@ -36,7 +36,7 @@ $GLOBALS['tz_can']      = true; // Capability switch for the handler tests. Defa
 $GLOBALS['tz_nonce_ok'] = true; // Nonce switch for the handler tests. Defaults to valid.
 function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can'] && ! in_array( $cap, $GLOBALS['tz_denied_caps'] ?? array(), true ); }
 function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
-function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && 'tzsem_ai_connector_admin' === $action; }
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && in_array( $action, array( 'tzsem_ai_connector_admin', 'tzsem_ai_services_local_downgrade' ), true ); }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
 // Real WordPress exits after a redirect. The shim throws instead, so a handler's redirect URL can be read in a test.
@@ -308,12 +308,35 @@ $GLOBALS['tz_filters']['tzsem_ai_pairing_transport'] = function ( $value, $reque
 };
 
 // Capability failure: a user without tz_sem_access is stopped before any change.
+$_SERVER['REQUEST_METHOD'] = 'POST';
 $GLOBALS['tz_can'] = false;
-$_POST = array( 'pairing_code' => $hs_code );
+$_POST = array( 'pairing_code' => $hs_code, '_wpnonce' => 'fixture-nonce' );
 check( 'connect without capability wp_dies', 'wp_die' === run_handler( array( $P, 'handle_connect' ) ) && 0 === $hs_calls );
 check( 'disconnect without capability wp_dies and keeps the connection', 'wp_die' === run_handler( array( $P, 'handle_disconnect' ) ) && TZSEM_AI_Connector::status()['secret_set'] );
 check( 'revoke without capability wp_dies and keeps consent', 'wp_die' === run_handler( array( $P, 'handle_revoke' ) ) && TZSEM_AI_Connector::status()['consent'] );
 $GLOBALS['tz_can'] = true;
+
+// Staff have plugin access, not site-wide hosted authority. A valid nonce alone never grants it.
+$GLOBALS['tz_denied_caps'] = array( 'manage_options' );
+$staff = render_page();
+check( 'staff local Intelligence contains no hosted forms, plan, site ID or mutation nonce', false !== strpos( $staff, 'Smart Tasks' ) && false === strpos( $staff, 'Hosted AI consent' ) && false === strpos( $staff, 'Site ID for Titan Zero' ) && false === strpos( $staff, 'tzsem_ai_connector_' ) && false === strpos( $staff, 'tzsem_ai_services_local_downgrade' ) );
+$protected_handlers = array( 'handle_connect', 'handle_consent', 'handle_revoke', 'handle_disconnect', 'handle_retention', 'handle_clear_events', 'handle_local_downgrade' );
+$before = $GLOBALS['tz_opts'];
+foreach ( $protected_handlers as $handler ) {
+    $_POST = array( '_wpnonce' => 'fixture-nonce', 'pairing_code' => $hs_code, 'scopes' => array( $allowed[0] ), 'retention_days' => '5' );
+    check( 'staff valid nonce denied: ' . $handler, 'wp_die' === run_handler( array( $P, $handler ) ) && $before === $GLOBALS['tz_opts'] && 0 === $hs_calls );
+}
+unset( $GLOBALS['tz_denied_caps'] );
+foreach ( $protected_handlers as $handler ) {
+    foreach ( array( 'GET', 'query-only', 'array-nonce', 'bad-nonce' ) as $state ) {
+        $_SERVER['REQUEST_METHOD'] = 'GET' === $state ? 'GET' : 'POST';
+        $_GET = array( '_wpnonce' => 'fixture-nonce' );
+        $_POST = array( 'pairing_code' => $hs_code, 'scopes' => array( $allowed[0] ), 'retention_days' => '5' );
+        if ( 'query-only' !== $state ) { $_POST['_wpnonce'] = 'array-nonce' === $state ? array( 'fixture-nonce' ) : ( 'bad-nonce' === $state ? 'bad' : 'fixture-nonce' ); }
+        check( 'owner ' . $state . ' denied: ' . $handler, 'wp_die' === run_handler( array( $P, $handler ) ) && $before === $GLOBALS['tz_opts'] && 0 === $hs_calls );
+    }
+}
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_GET = array(); $_POST = array( '_wpnonce' => 'fixture-nonce', 'pairing_code' => $hs_code );
 
 // Nonce failure: a valid capability with a bad or missing nonce is stopped before any change.
 $GLOBALS['tz_nonce_ok'] = false;
@@ -326,7 +349,7 @@ $GLOBALS['tz_nonce_ok'] = true;
 $_POST = array();
 
 // Rejected pairing: the code is sent once, never appears in the redirect, the options or the page, and the old connection stays.
-$_POST = array( 'pairing_code' => $hs_code );
+$_POST = array( 'pairing_code' => $hs_code, '_wpnonce' => 'fixture-nonce' );
 $out = run_handler( array( $P, 'handle_connect' ) );
 check( 'rejected pairing redirects with the pair_rejected notice', 0 === strpos( $out, 'redirect:' ) && false !== strpos( $out, 'tzsem_ai=pair_rejected' ), $out );
 check( 'rejected pairing sent the code once', 1 === $hs_calls );
@@ -340,6 +363,7 @@ $_GET = array();
 $_POST = array();
 
 // Disconnect with a valid capability and nonce removes the connection and redirects with the notice.
+$_POST = array( '_wpnonce' => 'fixture-nonce' );
 $out = run_handler( array( $P, 'handle_disconnect' ) );
 check( 'valid disconnect redirects with the disconnected notice', 0 === strpos( $out, 'redirect:' ) && false !== strpos( $out, 'tzsem_ai=disconnected' ), $out );
 check( 'valid disconnect removes the secret, endpoint and consent', ! TZSEM_AI_Connector::status()['secret_set'] && ! TZSEM_AI_Connector::status()['endpoint_set'] && ! TZSEM_AI_Connector::status()['consent'] );

@@ -305,6 +305,8 @@ jobs:
           grep -q '^Summary (portal-csrf-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "portal-csrf-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #581: the customer photo upload checks must have run to their summary with no failure.
           grep -q '^Summary (booking-uploads-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "booking-uploads-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: privacy export and erase against the installed tables must have run to their summary with no failure.
+          grep -q '^Summary (local-privacy-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-privacy-wp-tests.php did not run to a clean summary"; exit 1; }
       - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
         run: |
           cd "$WP_DIR"

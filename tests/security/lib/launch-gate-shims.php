@@ -47,6 +47,7 @@ function esc_html_e( $s, $d = '' ) { echo esc_html( $s ); }
 function checked( $c, $cur = true, $echo = true ) { $r = $c ? " checked='checked'" : ''; if ( $echo ) { echo $r; } return $r; }
 function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can']; }
 function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && 'tzsem_ai_connector_admin' === $action; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { return ''; }
 function wp_unslash( $v ) { return $v; }
 function wp_safe_redirect( $u ) { throw new RuntimeException( 'redirect:' . $u ); }
@@ -155,7 +156,8 @@ function lg_finish() {
 
 /** Runs an admin-post handler and returns 'redirect:<url>' or 'wp_die'. */
 function lg_run_handler( $callable, array $post ) {
-    $_POST = $post;
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_POST = $post + array( '_wpnonce' => 'fixture-nonce' );
     try {
         $callable();
     } catch ( RuntimeException $e ) {

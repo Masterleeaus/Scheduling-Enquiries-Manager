@@ -143,7 +143,24 @@ final class TZSEM_AI_Services_Page {
 
     /** Asks Titan Central for this site's plan now (GET /api/tzfd/entitlements). Nonce and capability checked. */
     public static function handle_check_plan() {
-        self::guard_connector_request();
+        // Checking a plan contacts Titan Zero and may change the local signed tier.
+        // Restrict this specific operation to the site administrator, not staff.
+        if ( ! TZSEM_Paid_AI_Workspace::can_manage() ) {
+            wp_die( esc_html__( 'Site administrator access is required to check the plan.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
+        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+            wp_die( esc_html__( 'Submit the plan check form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
+        }
+        // Read the nonce from the POST body only, not a bookmark or query string.
+        $nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
+        if ( ! wp_verify_nonce( $nonce, self::CONNECTOR_NONCE ) ) {
+            wp_die( esc_html__( 'This plan check form expired. Reload the Intelligence page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
+        // A stored record is not necessarily an unexpired pairing for this site.
+        $health = TZSEM_Central_Tenant::health( TZSEM_AI_Pairing::site_id() );
+        if ( ! in_array( $health['state'], array( 'active', 'no_hosted' ), true ) || ! TZSEM_Central_Tenant::status()['connected'] ) {
+            self::redirect_notice( 'plan_not_paired' );
+        }
         $result = TZSEM_Central_Entitlements::refresh();
         self::redirect_notice( self::plan_notice( isset( $result['status'] ) ? (string) $result['status'] : '' ) );
     }
@@ -386,7 +403,20 @@ final class TZSEM_AI_Services_Page {
                 <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
-            <?php if ( current_user_can( 'manage_options' ) ) { TZSEM_Plan_Summary::render( $payload, $resolved, ! empty( $tenant['connected'] ), TZSEM_Central_Entitlements::verified_paid_payload( $payload ) ); } ?>
+            <?php if ( TZSEM_Paid_AI_Workspace::can_manage() ) : ?>
+                <?php TZSEM_Plan_Summary::render( $payload, $resolved, ! empty( $tenant['connected'] ), TZSEM_Central_Entitlements::verified_paid_payload( $payload ) ); ?>
+                <div class="tzsem-plan-actions">
+                    <?php if ( ! empty( $tenant['connected'] ) && in_array( $health['state'], array( 'active', 'no_hosted' ), true ) ) : ?>
+                        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                            <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_CHECK_PLAN ); ?>" />
+                            <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
+                            <p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Check plan now', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
+                                <span class="description"><?php esc_html_e( 'Asks Titan Zero for this site’s plan. This does not purchase or activate a subscription.', 'titan-zero-scheduling-enquiries-manager' ); ?></span></p>
+                        </form>
+                    <?php endif; ?>
+                    <p><a href="#tzsem-intelligence-connection"><?php esc_html_e( 'Review connection settings', 'titan-zero-scheduling-enquiries-manager' ); ?></a></p>
+                </div>
+            <?php endif; ?>
             <?php self::render_intelligence_hub( $resolved, $health ); ?>
             <?php self::render_smart_task_activity(); ?>
             <h2><?php esc_html_e( 'Current status', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
@@ -431,14 +461,6 @@ final class TZSEM_AI_Services_Page {
                 <p><?php echo $active ? esc_html__( 'This site is paired with the hosted service. The secret is stored and is never shown on this screen.', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Connection settings are stored, but pairing is not verified. Hosted processing stays off.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <?php if ( $tenant['connected'] && ! in_array( TZSEM_Central_Tenant::OPERATION_HOSTED, $tenant['operations'], true ) ) : ?>
                     <p class="description"><?php esc_html_e( 'Titan Zero paired this site without hosted requests, so hosted AI stays off. Ask your Titan Zero admin to include hosted.request for this site, then pair again.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
-                <?php endif; ?>
-                <?php if ( $tenant['connected'] ) : ?>
-                    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-                        <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_CHECK_PLAN ); ?>" />
-                        <?php wp_nonce_field( self::CONNECTOR_NONCE ); ?>
-                        <p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Check plan now', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
-                            <span class="description"><?php esc_html_e( 'Asks Titan Zero for this site\'s plan. Verified paid plans are also checked every hour.', 'titan-zero-scheduling-enquiries-manager' ); ?></span></p>
-                    </form>
                 <?php endif; ?>
                 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                     <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_DISCONNECT ); ?>" />

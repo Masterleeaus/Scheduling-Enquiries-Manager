@@ -79,7 +79,9 @@ final class TZSEM_Operations_Monitor {
             return;
         }
         $data = self::snapshot();
-        echo '<div class="wrap"><h1>' . wp_kses( TZSEM_UI_Graphics::brand_html( 'automation' ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Scheduling & Enquiries Manager Smart Tasks — Delivery Health', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+        echo '<div class="wrap"><h1>' . wp_kses( TZSEM_UI_Graphics::brand_html( 'automation' ), TZSEM_UI_Graphics::allowed_html() ) . esc_html__( 'Scheduling & Enquiries Manager Smart Tasks', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+        if ( class_exists( 'TZSEM_Smart_Task_Automations' ) ) { TZSEM_Smart_Task_Automations::render_section( $company ); }
+        echo '<h2>' . esc_html__( 'Delivery health', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
         echo '<p>' . esc_html__( 'This is delivery-queue monitoring, not the Workspace Smart Tasks totals. No AI/engine task separation is shown.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         echo '<table class="widefat striped"><tbody>';
         foreach ( array( 'installed'=>__( 'Outbox table installed', 'titan-zero-scheduling-enquiries-manager' ), 'pending'=>__( 'Pending deliveries', 'titan-zero-scheduling-enquiries-manager' ), 'leased'=>__( 'Leased deliveries', 'titan-zero-scheduling-enquiries-manager' ), 'accepted'=>__( 'Workspace-acknowledged deliveries', 'titan-zero-scheduling-enquiries-manager' ), 'oldest_due'=>__( 'Oldest due (UTC)', 'titan-zero-scheduling-enquiries-manager' ), 'next_run'=>__( 'Next scheduled worker (Unix timestamp)', 'titan-zero-scheduling-enquiries-manager' ) ) as $field => $label ) {

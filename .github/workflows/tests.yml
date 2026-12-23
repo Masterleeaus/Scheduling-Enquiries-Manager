@@ -309,6 +309,8 @@ jobs:
           grep -q '^Summary (local-privacy-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-privacy-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #580: booking outcomes must have been recorded as local Smart Tasks, with no failure.
           grep -q '^Summary (booking-outcome-tasks-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "booking-outcome-tasks-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #580: the Smart Tasks page lists and switches the local automations, with no failure.
+          grep -q '^Summary (smart-task-automations-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "smart-task-automations-wp-tests.php did not run to a clean summary"; exit 1; }
       - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
         run: |
           cd "$WP_DIR"

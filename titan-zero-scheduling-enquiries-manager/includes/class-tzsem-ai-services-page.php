@@ -345,7 +345,11 @@ final class TZSEM_AI_Services_Page {
             echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>' . esc_html( (string) $counts['accepted'] ) . '</td><td>' . esc_html( (string) $counts['local'] ) . '</td><td>' . esc_html( (string) ( $counts['pending'] + $counts['leased'] ) ) . '</td></tr>';
         }
         echo '</tbody></table></div>';
-        echo '<p class="description">' . esc_html__( 'Reporting retries use the existing background delivery queue. Check connection settings and WordPress scheduled-task health if reports remain waiting. Do not repeat a completed booking or call to recover a report.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></section>';
+        echo '<p class="description">' . esc_html__( 'Reporting retries use the existing background delivery queue. Check connection settings and WordPress scheduled-task health if reports remain waiting. Do not repeat a completed booking or call to recover a report.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        if ( current_user_can( 'manage_options' ) && class_exists( 'TZSEM_Operations_Monitor' ) ) {
+            echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . TZSEM_Operations_Monitor::PAGE ) ) . '">' . esc_html__( 'See and switch the local automations', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+        }
+        echo '</section>';
     }
 
     public static function render() {

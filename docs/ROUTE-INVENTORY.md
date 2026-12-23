@@ -116,6 +116,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_setup_discovery` | yes | no | `TZSEM_Setup_Page::handle_discovery` |
 | form | `tzsem_setup_manual` | yes | no | `TZSEM_Setup_Page::handle_manual` |
 | form | `tzsem_smart_reply_send` | yes | no | `TZSEM_AI_Smart_Reply_Screen::handle_send` |
+| form | `tzsem_smart_task_automation_switch` | yes | no | `TZSEM_Smart_Task_Automations::handle_switch` |
 | form | `tzsem_staff_assign` | yes | no | `TZSEM_Staff_Access_Admin::handle_assign` |
 | form | `tzsem_staff_revoke` | yes | no | `TZSEM_Staff_Access_Admin::handle_revoke` |
 

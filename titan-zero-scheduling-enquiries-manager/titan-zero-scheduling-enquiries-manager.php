@@ -75,6 +75,8 @@ TZSEM_Telephone_Delivery::boot();
 TZSEM_Twilio_SMS::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-operations-monitor.php';
 TZSEM_Operations_Monitor::boot();
+require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-automations.php';
+TZSEM_Smart_Task_Automations::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-recovery.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-events.php';
 TZSEM_Smart_Task_Events::register();

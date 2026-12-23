@@ -50,7 +50,7 @@ final class TZSEM_AI_Services_Page {
     public static function add_page() {
         add_submenu_page(
             'tzsem',
-            __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+            __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
             __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
             'tz_sem_access',
             self::SLUG,

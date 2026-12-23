@@ -599,8 +599,8 @@ final class TZSEM_Admin_Menu {
         foreach ( array(
             self::ENQUIRIES => __( 'Review enquiries', 'titan-zero-scheduling-enquiries-manager' ),
             self::SERVICES => __( 'Manage services', 'titan-zero-scheduling-enquiries-manager' ),
-            'tzsem-customer-portal-manager' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ),
-            'tzsem-ai-services' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-customer-portal-manager' => __( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-ai-services' => __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
         ) as $page => $label ) {
             $url = menu_page_url( $page, false );
             if ( is_string( $url ) && '' !== $url ) {

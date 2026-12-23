@@ -1,11 +1,11 @@
 {
   "format": 3,
-  "id": "poolcleaning",
-  "name": "Pool Cleaning",
+  "id": "pool-spa-servicing",
+  "name": "Pool and spa servicing",
   "icon": "🏊",
   "tagline": "Weekly pool service, water balance, filters, pumps, green pool recovery",
   "version": "1.1.0",
-  "category": "outdoor",
+  "category": "cleaning_services",
   "source_sha256": "b922a4942138f44fe22a678814fd9853bd1962318161fc3baf7bb249069ab341",
   "terminology": {
     "customer": "customer",

@@ -1,11 +1,11 @@
 {
   "format": 3,
-  "id": "cardetailing",
-  "name": "Mobile Car Detailing",
+  "id": "car-detailing",
+  "name": "Car detailing",
   "icon": "🚙",
   "tagline": "Wash, detail, ceramic coating, interior, fleet",
   "version": "1.1.0",
-  "category": "vehicle",
+  "category": "cleaning_services",
   "source_sha256": "3a0fad13484f3748e4549b376e0c961238c8a44d30ff0467acf282d8cb8fbc89",
   "terminology": {
     "customer": "customer",

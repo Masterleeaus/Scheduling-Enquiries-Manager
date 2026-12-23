@@ -1,11 +1,11 @@
 {
   "format": 3,
-  "id": "pressurewashing",
-  "name": "Pressure Washing",
+  "id": "pressure-cleaning",
+  "name": "Pressure cleaning",
   "icon": "💦",
   "tagline": "Driveways, paving, house wash, decks, fences, commercial areas",
   "version": "1.1.0",
-  "category": "outdoor",
+  "category": "cleaning_services",
   "source_sha256": "5ebc046fc57bfdf9dad8c68564d23cbcd48d82df85acb397d0835a90c5ecee65",
   "terminology": {
     "customer": "customer",

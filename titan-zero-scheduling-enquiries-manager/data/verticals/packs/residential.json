@@ -1,11 +1,11 @@
 {
   "format": 3,
-  "id": "cleaning",
-  "name": "Cleaning Services",
+  "id": "residential",
+  "name": "Residential cleaning",
   "icon": "🧹",
   "tagline": "Residential, commercial, deep clean, move-out",
   "version": "1.1.0",
-  "category": "cleaning_removal",
+  "category": "cleaning_services",
   "source_sha256": "5d5362a598900aca7301d705a205467d2dac6046f7b520677d8a11ccaac1d828",
   "terminology": {
     "customer": "customer",

@@ -30,9 +30,13 @@ so that archive and its hash are the candidate. See open item 3.
 
 Close to ready. Two items block the release and one needs Jason's word:
 
-1. **Blocker:** Plugin Check now reports 1 ERROR row on the candidate (0 warnings). It appeared with the photo upload
-   change (#623): the run on `31843d9` had 0 errors, the run on `81b3fbf` has 1. The CI job is report-only, so it stayed
-   green. This PR makes the job print the row so it can be fixed.
+1. **Blocker, fixed in this PR:** Plugin Check reports 1 ERROR row on the candidate (0 warnings):
+   `Generic.PHP.ForbiddenFunctions.Found`, `move_uploaded_file()` in `includes/class-tzsem-booking-uploads.php` line 293.
+   It appeared with the photo upload change (#623): the run on `31843d9` had 0 errors, the run on `81b3fbf` has 1. The
+   CI job is report-only, so it stayed green. This PR moves the file with `wp_handle_upload()` (which still requires a
+   real HTTP upload), adds a runtime check that a non-uploaded file is refused, and makes the job print ERROR rows.
+   Because this changes the shipped code, the candidate ZIP hash changes once this PR merges; the final hash is the
+   one the clean-install job prints on that merge.
 2. **Blocker, Jason's answer:** the public enquiry form's consent line still reads
    `[PLACEHOLDER - pending owner review] I agree that my details may be used to reply to this enquiry.`
    (`includes/class-tzsem-lead-intake.php`). The coordinator has asked Jason for the wording.
@@ -117,7 +121,7 @@ upgraded site, then goes back to 3.0.128. A two-site network runs the same. Roll
 
 ## 6. Open items
 
-1. Plugin Check ERROR row from #623 (blocker; next CI run on this PR prints it).
+1. Plugin Check ERROR row from #623 (fixed in this PR; confirm 0 rows on its run, then record the new ZIP hash after merge).
 2. Consent wording on the public enquiry form (blocker; Jason's answer).
 3. Two ZIP builders give two hashes for the same files. Suggest building the release ZIP with `tools/release/build-zip.sh`,
    the one CI tests, or making `scripts/build-package.sh` match it.

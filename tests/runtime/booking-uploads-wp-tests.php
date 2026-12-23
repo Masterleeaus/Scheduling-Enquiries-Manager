@@ -4,8 +4,8 @@
  * staging and saving with a booking, staff-only access with a nonce bound to the booking and the file, removal with
  * the booking and by the privacy erase tool, and the privacy export rows.
  *   wp eval-file tests/runtime/booking-uploads-wp-tests.php
- * Uploads are simulated with temporary files and a copy in place of move_uploaded_file (filter
- * tzsem_booking_upload_mover). Output: PASS/FAIL lines and a summary; exits normally so the CI step gates on the log.
+ * Uploads are simulated with temporary files and a copy in place of WordPress's upload handler (filter
+ * tzsem_booking_upload_mover); the last checks run without it and expect the handler to refuse a non-HTTP file. Output: PASS/FAIL lines and a summary; exits normally so the CI step gates on the log.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -138,6 +138,15 @@ $bu_U::discard( $bu_staged3['token'] );
 tzsem_bu_check( 'R3 a booking that fails to save leaves no staged photo behind', ! is_dir( $bu_base . '/staging/' . $bu_staged3['token'] ) );
 
 remove_filter( 'tzsem_booking_upload_mover', $bu_copy );
+
+/* ---- Real mover: WordPress's upload handler (wp_handle_upload) still demands a real HTTP upload ---- */
+$bu_staging_before = glob( $bu_base . '/staging/*', GLOB_ONLYDIR );
+$bu_staged4        = $bu_U::stage( $bu_pending );
+$bu_staging_after  = glob( $bu_base . '/staging/*', GLOB_ONLYDIR );
+tzsem_bu_check( 'M1 without a test mover, a file that was not sent by HTTP upload is refused', null === $bu_staged4 );
+tzsem_bu_check( 'M1 the refused file leaves no staging folder behind', array() === array_diff( (array) $bu_staging_after, (array) $bu_staging_before ) );
+tzsem_bu_check( 'M1 the temp file is not moved anywhere', is_file( $bu_png_path ) );
+
 wp_delete_file( $bu_png_path );
 wp_delete_file( $bu_text_path );
 tzsem_bu_summary();

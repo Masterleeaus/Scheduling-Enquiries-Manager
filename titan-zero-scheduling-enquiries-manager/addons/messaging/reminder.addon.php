@@ -134,7 +134,12 @@ if( !class_exists( 'TZSEM_Reminder' ) )
         /** Cron callback. Sends only to approved appointments that are still booked. */
         public function send_reminder( $booking_id, $index, $company_id = 0 )
         {
-            return TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '' ), self::defaults(), $company_id );
+            $sent = TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '' ), self::defaults(), $company_id );
+            // A reminder the mail system accepted is a finished outcome: record it as a local Smart Task (issue #580).
+            if ( $sent && class_exists( 'TZSEM_Booking_Outcome_Tasks' ) ) {
+                TZSEM_Booking_Outcome_Tasks::reminder_delivered( $booking_id, $index, $company_id );
+            }
+            return $sent;
         }
 
         /************************ ADDON OBJECT *****************************/

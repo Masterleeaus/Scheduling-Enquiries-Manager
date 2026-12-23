@@ -273,6 +273,7 @@ Support: support@titanzero.io
 * Guided booking (off by default) now offers times from the site's own stored bookings, for the current company only. If any stored booking cannot be read, no times are offered.
 * Reports: link an enquiry to the booking made from it and log the first reply. The booking report shows conversion by lead source, the median time to first reply and customers by service and location, and administrators can save report views.
 * Free sends nothing to Titan Zero: hosted FAQ answers, FAQ search and suggestions, monthly insights, reply drafts and translations need a paid plan, Smart Task completions stay on the site, and a Free site no longer checks its plan on a schedule. On-site features are unchanged.
+* Smart Tasks: each confirmed booking, cancellation, move to a new time and accepted reminder email is recorded once as a Smart Task on the site, so the Smart Task activity list shows the work done. A repeated event records nothing new. On Free the records stay on the site.
 * Smart setup, three screens, is the one setup path. The detailed steps are now optional business details.
 * Hosted AI pairing: if Titan Zero ends the pairing, the plugin removes it and sends nothing more. The AI Services screen shows the pairing's state and expiry, and moving the site to another Titan Zero company needs a tick to confirm.
 * Minor version bump from 3.0.128 (owner release decision, issue #163). The version now differs from the previous release, so upgrade checks prove a real version change.

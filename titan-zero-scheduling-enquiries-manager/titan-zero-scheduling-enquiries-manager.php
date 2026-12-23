@@ -78,6 +78,8 @@ TZSEM_Operations_Monitor::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-recovery.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-events.php';
 TZSEM_Smart_Task_Events::register();
+require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-outcome-tasks.php';
+TZSEM_Booking_Outcome_Tasks::register();
 // The AI assistant is not part of the free build. The empty [tz_sem_ai_assistant] stub is no longer registered (issue #185).
 // Its tag is stripped from page content instead, so old pages do not show raw shortcode text.
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-retired-shortcodes.php';

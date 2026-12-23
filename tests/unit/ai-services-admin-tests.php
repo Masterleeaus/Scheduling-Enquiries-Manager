@@ -337,14 +337,14 @@ update_option( TZSEM_Central_Tenant::SECRET_OPTION, $hs_secret, false );
 check( 'the saved pairing fixture is active for this site', 'active' === TZSEM_Central_Tenant::health( $paired_site )['state'] );
 $html = render_page();
 check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
-check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Supercharged' ) ) );
+check( 'a paired site shows the Check plan now button and the plan row', ! TZSEM_Central_Tenant::status()['connected'] || ( false !== strpos( $html, 'Check plan now' ) && false !== strpos( $html, 'Plan from Titan Zero' ) ) );
 
 // Titan Central: setup steps, address, Site ID, plan and Central's refusals in plain words.
 $_GET = array();
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
-check( 'the page lists how to connect this site to Supercharged', false !== strpos( $html, 'How to connect this site to Supercharged' ) && false !== strpos( $html, 'TZSEM_CENTRAL_SITE_SECRET' ) );
-check( 'the page shows the default Supercharged address', false !== strpos( $html, 'https://titanzero.pro' ) );
+check( 'the page lists how to connect this site to Titan Zero', false !== strpos( $html, 'How to connect this site to Titan Zero' ) && false !== strpos( $html, 'TZSEM_CENTRAL_SITE_SECRET' ) );
+check( 'the page shows the default Titan Zero address', false !== strpos( $html, 'https://titanzero.pro' ) );
 check( 'the page shows the Site ID the operator provisions', false !== strpos( $html, '<code>' . TZSEM_AI_Pairing::site_id() . '</code>' ) );
 check( 'an unpaired site shows Not paired for the plan', false !== strpos( $html, 'Not paired. The site uses Free.' ) );
 check( 'an unpaired site has no Check plan now button', false === strpos( $html, 'Check plan now' ) );

@@ -19,6 +19,8 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+require_once __DIR__ . '/class-tzsem-titan-zero-links.php';
+
 final class TZSEM_Plan_Summary {
     const MAX_ITEMS = 12;
 
@@ -46,8 +48,8 @@ final class TZSEM_Plan_Summary {
                 __( 'Bookings, enquiries, customers, calendars, approved FAQ answers and Smart Tasks, all on this site with no limits. Nothing is counted or sent off the site.', 'titan-zero-scheduling-enquiries-manager' ), true );
             $rows[] = self::row( 'paid_plans', __( 'Paid plans', 'titan-zero-scheduling-enquiries-manager' ),
                 $paired
-                    ? __( 'This site is connected to Titan Zero. A paid plan shows here once Titan Zero confirms it.', 'titan-zero-scheduling-enquiries-manager' )
-                    : __( 'Assistant and Agent Team are optional and run in Titan Zero. Connect this site below if you subscribe.', 'titan-zero-scheduling-enquiries-manager' ), true );
+                    ? __( 'Assistant and Agent Team are optional. Subscribe in Titan Zero, then check your plan again here.', 'titan-zero-scheduling-enquiries-manager' )
+                    : __( 'Assistant and Agent Team are optional. Subscribe in Titan Zero, then connect this site below so it can read your plan.', 'titan-zero-scheduling-enquiries-manager' ), true );
             return $rows;
         }
 
@@ -128,8 +130,51 @@ final class TZSEM_Plan_Summary {
         return $names;
     }
 
-    /** Prints the summary card. Reads stored options only. */
-    public static function render( $payload, array $resolved, $paired ) {
+    /**
+     * The buttons under the card. Pure function. Buying is for administrators ($can_buy); checking the plan again
+     * is for anyone who may use the screen ($can_check), and only on a paired site.
+     *
+     * @param string $level     Resolved level.
+     * @param bool   $paired    Whether the site holds a Titan Zero pairing.
+     * @param bool   $can_buy   Whether the user may subscribe or manage billing (manage_options).
+     * @param bool   $can_check Whether the user may ask for the plan again.
+     * @param string $upgrade   Subscribe or upgrade address ('' when not valid).
+     * @param string $billing   Manage subscription address ('' when not valid).
+     * @return array List of array( 'type' => link|check|anchor, 'label', 'url', 'primary' ).
+     */
+    public static function actions( $level, $paired, $can_buy, $can_check, $upgrade, $billing ) {
+        $out = array();
+        $paid_team = TZSEM_AI_Services::LEVEL_AGENT_TEAM === $level;
+        $paid_asst = TZSEM_AI_Services::LEVEL_ASSISTANT === $level;
+        if ( $can_buy ) {
+            if ( ! $paid_team && ! $paid_asst && '' !== $upgrade ) {
+                $out[] = array( 'type' => 'link', 'label' => __( 'Subscribe in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $upgrade, 'primary' => true );
+            }
+            if ( $paid_asst && '' !== $upgrade ) {
+                $out[] = array( 'type' => 'link', 'label' => __( 'Upgrade to Agent Team in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $upgrade, 'primary' => true );
+            }
+            if ( ( $paid_asst || $paid_team ) && '' !== $billing ) {
+                $out[] = array( 'type' => 'link', 'label' => __( 'Manage subscription in Titan Zero', 'titan-zero-scheduling-enquiries-manager' ), 'url' => $billing, 'primary' => false );
+            }
+        }
+        if ( $paired && $can_check ) {
+            $out[] = array( 'type' => 'check', 'label' => __( 'Check my plan again', 'titan-zero-scheduling-enquiries-manager' ), 'url' => '', 'primary' => false );
+        } elseif ( ! $paired && $can_buy ) {
+            $out[] = array( 'type' => 'anchor', 'label' => __( 'Connect this site', 'titan-zero-scheduling-enquiries-manager' ), 'url' => '#tzsem-intelligence-connection', 'primary' => false );
+        }
+        return $out;
+    }
+
+    /**
+     * Prints the summary card. Reads stored options only; the links are plain links and nothing is sent until the
+     * user presses Check my plan again on a paired site.
+     *
+     * @param mixed $payload  The cached entitlement payload.
+     * @param array $resolved Output of TZSEM_AI_Services::resolve().
+     * @param bool  $paired   Whether the site holds a Titan Zero pairing.
+     * @param array $form     array( 'action' => admin-post action, 'nonce' => nonce action ) for Check my plan again.
+     */
+    public static function render( $payload, array $resolved, $paired, array $form = array() ) {
         $check = class_exists( 'TZSEM_Central_Entitlements' ) ? TZSEM_Central_Entitlements::last_check() : array();
         $rows  = self::rows( $payload, $resolved, $check, (bool) $paired, time() );
         echo '<section class="tzsem-card tzsem-plan-summary" aria-labelledby="tzsem-plan-summary-title">';
@@ -141,6 +186,34 @@ final class TZSEM_Plan_Summary {
             echo '<tr class="tzsem-plan-row tzsem-plan-' . esc_attr( $row['key'] ) . ( $row['available'] ? '' : ' tzsem-plan-unavailable' ) . '">';
             echo '<th scope="row">' . esc_html( $row['label'] ) . '</th><td>' . $value . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped with esc_html, then nl2br
         }
-        echo '</tbody></table></section>';
+        echo '</tbody></table>';
+        $level   = isset( $resolved['level'] ) ? (string) $resolved['level'] : '';
+        $upgrade = class_exists( 'TZSEM_Titan_Zero_Links' ) ? TZSEM_Titan_Zero_Links::upgrade_url() : '';
+        $billing = class_exists( 'TZSEM_Titan_Zero_Links' ) ? TZSEM_Titan_Zero_Links::billing_url() : '';
+        $actions = self::actions( $level, (bool) $paired, current_user_can( 'manage_options' ), current_user_can( 'tz_sem_access' ) && ! empty( $form['action'] ), $upgrade, $billing );
+        if ( $actions ) {
+            echo '<div class="tzsem-plan-actions tzsem-actions">';
+            foreach ( $actions as $a ) {
+                $class = 'button ' . ( $a['primary'] ? 'button-primary' : 'button-secondary' );
+                if ( 'link' === $a['type'] ) {
+                    echo '<a class="' . esc_attr( $class ) . '" href="' . esc_url( $a['url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $a['label'] )
+                        . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'titan-zero-scheduling-enquiries-manager' ) . '</span></a> ';
+                } elseif ( 'anchor' === $a['type'] ) {
+                    echo '<a class="' . esc_attr( $class ) . '" href="' . esc_url( $a['url'] ) . '">' . esc_html( $a['label'] ) . '</a> ';
+                } else {
+                    echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="tzsem-plan-check">';
+                    echo '<input type="hidden" name="action" value="' . esc_attr( $form['action'] ) . '" />';
+                    wp_nonce_field( isset( $form['nonce'] ) ? (string) $form['nonce'] : '' );
+                    echo '<button type="submit" class="' . esc_attr( $class ) . '">' . esc_html( $a['label'] ) . '</button></form> ';
+                }
+            }
+            echo '</div>';
+            if ( current_user_can( 'manage_options' ) ) {
+                echo '<p class="description">' . esc_html( $paired
+                    ? __( 'You subscribe, upgrade and pay in Titan Zero, not in WordPress. After you pay, press Check my plan again. The plan is also checked every hour.', 'titan-zero-scheduling-enquiries-manager' )
+                    : __( 'You subscribe and pay in Titan Zero, not in WordPress. After you subscribe, connect this site below so it can read your plan.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
+            }
+        }
+        echo '</section>';
     }
 }

@@ -31,10 +31,10 @@ function tzsem_test_plan_summary() {
 	$r = $by( $S::rows( null, $free, array(), false, $now ) );
 	tzsem_assert_same( 'Free', $r['plan']['value'], 'Free shows the Free plan' );
 	tzsem_assert( isset( $r['included'] ) && false !== strpos( $r['included']['value'], 'Nothing is counted or sent off the site' ), 'Free says nothing is counted or sent off the site' );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Connect this site below' ), 'an unpaired Free site is told how to connect' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'connect this site below' ), 'an unpaired Free site is told to subscribe in Titan Zero, then connect' );
 	tzsem_assert( ! isset( $r['usage'] ) && ! isset( $r['key_mode'] ) && ! isset( $r['renews'] ) && ! isset( $r['addons'] ), 'Free shows no usage, key mode, renewal or add-on rows' );
 	$r = $by( $S::rows( null, $free, array(), true, $now ) );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'once Titan Zero confirms it' ), 'a paired Free site waits for Titan Zero to confirm a paid plan' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'check your plan again here' ), 'a paired Free site is told to check its plan again after subscribing' );
 	$r = $by( $S::rows( $base + array( 'usage' => array( array( 'label' => 'X', 'used' => 1, 'limit' => 2 ) ) ), $free, $check, true, $now ) );
 	tzsem_assert( ! isset( $r['usage'] ), 'a Free level never shows usage, even if a stale payload holds some' );
 
@@ -66,6 +66,28 @@ function tzsem_test_plan_summary() {
 	tzsem_assert( isset( $r['grace'] ), 'a grace period is called out' );
 	$r = $by( $S::rows( array( 'key_mode' => 'free_tokens', 'renews_at' => '2027-01-01' ) + $base, $asst, $check, true, $now ) );
 	tzsem_assert( false === $r['key_mode']['available'] && false === $r['renews']['available'], 'unknown key modes and non-numeric dates are not guessed' );
+
+	// Buttons: buying is for administrators, checking again needs a pairing; links come from one place.
+	$labels = static function ( array $acts ) { return array_map( static function ( $a ) { return $a['type'] . ':' . $a['label']; }, $acts ); };
+	$up = 'https://titanzero.pro'; $bill = 'https://titanzero.pro';
+	tzsem_assert_same( array( 'link:Subscribe in Titan Zero', 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, $up, $bill ) ), 'an unpaired Free admin can subscribe and connect' );
+	tzsem_assert_same( array( 'link:Subscribe in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'free_ai', true, true, true, $up, $bill ) ), 'a paired Free admin can subscribe and check the plan again' );
+	tzsem_assert_same( array( 'link:Upgrade to Agent Team in Titan Zero', 'link:Manage subscription in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, true, true, $up, $bill ) ), 'an Assistant admin can upgrade, manage and check' );
+	tzsem_assert_same( array( 'link:Manage subscription in Titan Zero', 'check:Check my plan again' ), $labels( $S::actions( 'agent_team', true, true, true, $up, $bill ) ), 'an Agent Team admin can manage and check' );
+	tzsem_assert_same( array( 'check:Check my plan again' ), $labels( $S::actions( 'assistant', true, false, true, $up, $bill ) ), 'staff can check the plan again but not buy' );
+	tzsem_assert_same( array(), $labels( $S::actions( 'free_ai', false, false, true, $up, $bill ) ), 'staff on an unpaired site get no buttons' );
+	tzsem_assert_same( array( 'anchor:Connect this site' ), $labels( $S::actions( 'free_ai', false, true, true, '', '' ) ), 'an invalid Titan Zero address shows no subscribe link' );
+
+	require_once $root . 'class-tzsem-titan-zero-links.php';
+	$L = 'TZSEM_Titan_Zero_Links';
+	tzsem_assert_same( TZSEM_AI_Pairing::central_url(), $L::upgrade_url(), 'until Titan Zero confirms a subscribe page, the link opens Titan Zero sign-in' );
+	tzsem_assert( false === $L::is_dedicated( 'upgrade' ) && false === $L::is_dedicated( 'billing' ), 'the subscribe and billing pages are marked not confirmed' );
+	$keys = array_map( static function ( $a ) { return $a['key']; }, $L::all() );
+	tzsem_assert_same( array( 'sign_in', 'pairing', 'plan_check', 'upgrade', 'billing' ), $keys, 'every Titan Zero address is listed in one place' );
+	$links = (string) file_get_contents( $root . 'class-tzsem-titan-zero-links.php' );
+	foreach ( array( 'wp_remote_', 'site_id' ) as $needle ) {
+		tzsem_assert( false === strpos( $links, $needle ), "the links code does not use $needle" );
+	}
 
 	// Wiring: the Intelligence page renders the card, and the card code makes no network call.
 	$page = (string) file_get_contents( $root . 'class-tzsem-ai-services-page.php' );

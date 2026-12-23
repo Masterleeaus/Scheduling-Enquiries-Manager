@@ -69,6 +69,8 @@ final class TZSEM_Client_Portal {
     public function register() {
         add_shortcode( self::SHORT_BOOKING, array( $this, 'booking_shortcode' ) );
         add_shortcode( self::SHORT_PORTAL, array( $this, 'portal_shortcode' ) );
+        add_action( 'init', array( $this, 'protect_private_request' ), 0 );
+        add_filter( 'wp_headers', array( $this, 'portal_response_headers' ), PHP_INT_MAX );
         add_action( 'template_redirect', array( $this, 'handle_login_link' ) );
         add_action( 'admin_post_' . self::PARAM_LOGOUT, array( $this, 'handle_logout' ) );
         add_action( 'admin_post_nopriv_' . self::PARAM_LOGOUT, array( $this, 'handle_logout' ) );
@@ -81,6 +83,59 @@ final class TZSEM_Client_Portal {
         add_action( 'admin_menu', array( $this, 'register_builder_page' ), 12 );
         add_action( 'admin_init', array( $this, 'hidden_builder_title' ) );
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_builder_admin_styles' ) );
+    }
+
+    /**
+     * Guest portal authentication uses its own cookie, not a WordPress login.
+     * WordPress's ordinary logged-in no-cache headers therefore do not protect it.
+     */
+    public function protect_private_request() {
+        if ( self::private_request_present() ) {
+            self::protect_portal_response();
+        }
+    }
+
+    /** Check only presence before any canonical redirect; the login handler still validates the actual token. */
+    private static function private_request_present() {
+        // The login bearer may be in either method on any page, including the home fallback.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing -- Presence only, no input read or state change.
+        return isset( $_COOKIE[ self::COOKIE ] ) || isset( $_GET[ self::PARAM_LOGIN ] ) || isset( $_POST[ self::PARAM_LOGIN ] );
+    }
+
+    /** Protect both the configured portal and a portal shortcode embedded in another singular page. */
+    public function portal_response_headers( $headers ) {
+        $post = is_singular() ? get_queried_object() : null;
+        $portal_page = $post instanceof WP_Post && (
+            (int) $post->ID === (int) get_option( self::OPT_PORTAL_PAGE, 0 ) ||
+            has_shortcode( $post->post_content, self::SHORT_PORTAL )
+        );
+        if ( ! $portal_page && ! self::private_request_present() ) {
+            return $headers;
+        }
+        self::mark_private_response();
+        // Explicit no-store/private also on older supported WordPress versions.
+        $headers = array_merge( $headers, wp_get_nocache_headers() );
+        $headers['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0';
+        $headers['Referrer-Policy'] = 'no-referrer';
+        unset( $headers['ETag'] );
+        return $headers;
+    }
+
+    private static function mark_private_response() {
+        // Cooperating page-cache plugins may use this flag; external caches must
+        // also be configured to bypass the portal URL and this cookie.
+        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+            define( 'DONOTCACHEPAGE', true );
+        }
+    }
+
+    private static function protect_portal_response() {
+        self::mark_private_response();
+        if ( headers_sent() ) { return; }
+        nocache_headers();
+        header_remove( 'ETag' );
+        header( 'Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0' );
+        header( 'Referrer-Policy: no-referrer' );
     }
 
     /* ---------------------------------------------------------------
@@ -272,7 +327,7 @@ final class TZSEM_Client_Portal {
             ! is_array( $_POST ) || count( $_POST ) > 6 ) {
             wp_die( esc_html__( 'Invalid sign-out request.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
-        if ( function_exists( 'nocache_headers' ) ) { nocache_headers(); }
+        self::protect_portal_response();
         $session = sanitize_text_field( wp_unslash( $_COOKIE[ self::COOKIE ] ?? '' ) );
         $proof = sanitize_text_field( wp_unslash( $_POST['tzsem_logout_proof'] ?? '' ) );
         // Guests can share a WordPress nonce. Require session-bound proof too.
@@ -302,8 +357,7 @@ final class TZSEM_Client_Portal {
 
         // One-time sign-in URLs contain credentials; forbid intermediary caching
         // and prevent their query tokens from leaking in a referrer.
-        if ( function_exists( 'nocache_headers' ) ) { nocache_headers(); }
-        if ( ! headers_sent() ) { header( 'Referrer-Policy: no-referrer' ); }
+        self::protect_portal_response();
 
         if ( $is_link ) {
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The emailed token is the credential. This GET only reads it to show the confirmation form.
@@ -486,6 +540,8 @@ final class TZSEM_Client_Portal {
     }
 
     public function portal_shortcode( $atts ) {
+        // Cover dynamic shortcode rendering as well as the normal page query.
+        self::protect_portal_response();
         $email = self::session_email();
         ob_start();
         $style = self::style_key( get_option( self::OPT_PORTAL_STYLE, 'modern' ), array( 'classic', 'modern', 'minimal' ), 'modern' );

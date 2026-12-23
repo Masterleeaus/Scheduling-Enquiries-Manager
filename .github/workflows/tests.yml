@@ -252,6 +252,7 @@ jobs:
           # the step gates on both, and on the checks that must have run.
           rc=0
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash portal-cache-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           TZSEM_PN_CONNECTED=1 B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1

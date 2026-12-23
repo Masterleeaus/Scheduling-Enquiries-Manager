@@ -217,7 +217,7 @@ Bookings, customer details and settings are stored in your WordPress database. T
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 
-The client portal keeps a one-time sign-in link and a 2-hour session in WordPress temporary storage, which expire on their own. The sign-in email goes through your site's own mail setup.
+The client portal keeps a one-time sign-in link and a 2-hour session in WordPress temporary storage, which expire on their own. The sign-in email goes through your site's own mail setup. Exclude the portal page (and any other page containing its shortcode), requests carrying the `tz_sem_portal_session` cookie, and any URL containing the `tz_sem_portal_login` query parameter (including the home page) from page, reverse-proxy and CDN caches; purge previously cached portal pages. Configure all server, reverse-proxy and CDN access logs to omit or redact the sign-in token from the query string. The plugin sends private, no-store responses, but an upstream cache that serves a page before WordPress runs must be configured separately.
 
 The IP address of each booking request is stored by default. To stop this, turn off "Store user's IP address?" under Settings, Booking rules.
 

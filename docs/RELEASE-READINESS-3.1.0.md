@@ -22,9 +22,10 @@ It replaces, for 3.1.0, the November records in `THREAT-MODEL.md`, `THREAT-MODEL
 | CI run | [Tests run 51206440593](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51206440593): 22 of 22 jobs passed |
 | Candidate with this PR's photo upload fix (head `f2b9ccb`) | ZIP sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`, [run 51212263075](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51212263075): 22 of 22 jobs, Plugin Check 0 errors and 0 warnings |
 
-The CI builder stamps a fixed file time, so its hash depends only on the plugin files. Merging this PR leaves the
-plugin folder exactly as at `f2b9ccb`, so main after the merge should give the same `87636139…24f60f` hash; the
-clean-install job on that merge confirms it. That hash is the release candidate unless main changes again.
+The CI builder stamps a fixed file time, so its hash depends only on the plugin files. Confirmed after the merge: on
+main `3159113` the [clean-install job](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51215255297/job/158192427728)
+printed the same `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f` (upgrade checks 93 passed, 0
+failed), and a local build of `3159113` matches. That hash is the release candidate unless the plugin folder changes.
 
 The two builders pack the same 814 files with identical content (checked with `diff -r` on both extracted trees). Their
 archive hashes differ because they stamp different file times (fixed 2026-01-01 against the commit time) and use
@@ -118,6 +119,9 @@ session.
   `wp_handle_upload` filters also see each customer photo (for example an image optimiser). WordPress offers no
   argument to skip those filters. The plugin still keeps the photo only at its own private path and name, and removes
   any file the handler put anywhere else.
+- On multisite, WordPress's network upload checks (maximum upload size and site storage quota) can also refuse a
+  photo, because the photo now goes through WordPress's upload handler. A refused photo refuses the booking, as with
+  any other bad photo. This has not been tested on a network with low limits.
 - No rate limit on the public guided-booking step or the cancel-assistant route. Neither makes a remote call.
 - The outgoing webhook keeps its version 1 signature, which does not cover the timestamp; receivers should check the
   version 2 header.

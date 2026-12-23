@@ -52,7 +52,7 @@ $name=$wpdb->get_var($wpdb->prepare('SELECT form_name FROM %i WHERE id=%d AND co
 wl_assert(is_string($name)&&0===strpos($name,'TZSEM synthetic local waitlist '),'not a synthetic calendar');
 if ('cleanup'===$mode){
     $ids=$wpdb->get_col($wpdb->prepare('SELECT id FROM %i WHERE formid=%d AND company_id=%d',$bookings,$form,$company));
-    foreach($ids as $bid){$wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:confirmed:'.(int)$bid));$wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:waitlist:'.(int)$bid));}
+    foreach($ids as $bid){$wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:confirmed:'.(int)$bid));$wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:waitlist:'.(int)$bid));$wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:cancelled:'.(int)$bid.':local-status'));}
     $wpdb->delete($bookings,array('company_id'=>$company,'formid'=>$form));$wpdb->delete($forms,array('company_id'=>$company,'id'=>$form));exit;
 }
 wl_assert((bool)preg_match('/^[a-z0-9.-]+@example\.test$/D',$email),'non-synthetic email');
@@ -104,6 +104,7 @@ if('erase_off'===$mode){
     foreach(array($id,$accepted) as $bid){
         $wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:confirmed:'.$bid));
         $wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:waitlist:'.$bid));
+        $wpdb->delete($receipt,array('company_id'=>$company,'task_key'=>'booking:cancelled:'.$bid.':local-status'));
     }
     echo "WL_ERASE_OFF=verified
 ";exit;
@@ -118,7 +119,7 @@ if('block'===$mode){
     wl_assert($after===$before+1,'admin blocked time not stored');echo "WL_RESULT=blocked\n";exit;
 }
 if('offer'===$mode || 'cancel_new'===$mode){
-    if('cancel_new'===$mode){$engine=new TZSEM_Scheduling_Plugin();$r=$engine->update_status($id,'Cancelled');echo 'WL_RESULT='.($r?'cancelled':'refused')."\n";exit;}
+    if('cancel_new'===$mode){$engine=new TZSEM_Scheduling_Plugin();$_SERVER['REQUEST_METHOD']='POST';$_POST=array('anonce'=>wp_create_nonce('tz_sem_actions_booking'));$r=$engine->update_status($id,'Cancelled');echo 'WL_RESULT='.($r?'cancelled':'refused')."\n";exit;}
     $r=TZSEM_Local_Waitlist::offer($id,$day,'11:00',$rev);
 } else {
     // Real portal identity resolution, with synthetic authentication scoped to this fixture's company.

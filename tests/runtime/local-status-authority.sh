@@ -44,6 +44,7 @@ run snapshot "$C" "$PIPE" | grep -qx 'STATUS_SNAPSHOT=Pending:0:0'
 echo 'PASS pipeline-owned pending request cannot bypass the pipeline approval authority'
 run admin_cancel "$C" "$CLOSED" | grep -qx 'STATUS_RESULT=changed'
 run snapshot "$C" "$CLOSED" | grep -qx 'STATUS_SNAPSHOT=Cancelled:0:0'
+run snapshot "$C" "$CLOSED" | grep -qx 'STATUS_CANCEL_RECEIPTS=1'
 MULTI="$(run multi "$C" | sed -n 's/^STATUS_ID=//p')"
 run admin_first "$C" "$MULTI" | grep -qx 'STATUS_RESULT=changed'
 run snapshot "$C" "$MULTI" | grep -qx 'STATUS_SNAPSHOT=:0:0'

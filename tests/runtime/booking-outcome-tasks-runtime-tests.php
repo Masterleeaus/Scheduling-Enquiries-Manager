@@ -40,6 +40,7 @@ $seed = static function ( $statuses ) use ( $wpdb, $table, $company, $form, $tag
 $count = static function ( $booking, $type ) use ( $wpdb, $outbox, $company ) {
     $key = 'booking:confirmed:' . $booking;
     if ( 'booking.reminder_delivered' === $type ) { $key = 'booking:reminder:' . $booking . ':'; }
+    if ( 'booking.cancelled' === $type ) { $key = 'booking:cancelled:' . $booking . ':local-status'; }
     return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE company_id=%d AND task_type=%s AND (task_key=%s OR task_key LIKE %s)', $outbox, $company, $type, $key, 'booking.reminder_delivered' === $type ? $wpdb->esc_like($key).'%' : $wpdb->esc_like($key) ) );
 };
 $status = static function ( $id, $index = 0 ) use ( $wpdb, $table, $company ) {
@@ -82,6 +83,38 @@ try {
     remove_filter('query',$deny);
     $ok( 'receipt write failure rolls back status and no outcome', false===$result && 'Pending'===$status($failure) && 0===$count($failure,'booking.confirmed') );
     $ok( 'safe explicit retry completes one receipt', $tzsem_plugin->update_status($failure,'') && 1===$count($failure,'booking.confirmed') );
+    $cancel = $seed(array('','Pending'));
+    $_POST['anonce']='invalid';
+    $ok('manual cancellation requires a valid booking nonce',false===$tzsem_plugin->update_status($cancel,'Cancelled')&&''===$status($cancel,0)&&0===$count($cancel,'booking.cancelled'));
+    wp_set_current_user(2);$_POST['anonce']=wp_create_nonce('tz_sem_actions_booking');
+    $ok('subscriber with valid nonce cannot cancel or count booking',false===$tzsem_plugin->update_status($cancel,'Cancelled')&&''===$status($cancel,0)&&0===$count($cancel,'booking.cancelled'));
+    wp_set_current_user(1);$_POST['anonce']=$good_nonce;$_SERVER['REQUEST_METHOD']='GET';
+    $ok('manual GET cannot cancel or count booking',false===$tzsem_plugin->update_status($cancel,'Cancelled')&&''===$status($cancel,0)&&0===$count($cancel,'booking.cancelled'));
+    $_SERVER['REQUEST_METHOD']='POST';
+    $ok('foreign company manual cancellation refuses',false===$tzsem_plugin->update_status($cancel,'Cancelled',-1,$company+1)&&''===$status($cancel,0));
+    $ok('first partial cancellation does not count whole booking',$tzsem_plugin->update_status($cancel,'Cancelled',0)&&'Cancelled'===$status($cancel,0)&&'Pending'===$status($cancel,1)&&0===$count($cancel,'booking.cancelled'));
+    add_filter('query',$deny);$result=$tzsem_plugin->update_status($cancel,'Cancelled',1);remove_filter('query',$deny);
+    $ok('final cancellation receipt failure rolls back status',false===$result&&'Pending'===$status($cancel,1)&&0===$count($cancel,'booking.cancelled'));
+    $ok('final cancellation stages one committed whole booking receipt',$tzsem_plugin->update_status($cancel,'Cancelled',1)&&'Cancelled'===$status($cancel,1)&&1===$count($cancel,'booking.cancelled'));
+    $completed=$wpdb->get_var($wpdb->prepare('SELECT completed_at FROM %i WHERE company_id=%d AND task_key=%s',$outbox,$company,'booking:cancelled:'.$cancel.':local-status'));
+    $_POST['rs']='Synthetic reason edit';$result=$tzsem_plugin->update_status($cancel,'Cancelled',1);unset($_POST['rs']);
+    $ok('reason-only or repeated cancellation cannot alter immutable receipt', $result&&false===$tzsem_plugin->update_status($cancel,'Cancelled',1)&&1===$count($cancel,'booking.cancelled')&&$completed===$wpdb->get_var($wpdb->prepare('SELECT completed_at FROM %i WHERE company_id=%d AND task_key=%s',$outbox,$company,'booking:cancelled:'.$cancel.':local-status')) );
+    $already=$seed(array('Cancelled by customer','Rejected'));
+    $ok('already released customer/rejected booking cannot produce a second cancellation receipt',$tzsem_plugin->update_status($already,'Cancelled')&&0===$count($already,'booking.cancelled'));
+    $reject=$seed(array('Pending'));
+    $ok('rejection alone is not a cancellation',$tzsem_plugin->update_status($reject,'Rejected')&&0===$count($reject,'booking.cancelled'));
+    // Real admin block writer uses a reserved notifyto marker, not a real customer booking.
+    $_POST=array('tz_sem_scheduling_blockmultiple'=>'1','anonce'=>wp_create_nonce('tz_sem_actions_admin'),
+        'bdate'=>gmdate('Y-m-d',time()+350*DAY_IN_SECONDS),'selectedcalendar'=>array((string)$form),'h1'=>'11','m1'=>'00','h2'=>'12','m2'=>'00');
+    $tzsem_plugin->block_multiple();
+    $block_id=(int)$wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE company_id=%d AND formid=%d AND notifyto=%s ORDER BY id DESC LIMIT 1',$table,$company,$form,TZSEM_SchedulingPlugin::BLOCKED_BY_ADMIN_INDICATOR));
+    if($block_id>0){$ids[]=$block_id;}
+    $_POST=array('anonce'=>$good_nonce);
+    $ok('real blocked-time row releases without customer cancellation receipt',$block_id>0&&''===$status($block_id)&&$tzsem_plugin->update_status($block_id,'Cancelled')&&'Cancelled'===$status($block_id)&&0===$count($block_id,'booking.cancelled'));
+    $legacy_lock=$seed(array(''));
+    $legacy_data=TZSEM_Stored_Data::decode_booking($wpdb->get_var($wpdb->prepare('SELECT posted_data FROM %i WHERE id=%d AND company_id=%d',$table,$legacy_lock,$company)));
+    $legacy_data['lock']=true;$wpdb->update($table,array('posted_data'=>serialize($legacy_data)),array('id'=>$legacy_lock,'company_id'=>$company));
+    $ok('legacy top-level lock row releases without receipt',$tzsem_plugin->update_status($legacy_lock,'Cancelled')&&'Cancelled'===$status($legacy_lock)&&0===$count($legacy_lock,'booking.cancelled'));
     $rid = $seed(array(''));
     update_option( $active_option, array_values( array_unique( array_merge( is_array( $old_active ) ? $old_active : array(), array( 'tzsem-Reminder', 'tzsem-FollowUp' ) ) ) ), false );
     TZSEM_Addon_Support::save_form_settings('reminder',$form,$defaults,$defaults);
@@ -124,7 +157,8 @@ try {
     if ( $old_active === $default ) { delete_option( $active_option ); } else { update_option( $active_option, $old_active, false ); }
     foreach ( $ids as $id ) {
         $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE company_id=%d AND (task_key=%s OR task_key LIKE %s)', $outbox,$company,'booking:confirmed:'.$id,$wpdb->esc_like('booking:reminder:'.$id.':').'%'));
-        $wpdb->delete($table,array('company_id'=>$company,'id'=>$id,'data'=>$tag));
+        $wpdb->delete($outbox,array('company_id'=>$company,'task_key'=>'booking:cancelled:'.$id.':local-status'));
+        $wpdb->delete($table,array('company_id'=>$company,'formid'=>$form,'id'=>$id));
     }
     $wpdb->delete($forms,array('id'=>$form,'company_id'=>$company));
 }

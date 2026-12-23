@@ -85,6 +85,7 @@ try {
     try { $cancelled = $GLOBALS['tzsem_addons_objs_list']['tzsem-AutoCancelStatus']->run_auto_cancel(); }
     finally { remove_filter( 'query', $form_query ); }
     $check( $restricted && 1 === $cancelled && 'Cancelled' === $status( $c ) && 'Pending' === $status( $d ), 'auto-cancel honors actual company enablement and canonical mutation' );
+    $check( 1 === (int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE company_id=%d AND task_key=%s',TZSEM_Smart_Task_Outbox::table(),$company,'booking:cancelled:'.$c.':local-status')) && 0 === (int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE company_id=%d AND task_key=%s',TZSEM_Smart_Task_Outbox::table(),$other,'booking:cancelled:'.$d.':local-status')), 'auto-cancel counts one committed local receipt; foreign Off has none' );
     list( $e, $e_data ) = $seed( $company, $own_form, 'Pending' );
     $approved = TZSEM_Stored_Data::decode_booking( $e_data ); $approved['apps'][0]['cancelled'] = '';
     $wpdb->update( $bookings, array( 'posted_data' => serialize( $approved ) ), array( 'id' => $e, 'company_id' => $company ) );
@@ -99,6 +100,7 @@ try {
     remove_filter( 'pre_http_request', $http_filter, PHP_INT_MAX );
     foreach ( $ids as $id ) {
         $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $wpdb->esc_like( 'booking:reminder:' . $id . ':' ) . '%' ) );
+        $wpdb->delete( TZSEM_Smart_Task_Outbox::table(), array('company_id'=>$company,'task_key'=>'booking:cancelled:'.$id.':local-status') );
         $wpdb->delete( $bookings, array( 'id' => $id, 'data' => $tag ) );
     }
     foreach ( $forms_by_company as $c => $f ) { $wpdb->delete( $forms, array( 'id' => $f, 'company_id' => $c ) ); }

@@ -18,13 +18,21 @@ final class TZSEM_Booking_Outcome_Tasks {
 
     /** The existing creation identity is shared by the later admin confirmation. */
     public static function stage_approval( $company, $booking ) {
-        $key = 'booking:confirmed:' . $booking;
-        // Approval is called inside the canonical status/Pipeline transaction, after
-        // its company/form capacity and row locks. Lock the receipt in that same transaction.
+        return self::stage_booking_outcome( $company, $booking, 'booking.confirmed', 'booking:confirmed:' . $booking );
+    }
+
+    /** Full local booking cancellation only; caller owns the locked committed transition. */
+    public static function stage_cancellation( $company, $booking ) {
+        return self::stage_booking_outcome( $company, $booking, 'booking.cancelled', 'booking:cancelled:' . $booking . ':local-status' );
+    }
+
+    private static function stage_booking_outcome( $company, $booking, $type, $key ) {
+        // Called inside the canonical status/Pipeline transaction, after its
+        // company/form capacity and row locks. Lock the receipt in that same transaction.
         global $wpdb;
         if ( ! is_int( $company ) || $company < 1 || ! is_int( $booking ) || $booking < 1 ||
              ! TZSEM_Smart_Task_Outbox::schema_ready() ) { return false; }
-        $identity = hash( 'sha256', $company . ':booking.confirmed:' . $key );
+        $identity = hash( 'sha256', $company . ':' . $type . ':' . $key );
         $prior = $wpdb->get_row( $wpdb->prepare(
             'SELECT company_id,identity_hash,task_type,task_key,manual_seconds,human_seconds FROM %i WHERE company_id=%d AND identity_hash=%s FOR UPDATE',
             TZSEM_Smart_Task_Outbox::table(), $company, $identity
@@ -32,10 +40,10 @@ final class TZSEM_Booking_Outcome_Tasks {
         if ( ! empty( $wpdb->last_error ) ) { return false; }
         if ( is_array( $prior ) ) {
             return (int) $prior['company_id'] === $company && hash_equals( $identity, (string) $prior['identity_hash'] ) &&
-                'booking.confirmed' === $prior['task_type'] && $key === $prior['task_key'] &&
+                $type === $prior['task_type'] && $key === $prior['task_key'] &&
                 0 === (int) $prior['manual_seconds'] && 0 === (int) $prior['human_seconds'];
         }
-        return TZSEM_Smart_Task_Outbox::enqueue( $company, 'booking.confirmed', $key, 0, 0, '', false );
+        return TZSEM_Smart_Task_Outbox::enqueue( $company, $type, $key, 0, 0, '', false );
     }
 
     /** An accepted booking reminder is one completed outcome per actual appointment window. */

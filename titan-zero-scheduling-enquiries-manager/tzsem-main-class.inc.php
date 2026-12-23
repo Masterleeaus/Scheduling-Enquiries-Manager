@@ -27,7 +27,8 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
 
     protected $paid_statuses = array('Pending','Cancelled','Cancelled by customer','Rejected','Attended');
     public $shorttag = 'TZSEM_SCHEDULING';
-    public $blocked_by_admin_indicator = 'BLOCKED@BY.ADMIN';
+    const BLOCKED_BY_ADMIN_INDICATOR = 'BLOCKED@BY.ADMIN';
+    public $blocked_by_admin_indicator = self::BLOCKED_BY_ADMIN_INDICATOR;
 
     protected $tags_allowed = array(
                                   'a' => array(
@@ -368,9 +369,10 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
         require_once __DIR__ . '/includes/class-tzsem-lifecycle-rules.php';
         $status = 'Approved' === $status ? '' : $status;
         if ( ! TZSEM_Lifecycle_Rules::is_allowed_admin_status( $status, $this->get_status_list() ) ) { return false; }
-        // The legacy list is the only generic approval caller; invoice updates use TZSEM_API.
-        // The automatic cancellation caller never approves a booking.
-        if ( '' === $status &&
+        // Manual approval/cancellation must come from the authorised legacy list;
+        // invoice updates use TZSEM_API. The auto-cancel worker is independently
+        // rechecked against its exact pending revision, timer and current company.
+        if ( ( '' === $status || ( null === $expected_pending_revision && in_array( $status, array( 'Cancelled', 'Cancelled by customer' ), true ) ) ) &&
              ( ! current_user_can( 'tz_sem_access' ) ||
                'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ||
                ! wp_verify_nonce( tzsem_request_text( 'post', 'anonce' ), 'tz_sem_actions_booking' ) ) ) { return false; }

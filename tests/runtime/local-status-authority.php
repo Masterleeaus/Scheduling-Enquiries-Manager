@@ -41,6 +41,7 @@ if ('cleanup'===$mode) {
     $ids=$wpdb->get_col($wpdb->prepare('SELECT id FROM %i WHERE formid=%d AND company_id=%d',$bookings,$form,$company));
     foreach ($ids as $booking_id) {
         $wpdb->delete($receipt,array('company_id'=>$company,'task_type'=>'booking.confirmed','task_key'=>'booking:confirmed:'.(int)$booking_id));
+        $wpdb->delete($receipt,array('company_id'=>$company,'task_type'=>'booking.cancelled','task_key'=>'booking:cancelled:'.(int)$booking_id.':local-status'));
         $wpdb->delete($audit,array('company_id'=>$company,'entity_type'=>'booking','entity_id'=>(int)$booking_id));
         $wpdb->delete($wpdb->prefix.TZSEM_Tables::PIPELINE_EVENTS,array('booking_id'=>(int)$booking_id,'company_id'=>$company));
         $wpdb->delete($wpdb->prefix.TZSEM_Tables::PIPELINE,array('booking_id'=>(int)$booking_id,'company_id'=>$company));
@@ -62,6 +63,7 @@ if ('snapshot'===$mode) {
     $completed=$wpdb->get_var($wpdb->prepare('SELECT completed_at FROM %i WHERE company_id=%d AND task_key=%s',$receipt,$company,'booking:confirmed:'.$id));
     echo 'STATUS_SNAPSHOT='.$data['apps'][0]['cancelled'].':'.$count.':'.$audits."\n";
     echo 'STATUS_RECEIPT_TIME='.(string)$completed."\n";
+    echo 'STATUS_CANCEL_RECEIPTS='.(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE company_id=%d AND task_key=%s',$receipt,$company,'booking:cancelled:'.$id.':local-status'))."\n";
     if (isset($data['apps'][1])) { echo 'STATUS_SECOND='.$data['apps'][1]['cancelled']."\n"; } exit;
 }
 if ('api_hold'===$mode || 'api_fail'===$mode) {

@@ -18,6 +18,7 @@ require_once __DIR__ . '/class-tzsem-central-tenant.php';
 require_once __DIR__ . '/class-tzsem-ai-pairing.php';
 require_once __DIR__ . '/class-tzsem-central-entitlements.php';
 require_once __DIR__ . '/class-tzsem-paid-ai-workspace.php';
+require_once __DIR__ . '/class-tzsem-plan-summary.php';
 
 final class TZSEM_AI_Services_Page {
     const SLUG   = 'tzsem-ai-services';
@@ -184,7 +185,9 @@ final class TZSEM_AI_Services_Page {
             case 'ok':
                 $level = isset( $names[ $check['plan_level'] ] ) ? $names[ $check['plan_level'] ] : 'free_ai';
                 /* translators: 1: plan name, 2: date and time in UTC */
-                return sprintf( __( '%1$s, confirmed by Titan Zero at %2$s.', 'titan-zero-scheduling-enquiries-manager' ), self::label_for( $level, $levels ), $when );
+                return true === ( $check['signature_verified'] ?? false )
+                    ? sprintf( __( '%1$s, confirmed by Titan Zero at %2$s.', 'titan-zero-scheduling-enquiries-manager' ), self::label_for( $level, $levels ), $when )
+                    : sprintf( __( '%1$s, reported at %2$s; no signed confirmation recorded for this check.', 'titan-zero-scheduling-enquiries-manager' ), self::label_for( $level, $levels ), $when );
             case 'unauthenticated':
                 /* translators: %s: date and time in UTC */
                 return sprintf( __( 'Titan Zero did not accept this site at %s, so the site is on Free. The site may have been disconnected in Titan Zero, or its secret replaced. Pair again with a new code.', 'titan-zero-scheduling-enquiries-manager' ), $when );
@@ -193,6 +196,9 @@ final class TZSEM_AI_Services_Page {
             case 'unsigned_paid_refused':
                 /* translators: %s: date and time in UTC */
                 return sprintf( __( 'Titan Zero reported a paid plan at %s without a signature, so it was not applied. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
+            case 'unsigned_refused':
+                /* translators: %s: date and time in UTC */
+                return sprintf( __( 'Titan Zero answered the plan check at %s without a signature, so the answer was not used. The last confirmed plan stays until it expires, then the site uses Free. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ), $when );
             case 'offline':
             case 'rate_limited':
             case 'unavailable':
@@ -357,7 +363,8 @@ final class TZSEM_AI_Services_Page {
             wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
         $payload  = get_option( TZSEM_AI_Services::OPTION, null );
-        $resolved = TZSEM_AI_Services::resolve( $payload );
+        $company = class_exists( 'TZSEM_Local_Business' ) ? (int) TZSEM_Local_Business::id() : 1;
+        $resolved = TZSEM_AI_Services::resolve( $payload, $company );
         $desc     = TZSEM_AI_Services::descriptors();
         $levels   = isset( $desc['levels'] ) && is_array( $desc['levels'] ) ? $desc['levels'] : array();
         $notice   = isset( $_GET['tzsem_ai'] ) ? sanitize_key( wp_unslash( $_GET['tzsem_ai'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -378,6 +385,7 @@ final class TZSEM_AI_Services_Page {
                 <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
+            <?php if ( current_user_can( 'manage_options' ) ) { TZSEM_Plan_Summary::render( $payload, $resolved, ! empty( $tenant['connected'] ), TZSEM_Central_Entitlements::verified_paid_payload( $payload ) ); } ?>
             <?php self::render_intelligence_hub( $resolved, $health ); ?>
             <?php self::render_smart_task_activity(); ?>
             <h2><?php esc_html_e( 'Current status', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>

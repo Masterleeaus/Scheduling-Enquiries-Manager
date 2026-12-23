@@ -116,6 +116,7 @@ check( 'free owner sees contextual plan comparison and optional canonical link',
 $GLOBALS['tz_denied_caps'] = array( 'manage_options' );
 $staff_html = render_page();
 check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Compare optional Assistant and Team plans' ) && false === strpos( $staff_html, 'Open Titan Zero to check service availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
+check( 'new plan confirmation and billing summary is owner-only', false === strpos( $staff_html, 'tzsem-plan-summary' ) && false !== strpos( $html, 'tzsem-plan-summary' ) );
 unset( $GLOBALS['tz_denied_caps'] );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
 check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false === strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false === strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
@@ -380,9 +381,13 @@ $_GET = array();
 $levels = TZSEM_AI_Services::descriptors()['levels'];
 check( 'plan text: not checked yet', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => '', 'checked_at' => 0, 'plan_level' => '' ), $levels ), 'Not checked yet' ) );
 check( 'plan text: an ok check names the plan and the time', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team' ), $levels ), $levels['agent_team']['label'] ) );
+check( 'plan text: signed success can claim confirmation', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'agent_team', 'signature_verified' => true ), $levels ), 'confirmed by Titan Zero' ) );
+check( 'plan text: unsigned or historic unknown success is not signed confirmation', false === strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'ok', 'checked_at' => 1797000000, 'plan_level' => 'free', 'signature_verified' => false ), $levels ), 'confirmed by Titan Zero' ) );
+
 check( 'plan text: unauthenticated says the site is on Free', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unauthenticated', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'on Free' ) );
 check( 'plan text: offline says the last plan stays until it expires', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'offline', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'stays until it expires' ) );
 check( 'plan text: an unsigned paid plan says it was not applied (issue #551)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_paid_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so it was not applied' ) );
+check( 'plan text: an unsigned answer says it was not used (issue #551 strict default)', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'unsigned_refused', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'without a signature, so the answer was not used' ) );
 
 check( 'plan text: origin mismatch tells owner to pair again without any transport', false !== strpos( TZSEM_AI_Services_Page::plan_text( array( 'status' => 'origin_mismatch', 'checked_at' => 1797000000, 'plan_level' => '' ), $levels ), 'Nothing was sent' ) );
 

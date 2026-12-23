@@ -23,6 +23,9 @@ function current_user_can( $cap ) { return true; }
 function check_admin_referer( $action = -1 ) { return true; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
+function sanitize_text_field( $v ) { return is_string( $v ) ? trim( $v ) : ''; }
+function wp_verify_nonce( $nonce, $action ) { return 'fixture-nonce' === $nonce && 'tzsem_ai_services_local_downgrade' === $action; }
+
 function wp_safe_redirect( $u ) { $GLOBALS['tz_redirect'] = $u; return true; }
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
@@ -56,6 +59,7 @@ if ( in_array( '--downgrade-child', $argv ?? array(), true ) ) {
     register_shutdown_function( static function () {
         echo "\nCHILD_RESULT " . json_encode( array( 'opts' => $GLOBALS['tz_opts'], 'redirect' => $GLOBALS['tz_redirect'] ) ) . "\n";
     } );
+    $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( '_wpnonce' => 'fixture-nonce' );
     TZSEM_AI_Services_Page::handle_local_downgrade(); // exits
     exit( 0 );
 }
@@ -97,6 +101,13 @@ $steps = array(
     array( 'agent team paused', journey_step( 'paused_agents', array( 'agent_team', 'assistant' ) ), 'assistant', 'paused_agents', 'assistant' ),
     array( 'back to assistant', journey_step( 'active', array( 'assistant' ) ), 'assistant', 'active', 'assistant' ),
     array( 'assistant cancelled', journey_step( 'cancelled', array( 'assistant' ) ), 'free_ai', 'cancelled', 'free_ai' ),
+    array( 'signed free', journey_step( 'active', array() ), 'free_ai', 'no_known_entitlement', 'free_ai' ),
+    array( 'empty revoked', journey_step( 'revoked', array() ), 'free_ai', 'revoked', 'free_ai' ),
+    array( 'empty expired', journey_step( 'expired', array() ), 'free_ai', 'expired', 'free_ai' ),
+    array( 'empty over budget', journey_step( 'over_budget', array() ), 'free_ai', 'over_budget', 'free_ai' ),
+    array( 'empty paused', journey_step( 'paused_agents', array() ), 'free_ai', 'paused_agents', 'free_ai' ),
+    array( 'empty grace', journey_step( 'grace', array() ), 'free_ai', 'grace_inactive', 'free_ai' ),
+
 );
 
 foreach ( $steps as $step ) {
@@ -114,6 +125,8 @@ foreach ( $steps as $step ) {
     check( $name . ': secret never rendered', false === strpos( $html, $secret ) && false === strpos( $html, 'J0URNEY' ) );
     check( $name . ': local data untouched by the page', $GLOBALS['tz_opts']['tzsem_local_probe'] === $local_probe );
     check( $name . ': resolver agrees with the rendered level', S::resolve( $payload, 1, $now )['level'] === $level );
+    $comparison = in_array( $reason, array( 'active', 'no_known_entitlement', 'no_entitlement' ), true ) && 'agent_team' !== $level;
+    check( $name . ': owner comparison CTA only when a plan upgrade is relevant', $comparison === ( false !== strpos( $html, 'Compare optional Assistant and Team plans' ) ) );
 }
 
 // Downgrade keeps the paid-level label off the Free screen after the handler runs in a child process.

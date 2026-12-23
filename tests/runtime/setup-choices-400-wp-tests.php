@@ -76,6 +76,38 @@ foreach ( $s400w_scoped as $s400w_key ) {
 $s400w_tags_orig = get_option( TZSEM_Ai_Setup_Check::TAGS_OPTION, null );
 $s400w_kb_orig   = get_option( TZSEM_Ai_Knowledge_Builder::OPTION, null );
 
+/* ============ Owner-approved public enquiry consent (#533) ============ */
+$s400w_policy_before = get_option( 'wp_page_for_privacy_policy', 0 );
+$s400w_policy_page = 0;
+try {
+	update_option( 'wp_page_for_privacy_policy', 0 );
+	$s400w_default = 'I agree that this business may use the details I provide to receive, manage and respond to my enquiry, including contacting me about it. This does not sign me up for marketing.';
+	wp_set_current_user( 0 );
+	$s400w_form = do_shortcode( '[tzsem_enquiry_form]' );
+	s400w_ok( 'consent: exact approved copy and required unchecked checkbox are rendered', false !== strpos( $s400w_form, esc_html( $s400w_default ) ) && false !== strpos( $s400w_form, 'required type="checkbox" name="privacy_consent" value="1"' ) && false === strpos( $s400w_form, 'PLACEHOLDER' ) );
+	s400w_ok( 'consent: unconfigured policy does not invent a URL', false === strpos( $s400w_form, 'tzsem-enquiry-privacy-policy' ) );
+	wp_set_current_user( 1 );
+	$s400w_policy_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'S400 test privacy policy', 'post_content' => 'Disposable policy fixture' ) );
+	update_option( 'wp_page_for_privacy_policy', $s400w_policy_page );
+	wp_set_current_user( 0 );
+	$s400w_form = do_shortcode( '[tzsem_enquiry_form]' );
+	$s400w_policy_url = get_privacy_policy_url();
+	s400w_ok( 'consent: configured site policy link is adjacent to checkbox, escaped and uses business URL', '' !== $s400w_policy_url && false !== strpos( $s400w_form, 'class="tzsem-enquiry-privacy-policy"><a href="' . esc_url( $s400w_policy_url ) . '"' ) && strpos( $s400w_form, 'tzsem-enquiry-privacy-policy' ) > strpos( $s400w_form, 'name="privacy_consent"' ) );
+	$s400w_override = static function () { return '<script>unsafe</script> My own enquiry wording & contact permission'; };
+	add_filter( 'tzsem_enquiry_consent_text', $s400w_override );
+	$s400w_form = do_shortcode( '[tzsem_enquiry_form]' );
+	s400w_ok( 'consent: site override remains supported and escaped as text', false !== strpos( $s400w_form, esc_html( $s400w_override() ) ) && false === strpos( $s400w_form, '<script>unsafe</script>' ) && false === strpos( $s400w_form, esc_html( $s400w_default ) ) );
+	remove_filter( 'tzsem_enquiry_consent_text', $s400w_override );
+	$s400w_empty = static function () { return ''; };
+	add_filter( 'tzsem_enquiry_consent_text', $s400w_empty );
+	s400w_ok( 'consent: empty site override falls back to approved wording', $s400w_default === TZSEM_Lead_Intake::consent_text() );
+	remove_filter( 'tzsem_enquiry_consent_text', $s400w_empty );
+} finally {
+	wp_set_current_user( 1 );
+	update_option( 'wp_page_for_privacy_policy', $s400w_policy_before );
+	if ( $s400w_policy_page > 0 ) { wp_delete_post( $s400w_policy_page, true ); }
+}
+
 /* ============ T3: greeting at the first customer contact, through the real public handler ============ */
 
 add_filter( 'wp_redirect', static function ( $location, $status = 302 ) { throw new S400W_Stop( 'redirect', $status ); }, PHP_INT_MAX, 2 );

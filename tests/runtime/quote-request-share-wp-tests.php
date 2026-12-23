@@ -43,7 +43,7 @@ if ( $qr_company < 1 ) {
 
 // Keep what the site had, so this file leaves it as it found it.
 $qr_saved = array();
-foreach ( array( TZSEM_AI_Services::OPTION, TZSEM_Service_Contract_REST::KEY_OPTION, TZSEM_Service_Contract_REST::SCOPES_OPTION, TZSEM_Quote_Request_Share::OPTION ) as $qr_opt ) {
+foreach ( array( TZSEM_AI_Services::OPTION, TZSEM_Service_Contract_REST::KEY_OPTION, TZSEM_Service_Contract_REST::SCOPES_OPTION, TZSEM_Quote_Request_Share::OPTION, TZSEM_Booking_Uploads::DIR_OPTION, TZSEM_Booking_Uploads::KEY_OPTION ) as $qr_opt ) {
 	$qr_saved[ $qr_opt ] = get_option( $qr_opt, null );
 	delete_option( $qr_opt );
 }
@@ -53,10 +53,18 @@ add_filter( 'pre_http_request', static function ( $pre, $args, $url ) use ( &$qr
 	$qr_outside[] = (string) $url;
 	return new WP_Error( 'tzsem_qr_blocked', 'blocked by the quote request test' );
 }, PHP_INT_MAX, 3 );
-$qr_copy = static function () {
-	return static function ( $from, $to ) { return copy( $from, $to ); };
+$qr_copy = static function ( $from, $to ) {
+	return copy( $from, $to );
 };
-add_filter( 'tzsem_booking_upload_mover', $qr_copy );
+// Photos are kept only in a private folder outside the web root that the site owner configures.
+$qr_photo_root = sys_get_temp_dir() . '/tzsem-qr-photo-' . bin2hex( random_bytes( 12 ) );
+wp_mkdir_p( $qr_photo_root );
+if ( ! defined( 'TZSEM_PRIVATE_UPLOAD_ROOT' ) ) {
+	define( 'TZSEM_PRIVATE_UPLOAD_ROOT', $qr_photo_root );
+}
+if ( ! defined( 'TZSEM_PRIVATE_UPLOAD_WEB_ROOT' ) ) {
+	define( 'TZSEM_PRIVATE_UPLOAD_WEB_ROOT', ABSPATH );
+}
 
 /* ---- Fixtures: an enquiry, a spam-held enquiry, another business's enquiry, a booking with a photo ---- */
 $qr_run   = substr( md5( uniqid( '', true ) ), 0, 10 );
@@ -80,13 +88,13 @@ $qr_form = (int) $wpdb->insert_id;
 $qr_png  = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8AARGDiPwMAHfAD/aAzCYkAAAAASUVORK5CYII=' ); // 2x2 PNG.
 $qr_tmp  = wp_tempnam( 'tzsem-qr-test' );
 file_put_contents( $qr_tmp, $qr_png ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
-$qr_staged = TZSEM_Booking_Uploads::stage( array( 'fieldname7' => array( array( 'name' => 'oven.png', 'mime' => 'image/png', 'ext' => 'png', 'tmp_name' => $qr_tmp, 'size' => strlen( $qr_png ) ) ) ) );
+$qr_staged = TZSEM_Booking_Uploads::stage( array( 'fieldname7' => array( array( 'name' => 'oven.png', 'mime' => 'image/png', 'ext' => 'png', 'tmp_name' => $qr_tmp, 'size' => strlen( $qr_png ) ) ) ), $qr_copy );
 $qr_photo  = is_array( $qr_staged ) ? (string) ( $qr_staged['refs']['fieldname7'][0]['id'] ?? '' ) : '';
 $qr_data   = array( 'email' => 'quote-' . $qr_run . '@example.test', 'fieldname1' => '1 Test Street', 'fieldname2' => 'Oven and windows ' . $qr_run, 'fieldname9' => 'not on the form', 'apps' => array(), 'tzsem_uploads' => is_array( $qr_staged ) ? $qr_staged['refs'] : array() );
 $wpdb->insert( $qr_bk_t, array( 'formid' => $qr_form, 'time' => current_time( 'mysql' ), 'ipaddr' => '', 'notifyto' => $qr_data['email'], 'posted_data' => serialize( $qr_data ), 'data' => 'Quote request', 'whoadded' => '1', 'company_id' => $qr_company ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- the plugin's own stored format.
 $qr_booking = (int) $wpdb->insert_id;
 // phpcs:enable WordPress.DB.DirectDatabaseQuery
-$qr_committed = is_array( $qr_staged ) && true === TZSEM_Booking_Uploads::commit( $qr_staged['token'], $qr_booking );
+$qr_committed = is_array( $qr_staged ) && true === TZSEM_Booking_Uploads::commit( $qr_staged['token'], $qr_booking, $qr_staged['refs'] );
 tzsem_qr_check( 'Q0 fixtures: two enquiries, a quote form and a booking with a saved photo', $qr_enq > 0 && $qr_spam > 0 && $qr_foreign > 0 && $qr_form > 0 && $qr_booking > 0 && '' !== $qr_photo && $qr_committed );
 
 $qr_env  = static function ( array $payload ) {
@@ -240,7 +248,6 @@ tzsem_qr_check( 'R2 on Free the panel has no tick box and says nothing is shared
 tzsem_qr_check( 'N1 no outside request was made', array() === $qr_outside, implode( ', ', $qr_outside ) );
 
 /* ---- Clean up ---- */
-remove_filter( 'tzsem_booking_upload_mover', $qr_copy );
 TZSEM_Booking_Uploads::delete_for_booking( $qr_booking );
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- removing this file's fixtures.
 $wpdb->delete( $qr_bk_t, array( 'id' => $qr_booking ), array( '%d' ) );
@@ -257,5 +264,15 @@ foreach ( $qr_saved as $qr_opt => $qr_value ) {
 		update_option( $qr_opt, $qr_value, false );
 	}
 }
+
+// The private photo folder was this file's own: remove it, so later checks start with no photo store.
+if ( is_dir( $qr_photo_root ) ) {
+	$qr_it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $qr_photo_root, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
+	foreach ( $qr_it as $qr_file ) {
+		$qr_file->isDir() && ! $qr_file->isLink() ? rmdir( $qr_file->getPathname() ) : unlink( $qr_file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- removing this file's own temporary folder.
+	}
+	rmdir( $qr_photo_root ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- this file's own temporary folder.
+}
+tzsem_qr_check( 'C1 the site is left with no photo store options from this file', null === $qr_saved[ TZSEM_Booking_Uploads::DIR_OPTION ] ? '' === (string) get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' ) : true );
 
 tzsem_qr_summary();

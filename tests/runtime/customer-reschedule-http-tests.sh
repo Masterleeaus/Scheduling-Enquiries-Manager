@@ -84,11 +84,31 @@ page="$(curl -s --max-time 30 "$LINK&date=$NEWDATE&start=$NEWSTART&completed=1" 
 if echo "$page" | grep -q "already saved"; then ok "R6 completed view shows the change is saved" "already saved"; else bad "R6 completed view shows the change is saved" "text missing"; fi
 
 # R7. Dispatch the customer outbox once. The reschedule e-mail reaches wp_mail, captured, addressed to the booking e-mail.
+# First inject one receipt insert failure into the actual committed event. The
+# booking remains moved and its separate email event can still be accepted by wp_mail.
+fault="$(TZSEM_RS_MODE=receipt_failure TZSEM_RS_ID="$ID" wpe)"
+if echo "$fault" | grep -q '^TZSEM_RS_FAILURE_MATCHES=1$' && echo "$fault" | grep -q '^TZSEM_RS_FAILURE_STATE=pending$' && echo "$fault" | grep -q '^TZSEM_RS_FAILURE_REASON=smart_task_enqueue_failed$' && echo "$fault" | grep -q '^TZSEM_RS_FAILURE_TASKS=0$' && [ "$(state_val APP_DATE)" = "$NEWDATE" ]; then
+  ok "R7 receipt persistence failure retries the committed event without undoing the booking" "pending, no receipt"
+else
+  bad "R7 receipt persistence failure retries the committed event without undoing the booking" "$fault"
+fi
 d="$(TZSEM_RS_MODE=dispatch wpe)"
 s="$(TZSEM_RS_MODE=state TZSEM_RS_ID="$ID" wpe)"
-mail_to="$(echo "$d" | sed -n 's/^TZSEM_RS_MAIL_TO=//p')"
+mail_to="$(printf '%s\n%s\n' "$fault" "$d" | sed -n 's/^TZSEM_RS_MAIL_TO=//p')"
+mail_total="$(printf '%s\n%s\n' "$fault" "$d" | sed -n 's/^TZSEM_RS_MAIL=//p' | awk '{n+= $1} END {print n+0}')"
 if [ "$(echo "$s" | grep -o '"state":"dispatched"' | wc -l)" = "2" ]; then ok "R7 both reschedule events are dispatched" "$(echo "$d" | sed -n 's/^TZSEM_RS_DISPATCH=//p')"; else bad "R7 both reschedule events are dispatched" "$(echo "$s" | sed -n 's/^TZSEM_RS_EVENTS=//p')"; fi
-if echo "$mail_to" | grep -q "$EMAIL"; then ok "R7 the customer copy is captured for the booking e-mail" "mail to=$EMAIL, total=$(echo "$d" | sed -n 's/^TZSEM_RS_MAIL=//p')"; else bad "R7 the customer copy is captured for the booking e-mail" "mail to=[$mail_to]"; fi
+if echo "$mail_to" | grep -q "$EMAIL"; then ok "R7 the customer copy is captured for the booking e-mail" "wp_mail accepted for $EMAIL, total=$mail_total"; else bad "R7 the customer copy is captured for the booking e-mail" "mail to=[$mail_to]"; fi
+
+# A worker lost its acknowledgment after recording the receipt; the next
+# lease claims the same dated event and must not allocate a second Smart Task.
+reclaim="$(TZSEM_RS_MODE=receipt_reclaim TZSEM_RS_ID="$ID" wpe)"
+s="$(TZSEM_RS_MODE=state TZSEM_RS_ID="$ID" wpe)"
+tasks="$(echo "$s" | sed -n 's/^TZSEM_RS_SMART_TASKS=//p')"
+if echo "$reclaim" | grep -q '^TZSEM_RS_RECLAIM_FIXTURE=1$' && echo "$reclaim" | grep -q '^TZSEM_RS_RECLAIM_MAIL=0$' && [ "$(echo "$s" | grep -o '"state":"dispatched"' | wc -l)" = "2" ] && [ "$(echo "$tasks" | grep -o '"task_type"' | wc -l)" = "1" ] && echo "$tasks" | grep -q '"state":"local"'; then
+  ok "R7 expired lease recovers one immutable local Smart Task and no second email" "one receipt"
+else
+  bad "R7 expired lease recovers one immutable local Smart Task and no second email" "$reclaim $tasks"
+fi
 
 # R8. Replaying the confirmed POST: no second change, no second event.
 res="$(curl -s --max-time 30 -o /dev/null -w '%{http_code}|%{redirect_url}' -X POST "$POST_URL" "${BODY[@]}" --data-urlencode "_wpnonce=$nonce" || true)"
@@ -102,6 +122,14 @@ if [ "$REMINDER" = "1" ]; then
   if [ -n "$rem" ] && [ "$rem" = "$exp" ]; then ok "R9 one reminder is queued for the new start" "timestamp=$rem"; else bad "R9 one reminder is queued for the new start" "queued=[$rem] expected=$exp"; fi
 else
   skip "R9 reminder queue after reschedule" "the reminder add-on is not active with a lead time on this site"
+fi
+
+# A real HTTP transition must now yield one terminal local Smart Task receipt, even on replay.
+tasks="$(echo "$s" | sed -n 's/^TZSEM_RS_SMART_TASKS=//p')"
+if [ "$(echo "$tasks" | grep -o '"task_type"' | wc -l)" = "1" ] && echo "$tasks" | grep -q '"task_type":"booking.rescheduled"' && echo "$tasks" | grep -q '"state":"local"'; then
+  ok "RS committed booking transition records one local Smart Task after replay" "one terminal receipt"
+else
+  bad "RS committed booking transition records one local Smart Task after replay" "$tasks"
 fi
 
 echo "Summary (customer-reschedule-http): $pass passed, $fail failed"

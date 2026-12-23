@@ -43,6 +43,18 @@ final class TZSEM_Booking_Delete_Service {
                 $where['formid'] = $calendar_id;
                 $formats[] = '%d';
             }
+            if ( class_exists( 'TZSEM_Booking_Uploads' ) ) {
+                if ( $calendar_id > 0 ) {
+                    $row = $database->get_row( $database->prepare( 'SELECT id, posted_data FROM %i WHERE id=%d AND company_id=%d AND formid=%d', $table, $id, $company, $calendar_id ) );
+                } else {
+                    $row = $database->get_row( $database->prepare( 'SELECT id, posted_data FROM %i WHERE id=%d AND company_id=%d', $table, $id, $company ) );
+                }
+                $booking = is_object( $row ) ? TZSEM_Stored_Data::decode_booking( $row->posted_data ) : null;
+                if ( ! empty( $database->last_error ) || ! TZSEM_Booking_Uploads::erase_receipt( $id, $booking ) ) {
+                    ++$result['failed'];
+                    continue;
+                }
+            }
             // Clear stale driver errors before evaluating this operation.
             if ( property_exists( $database, 'last_error' ) ) { $database->last_error = ''; }
             $deleted = $database->delete( $table, $where, $formats );

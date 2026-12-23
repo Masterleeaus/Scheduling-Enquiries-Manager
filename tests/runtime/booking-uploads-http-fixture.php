@@ -12,6 +12,12 @@ function tzsem_ci_upload_probe() {
 	if ( ! hash_equals( 'TZSEM_CI_PROBE_TOKEN', $token ) || ! class_exists( 'TZSEM_Booking_Uploads' ) ) {
 		wp_send_json( array( 'ready' => false ), 403 );
 	}
+	// This disposable fixture owns only a newly created store. Never point an existing
+	// site option at a different temporary root or clear an unknown storage key.
+	if ( '' !== get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' ) || '' !== get_option( TZSEM_Booking_Uploads::KEY_OPTION, '' ) ) {
+		wp_send_json( array( 'ready' => false, 'storage_precondition' => false ), 409 );
+	}
+	define( 'TZSEM_PRIVATE_UPLOAD_ROOT', 'TZSEM_CI_PRIVATE_ROOT' );
 	$file = isset( $_FILES['photo'] ) && is_array( $_FILES['photo'] ) ? $_FILES['photo'] : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- CI fixture; checked below.
 	$file += array( 'name' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0 );
 	$out   = array( 'ready' => true, 'php_upload' => '' !== $file['tmp_name'] && is_uploaded_file( $file['tmp_name'] ) );
@@ -34,6 +40,15 @@ function tzsem_ci_upload_probe() {
 			$out['public_copies']     = count( (array) glob( rtrim( (string) $uploads['basedir'], '/' ) . '/{,*/,*/*/}' . $ref['id'] . '*', GLOB_BRACE ) );
 			TZSEM_Booking_Uploads::discard( $staged['token'] );
 			$out['discarded'] = ! file_exists( $path );
+			$name = get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' );
+			$out['store_erased'] = $out['discarded'] && $base === realpath( TZSEM_PRIVATE_UPLOAD_ROOT ) . '/' . $name
+				&& 1 === preg_match( '/^tzsem-private-[a-z0-9]{24}$/D', $name )
+				&& TZSEM_Booking_Uploads::delete_all() && ! file_exists( $base );
+			if ( $out['store_erased'] && $name === get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' ) ) {
+				delete_option( TZSEM_Booking_Uploads::DIR_OPTION );
+				delete_option( TZSEM_Booking_Uploads::KEY_OPTION );
+			}
+			$out['fixture_options_cleared'] = '' === get_option( TZSEM_Booking_Uploads::DIR_OPTION, '' ) && '' === get_option( TZSEM_Booking_Uploads::KEY_OPTION, '' );
 		}
 	}
 	wp_send_json( $out );

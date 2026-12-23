@@ -365,6 +365,12 @@ if ( ! function_exists( 'tzsem_clear_scheduled_events' ) ) {
 
 register_activation_hook( __FILE__, 'tzsem_activate' );
 register_deactivation_hook( __FILE__, 'tzsem_clear_scheduled_events' );
+// Ephemeral encrypted recovery payloads must not survive deactivation. Native bookings are untouched.
+function tzsem_clear_booking_recovery( $network_wide = false ) {
+    require_once __DIR__ . '/includes/class-tzsem-connected-booking-recovery.php';
+    TZSEM_Connected_Booking_Recovery::purge_network( $network_wide );
+}
+register_deactivation_hook( __FILE__, 'tzsem_clear_booking_recovery' );
 add_action( 'plugins_loaded', 'tzsem_boot', 20 );
 
 // Titan Zero UI pack (optional). The plugin works without the ui-pack folder.

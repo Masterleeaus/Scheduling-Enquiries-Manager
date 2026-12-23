@@ -419,27 +419,28 @@ final class TZSEM_Quote_Request_Share {
 		if ( ! is_object( $row ) ) {
 			return self::refuse( 404, 'photo_not_found' );
 		}
-		foreach ( TZSEM_Booking_Uploads::refs( TZSEM_Stored_Data::decode_booking( (string) $row->posted_data ) ) as $list ) {
+		$refs = TZSEM_Booking_Uploads::receipt_refs( TZSEM_Stored_Data::decode_booking( (string) $row->posted_data ) );
+		foreach ( is_array( $refs ) ? $refs : array() as $list ) {
 			foreach ( $list as $ref ) {
 				if ( ! hash_equals( $ref['id'], $photo_id ) ) {
 					continue;
 				}
+				// The same check as a staff download: the private file must match the size and SHA-256 recorded with the booking.
 				$path = TZSEM_Booking_Uploads::file_path( $booking_id, $photo_id );
-				$size = '' !== $path ? filesize( $path ) : false;
-				if ( false === $size || $size < 1 || $size > TZSEM_Booking_Uploads::MAX_BYTES ) {
+				if ( '' === $path || filesize( $path ) !== $ref['size'] ) {
 					return self::refuse( 404, 'photo_not_found' );
 				}
 				$bytes = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local private file, size checked above.
-				if ( ! is_string( $bytes ) || strlen( $bytes ) !== $size ) {
-					return self::refuse( 503, 'photo_unreadable' );
+				if ( ! is_string( $bytes ) || strlen( $bytes ) !== $ref['size'] || ! hash_equals( $ref['sha256'], hash( 'sha256', $bytes ) ) ) {
+					return self::refuse( 404, 'photo_not_found' );
 				}
 				return array(
 					'booking_id'     => $booking_id,
 					'photo_id'       => $photo_id,
 					'name'           => self::text( $ref['name'], 190 ),
 					'mime'           => (string) $ref['mime'],
-					'size'           => $size,
-					'sha256'         => hash( 'sha256', $bytes ),
+					'size'           => $ref['size'],
+					'sha256'         => $ref['sha256'],
 					'content_base64' => base64_encode( $bytes ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- binary file in a JSON reply.
 				);
 			}
@@ -447,15 +448,16 @@ final class TZSEM_Quote_Request_Share {
 		return self::refuse( 404, 'photo_not_found' );
 	}
 
-	/** Photo list of a decoded booking: id, name, type and size of each saved photo. */
+	/** Photo list of a decoded booking: id, name, type, size and SHA-256 of each saved photo with a complete receipt. */
 	public static function photo_list( $booking ) {
 		$out = array();
 		if ( ! is_array( $booking ) || ! class_exists( 'TZSEM_Booking_Uploads' ) ) {
 			return $out;
 		}
-		foreach ( TZSEM_Booking_Uploads::refs( $booking ) as $list ) {
+		$refs = TZSEM_Booking_Uploads::receipt_refs( $booking );
+		foreach ( is_array( $refs ) ? $refs : array() as $list ) {
 			foreach ( $list as $ref ) {
-				$out[] = array( 'id' => $ref['id'], 'name' => self::text( $ref['name'], 190 ), 'mime' => (string) $ref['mime'], 'size' => (int) $ref['size'] );
+				$out[] = array( 'id' => $ref['id'], 'name' => self::text( $ref['name'], 190 ), 'mime' => (string) $ref['mime'], 'size' => (int) $ref['size'], 'sha256' => (string) $ref['sha256'] );
 			}
 		}
 		return $out;

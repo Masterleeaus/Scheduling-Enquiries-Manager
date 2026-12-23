@@ -103,6 +103,9 @@ $sp_html = $sp_render();
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: progress records are off by default', false !== strpos( $sp_html, 'Progress records are off. Nothing is recorded.' ) && false === get_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, false ) );
 update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, true, false );
+// Drop WordPress's same-request typed cache: a later request reads the persisted string.
+wp_cache_delete( TZSEM_Setup_Checklist::CONSENT_OPTION, 'options' );
+wp_cache_delete( 'alloptions', 'options' );
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: progress records on shows the state', false !== strpos( $sp_html, 'Progress records are on.' ) );
 $sp_rec = get_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, array() );
@@ -178,7 +181,10 @@ delete_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION );
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: discovery links are off by default', false !== strpos( $sp_html, 'Links to optional services are off.' ) && false === strpos( $sp_html, 'admin.php?page=tzsem-ai-services' ) );
 update_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION, true, false );
+wp_cache_delete( TZSEM_Setup_Checklist::DISCOVERY_OPTION, 'options' );
+wp_cache_delete( 'alloptions', 'options' );
 $sp_html = $sp_render();
+tzsem_sp_ok( 'setup-page: persisted discovery opt-in remains visibly on after a cache miss', false !== strpos( $sp_html, 'Links to optional services are on for this site.' ) );
 // The rule itself, for a site with no service and no calendar: opt-in alone shows nothing.
 tzsem_sp_ok( 'setup-page: opt-in alone does not show links (rule)', false === TZSEM_Setup_Checklist::discovery_visible( true, array( 'services' => false, 'calendar' => false ) ) );
 tzsem_sp_ok( 'setup-page: discovery is not visible without a service or calendar', false === TZSEM_Setup_Checklist::discovery_visible( true, array( 'services' => false, 'calendar' => false ) ) );

@@ -43,6 +43,12 @@ function tzsem_loading_add_ons()
     if (!is_array($tzsem_addons_active_list))
         $tzsem_addons_active_list	 = array();
     
+    // Local workers must be mounted even when the current request has no enabled add-ons.
+    // They revalidate each booking/company at schedule/delivery time. Do not load any provider add-on here.
+    require_once __DIR__ . '/addons/messaging/reminder.addon.php';
+    require_once __DIR__ . '/addons/messaging/followup.addon.php';
+    require_once __DIR__ . '/addons/bookings/auto-cancel-pending-status.addon.php';
+
     // --- ONE-TIME CHECK TO ENABLE CACHE ADD-ON ---
     //if ( ! get_option( 'tz_sem_cache_addon_initializeda', false ) ) {
     //    if ( ! in_array( 'tzsem-Cache', $tzsem_addons_active_list ) ) {
@@ -83,6 +89,10 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-admin-menu.php';
 TZSEM_Admin_Menu::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-services-page.php';
 TZSEM_AI_Services_Page::register();
+include_once dirname( __FILE__ ) . '/includes/class-tzsem-connected-booking-admin.php';
+TZSEM_Connected_Booking_Admin::register();
+include_once dirname( __FILE__ ) . '/includes/class-tzsem-connected-booking-recovery.php';
+TZSEM_Connected_Booking_Recovery::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-monthly-insights.php';
 TZSEM_Ai_Monthly_Insights::register();
 include_once dirname( __FILE__ ) . '/includes/ai-assist/class-tzsem-ai-language-settings.php';
@@ -114,6 +124,8 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-uploads.php';
 TZSEM_Booking_Uploads::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-quote-request-share.php';
 TZSEM_Quote_Request_Share::register();
+require_once __DIR__ . '/includes/class-tzsem-timed-notice-attempt.php';
+TZSEM_Timed_Notice_Attempt::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-resource-admin.php';
 TZSEM_Resource_Admin::register();
 TZSEM_Service_Details::register();
@@ -165,6 +177,8 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-sync-addon.php';
 ( new TZSEM_Customer_Cancellation() )->register();
 ( new TZSEM_Customer_Rescheduling( $tzsem_plugin ) )->register();
 ( new TZSEM_Client_Portal() )->register();
+require_once __DIR__ . '/includes/class-tzsem-local-waitlist.php';
+TZSEM_Local_Waitlist::register();
 ( new TZSEM_Status_Update_Emails() )->register();
 TZSEM_Outbox::boot();
 

@@ -30,6 +30,7 @@ $GLOBALS['tz_opts'] = array(
 if ( ! function_exists( 'get_option' ) ) {
     function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['tz_opts'] ) ? $GLOBALS['tz_opts'][ $k ] : $d; }
     function update_option( $k, $v, $a = null ) { $GLOBALS['tz_opts'][ $k ] = $v; return true; }
+    function delete_transient( $k ) { return true; }
     function delete_option( $k ) { unset( $GLOBALS['tz_opts'][ $k ] ); return true; }
     function wp_unschedule_hook( $h ) { return 0; }
     function wp_upload_dir() { return array( 'basedir' => sys_get_temp_dir() . '/tzsem-uninstall-none-' . getmypid() ); }

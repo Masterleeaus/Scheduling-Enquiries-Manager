@@ -76,7 +76,7 @@ $before = count( $requests );
 unset( $options[ TZSEM_Central_Tenant::OPTION ] );
 check( 'unconfirmed' === $submit()['status'] && $before === count( $requests ), 'disconnected no network' );
 $source = file_get_contents( __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/tzsem-main-class.inc.php' );
-$entry = strpos( $source, '$tzsem_connected = TZSEM_Connected_Booking::mapping' );
+$entry = strpos( $source, '$tzsem_connected = TZSEM_Connected_Booking::validated_mapping' );
 $local = strpos( $source, '$tzsem_create_result = TZSEM_Booking_Create_Transaction::create', $entry );
 check( false !== $entry && false !== $local && $entry < $local, 'connected branch before local writer' );
 check( false !== strpos( substr( $source, $entry, $local - $entry ), 'return;' ), 'connected result exits before local writer' );

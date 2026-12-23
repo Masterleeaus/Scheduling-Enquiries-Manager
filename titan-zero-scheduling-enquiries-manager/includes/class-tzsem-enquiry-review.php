@@ -20,6 +20,8 @@ final class TZSEM_Enquiry_Review {
     const NONCE       = 'tz_sem_enquiry_status';
     const NONCE_FIELD = 'tz_sem_enquiry_nonce';
     const PAGE_LIMIT  = 100;
+    const UNANSWERED_FILTER = 'unanswered';
+    const UNANSWERED_MIN_AGE = 86400;
     const STATUSES    = array( 'new', 'reviewed', 'closed' );
 
     public static function register() {
@@ -43,6 +45,44 @@ final class TZSEM_Enquiry_Review {
             ) );
         }
         return ( is_array( $rows ) && empty( $wpdb->last_error ) ) ? $rows : array();
+    }
+
+    /**
+     * Current company's read-only queue of enquiries without a recorded reply for at least 24 hours.
+     * No contact is sent, no suggestion/consent state is written, and no status changes.
+     * Returns WP_Error rather than a misleading empty queue when its local evidence is unavailable.
+     */
+    public static function unanswered_for_company( $company_id, $limit = self::PAGE_LIMIT ) {
+        global $wpdb;
+        $company_id = TZSEM_Request_Value::id( $company_id );
+        if ( ! current_user_can( 'tz_sem_access' ) || ! $company_id || $company_id !== (int) TZSEM_Scoped_Store::company_id() ) {
+            return new WP_Error( 'tzsem_no_company', __( 'No authorized company is selected.', 'titan-zero-scheduling-enquiries-manager' ) );
+        }
+        $limit = max( 1, min( self::PAGE_LIMIT, (int) $limit ) );
+        $table = TZSEM_Tables::name( TZSEM_Tables::ENQUIRIES );
+        $triage = TZSEM_Tables::name( TZSEM_Tables::ENQUIRY_TRIAGE );
+        $cutoff = gmdate( 'Y-m-d H:i:s', time() - self::UNANSWERED_MIN_AGE );
+        // On a fresh site with no eligible enquiry, the lazily created triage table may not exist.
+        // Prove that there is nothing to review locally first; do not create or migrate data on a GET.
+        $candidate = $wpdb->get_var( $wpdb->prepare(
+            "SELECT id FROM %i WHERE company_id = %d AND status IN ('new','reviewed') AND first_response_utc IS NULL AND received_utc >= '1970-01-01 00:00:00' AND received_utc <= %s LIMIT 1",
+            $table, $company_id, $cutoff
+        ) );
+        if ( ! empty( $wpdb->last_error ) ) {
+            return new WP_Error( 'tzsem_queue_unavailable', __( 'The unanswered enquiry queue is unavailable. Your enquiries remain in the normal list.', 'titan-zero-scheduling-enquiries-manager' ) );
+        }
+        if ( null === $candidate ) { return array(); }
+
+        // A LEFT JOIN keeps older, genuinely untriaged enquiries visible for human review.
+        // An unavailable triage source instead fails closed, rather than including known spam unknowingly.
+        $rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT e.* FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.company_id = %d AND e.status IN ('new','reviewed') AND e.first_response_utc IS NULL AND e.received_utc >= '1970-01-01 00:00:00' AND e.received_utc <= %s AND (t.enquiry_id IS NULL OR (t.spam_state IN ('none','restored') AND (t.primary_intent <> 'spam' OR t.spam_state = 'restored'))) ORDER BY e.received_utc ASC, e.id ASC LIMIT %d",
+            $table, $triage, $company_id, $cutoff, $limit
+        ) );
+        if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
+            return new WP_Error( 'tzsem_queue_unavailable', __( 'The unanswered enquiry queue is unavailable. Your enquiries remain in the normal list.', 'titan-zero-scheduling-enquiries-manager' ) );
+        }
+        return $rows;
     }
 
     /**
@@ -190,8 +230,26 @@ final class TZSEM_Enquiry_Review {
         echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '"><input type="hidden" name="page" value="' . esc_attr( TZSEM_Admin_Menu::ENQUIRIES ) . '" />';
         echo '<label for="tz_sem_enquiry_filter">' . esc_html__( 'Status', 'titan-zero-scheduling-enquiries-manager' ) . '</label> <select id="tz_sem_enquiry_filter" name="status"><option value="">' . esc_html__( 'All', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
         foreach ( self::STATUSES as $s ) { echo '<option value="' . esc_attr( $s ) . '"' . selected( $filter, $s, false ) . '>' . esc_html( ucfirst( $s ) ) . '</option>'; }
+        echo '<option value="' . esc_attr( self::UNANSWERED_FILTER ) . '"' . selected( $filter, self::UNANSWERED_FILTER, false ) . '>' . esc_html__( 'No reply logged (24+ hours)', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
         echo '</select> <button class="button" type="submit">' . esc_html__( 'Filter', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
-        $rows = self::list_for_company( $company, $filter );
+        $unanswered = self::UNANSWERED_FILTER === $filter;
+        $rows = $unanswered ? self::unanswered_for_company( $company ) : self::list_for_company( $company, $filter );
+        if ( $unanswered ) {
+            echo '<p class="description">' . esc_html__( 'Open enquiries with no logged reply for at least 24 hours, oldest first, up to 100. This list does not send messages or prove that a customer has not received a reply.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        }
+        if ( is_wp_error( $rows ) ) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html( $rows->get_error_message() ) . '</p></div></div>';
+            return;
+        }
+        if ( ! $unanswered && class_exists( 'TZSEM_Paid_AI_Workspace' ) && TZSEM_Paid_AI_Workspace::can_manage() ) {
+            // One contextual option for a visible quote request, never an advertisement per row.
+            foreach ( $rows as $quote_row ) {
+                if ( '' !== self::quote_draft_html( $quote_row ) ) {
+                    echo wp_kses( TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' ), array( 'p' => array( 'class' => true ), 'a' => array( 'href' => true ) ) );
+                    break;
+                }
+            }
+        }
         $triage_map = class_exists( 'TZSEM_Enquiry_Triage' ) ? TZSEM_Enquiry_Triage::map_for_company( $company, array_map( static function ( $r ) { return (int) $r->id; }, $rows ) ) : array();
         echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Received', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Name', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Contact', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Enquiry', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Source', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Status', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Change', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
         if ( empty( $rows ) ) { echo '<tr><td colspan="7">' . esc_html__( 'No enquiries.', 'titan-zero-scheduling-enquiries-manager' ) . '</td></tr>'; }

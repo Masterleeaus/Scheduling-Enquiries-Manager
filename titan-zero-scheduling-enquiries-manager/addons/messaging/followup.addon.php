@@ -26,10 +26,12 @@ if( !class_exists( 'TZSEM_FollowUp' ) )
         function __construct()
         {
 			$this->description = $this->tr_apply("The add-on emails customers a follow-up a set number of hours after each appointment ends.", 'titan-zero-scheduling-enquiries-manager' );
-            if ( ! $this->addon_is_active() ) return;
+            // Register local callbacks regardless of the request company; each worker verifies the actual booking company.
 
             add_action( 'tzsem_process_data', array( $this, 'schedule_followups' ), 40, 1 );
-            add_action( self::HOOK, array( $this, 'send_followup' ), 10, 3 );
+            add_action( self::HOOK, array( $this, 'send_followup' ), 10, 5 );
+            add_action( 'tzsem_booking_time_changed', array( $this, 'refresh_after_move' ), 20, 3 );
+            add_action( 'tzsem_update_status', array( $this, 'refresh_after_status' ), 60, 2 );
         } // End __construct
 
         /************************ SETTINGS *****************************/
@@ -86,10 +88,22 @@ if( !class_exists( 'TZSEM_FollowUp' ) )
             TZSEM_Timed_Notices::schedule_booking( (array) $tzsem_local_params, self::KEY, self::HOOK, 'end', 1, self::defaults() );
         }
 
+        public function refresh_after_move( $booking_id, $form_id, $company_id ) {
+            TZSEM_Timed_Notices::refresh_booking( self::KEY, self::HOOK, 'end', 1, self::defaults(), $booking_id, $company_id );
+        }
+
+        public function refresh_after_status( $booking_id, $status ) {
+            global $wpdb;
+            $id=(int)$booking_id;
+            if($id<1){return;}
+            $company=(int)$wpdb->get_var($wpdb->prepare('SELECT company_id FROM %i WHERE id=%d',$wpdb->prefix.TZSEM_Tables::BOOKINGS,$id));
+            if($company>0&&empty($wpdb->last_error)){TZSEM_Timed_Notices::refresh_booking(self::KEY,self::HOOK,'end',1,self::defaults(),$id,$company);}
+        }
+
         /** Cron callback. Approved and attended appointments only. */
-        public function send_followup( $booking_id, $index, $company_id = 0 )
+        public function send_followup( $booking_id, $index, $company_id = 0, $due = null, $revision = null )
         {
-            return TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '', 'Attended' ), self::defaults(), $company_id );
+            return TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '', 'Attended' ), self::defaults(), $company_id, $due, $revision );
         }
 
         /************************ ADDON OBJECT *****************************/

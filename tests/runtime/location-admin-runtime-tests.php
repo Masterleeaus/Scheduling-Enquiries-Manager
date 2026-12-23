@@ -248,8 +248,22 @@ wp_set_current_user( $admin );
 // Nonce: a forged nonce is refused before any write.
 $_POST = array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ), '_wpnonce' => 'forged' );
 $_REQUEST = $_POST;
+$_SERVER['REQUEST_METHOD'] = 'POST';
 $q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
 tzsem_la_ok( 'policy-bulk: a bad nonce is refused before any write', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+tzsem_la_clear_post();
+
+// A query-string nonce, even if valid for the administrator, is not a POST authorisation.
+$_SERVER['REQUEST_METHOD'] = 'GET'; $_POST = array(); $_GET['_wpnonce'] = wp_create_nonce( 'tzsem_policy_bulk' ); $_REQUEST = $_GET;
+$q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
+tzsem_la_ok( 'policy-bulk: valid owner nonce on GET is refused', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ) );
+$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ) ); $_REQUEST = array_merge( $_GET, $_POST );
+$q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
+tzsem_la_ok( 'policy-bulk: POST with query-only nonce is refused', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ) );
+unset( $_GET['_wpnonce'] ); tzsem_la_clear_post();
+tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1', array( 'pr-2' ) ) ) );
+$q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
+tzsem_la_ok( 'policy-bulk: valid plus nested id refuses the entire batch', 'policy_refused_invalid_bulk_rule_id' === ( $q['tzsem_location_notice'] ?? '' ) && true === $enabled_of( $co, 'pr-1' ) );
 tzsem_la_clear_post();
 
 // Happy path: disable one selected rule in one write; the other rule is untouched.
@@ -280,7 +294,7 @@ $q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
 tzsem_la_ok( 'policy-bulk: an unknown mode is refused', 'unknown_mode' === ( $q['tzsem_location_notice'] ?? '' ), wp_json_encode( $q ) );
 tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( array( 'pr-2' ) ) ) );
 $q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
-tzsem_la_ok( 'policy-bulk: a nested array as an id is dropped, so the batch is empty and refused', 'policy_refused_bulk_size_out_of_range' === ( $q['tzsem_location_notice'] ?? '' ), wp_json_encode( $q ) );
+tzsem_la_ok( 'policy-bulk: a nested array as an id refuses the entire batch', 'policy_refused_invalid_bulk_rule_id' === ( $q['tzsem_location_notice'] ?? '' ), wp_json_encode( $q ) );
 
 // Enable through the handler, then the log: ids and action only, no rule values.
 tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( 'pr-1' ) ) );

@@ -27,10 +27,10 @@ if( !class_exists( 'TZSEM_Reminder' ) )
         function __construct()
         {
 			$this->description = $this->tr_apply("The add-on emails customers a reminder a set number of hours before each approved appointment.", 'titan-zero-scheduling-enquiries-manager' );
-            if ( ! $this->addon_is_active() ) return;
+            // Register local callbacks regardless of the request company; each worker verifies the actual booking company.
 
             add_action( 'tzsem_process_data', array( $this, 'schedule_reminders' ), 40, 1 );
-            add_action( self::HOOK, array( $this, 'send_reminder' ), 10, 3 );
+            add_action( self::HOOK, array( $this, 'send_reminder' ), 10, 5 );
             // A customer reschedule or a status change (approval, cancellation) re-queues the reminders.
             add_action( 'tzsem_booking_time_changed', array( $this, 'refresh_after_move' ), 20, 3 );
             add_action( 'tzsem_update_status', array( $this, 'refresh_after_status' ), 60, 2 );
@@ -132,9 +132,9 @@ if( !class_exists( 'TZSEM_Reminder' ) )
         }
 
         /** Cron callback. Sends only to approved appointments that are still booked. */
-        public function send_reminder( $booking_id, $index, $company_id = 0 )
+        public function send_reminder( $booking_id, $index, $company_id = 0, $due = null, $revision = null )
         {
-            return TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '' ), self::defaults(), $company_id );
+            return TZSEM_Timed_Notices::deliver( self::KEY, $booking_id, $index, array( '' ), self::defaults(), $company_id, $due, $revision );
         }
 
         /************************ ADDON OBJECT *****************************/

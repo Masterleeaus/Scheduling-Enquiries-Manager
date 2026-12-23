@@ -29,14 +29,13 @@ final class TZSEM_Location_Policy_Admin {
 		self::guard();
 		$company = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
+		$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? wp_unslash( $_POST['mode'] ) : '';
 		if ( ! in_array( $mode, array( 'enable', 'disable' ), true ) ) { self::back( 'unknown_mode' ); }
-		$ids = array();
-		// Only string entries are kept, each sanitized; non-string entries are dropped as before.
-		$raw_ids = isset( $_POST['rule_ids'] ) && is_array( $_POST['rule_ids'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['rule_ids'] ) ) : array();
-		foreach ( array_slice( $raw_ids, 0, self::MAX + 1 ) as $clean ) {
-			if ( '' !== $clean ) { $ids[] = $clean; }
-		}
+		// Preserve exact IDs for validation; never sanitize invalid values into
+		// another valid ID or silently drop a malformed value from a bulk request.
+		$ids = isset( $_POST['rule_ids'] ) && is_array( $_POST['rule_ids'] ) ? wp_unslash( $_POST['rule_ids'] ) : array();
+		if ( count( $ids ) > self::MAX || array_values( $ids ) !== $ids ) { self::back( 'policy_refused_bulk_size_out_of_range' ); }
+		foreach ( $ids as $id ) { if ( ! is_string( $id ) ) { self::back( 'policy_refused_invalid_bulk_rule_id' ); } }
 		$result = TZSEM_Location_Policy_Store::bulk_set_enabled( $company, get_current_user_id(), $ids, 'enable' === $mode, time() );
 		self::back( $result['ok'] ? 'policy_' . $result['code'] : 'policy_refused_' . $result['code'] );
 	}
@@ -46,7 +45,13 @@ final class TZSEM_Location_Policy_Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			wp_die( esc_html__( 'You do not have permission to change location policy.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( self::ACTION, '_wpnonce' );
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			wp_die( esc_html__( 'Submit the location policy form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
+		}
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, self::ACTION ) ) {
+			wp_die( esc_html__( 'This location policy form expired.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+		}
 	}
 
 	private static function company() {

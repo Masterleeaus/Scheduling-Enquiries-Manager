@@ -51,6 +51,9 @@ function wp_safe_redirect( $url ) { $GLOBALS['tz_redirect'] = $url; throw new TZ
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function admin_url( $path = '' ) { return 'https://site.test/wp-admin/' . $path; }
 function wp_unslash( $v ) { return $v; }
+function sanitize_text_field( $v ) { return is_string( $v ) ? trim( $v ) : ''; }
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['tz_nonce_ok'] && 'fixture-nonce' === $nonce && 'tzsem_ai_services_local_downgrade' === $action; }
+
 function sanitize_key( $v ) { return strtolower( preg_replace( '/[^a-z0-9_\-]/i', '', (string) $v ) ); }
 
 require __DIR__ . '/../../titan-zero-scheduling-enquiries-manager/includes/class-tzsem-central-tenant.php';
@@ -89,6 +92,7 @@ function j_paid_site( $entitlements ) {
 function j_run_downgrade() {
     global $P;
     $GLOBALS['tz_redirect'] = null;
+    $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( '_wpnonce' => 'fixture-nonce' );
     try {
         $P::handle_local_downgrade();
         return 'returned';
@@ -137,7 +141,7 @@ j_paid_site( array( 'assistant' ) );
 $GLOBALS['tz_nonce_ok'] = false;
 $outcome                = j_run_downgrade();
 $GLOBALS['tz_nonce_ok'] = true;
-j_check( 'bad nonce: the handler stops before any change', 'nonce' === $outcome, $outcome );
+j_check( 'bad nonce: the handler stops before any change', 'wp_die 403' === $outcome, $outcome );
 j_check( 'bad nonce: the entitlement and consent are kept', array_key_exists( TZSEM_AI_Services::OPTION, $GLOBALS['tz_opts'] ) && true === TZSEM_AI_Connector::status()['consent'] );
 
 // Journey 5: after the downgrade, a hosted request is refused with no transport call, even though consent was granted before.

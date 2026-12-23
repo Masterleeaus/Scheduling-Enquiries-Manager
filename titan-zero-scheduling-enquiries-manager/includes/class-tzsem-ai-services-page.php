@@ -18,6 +18,7 @@ require_once __DIR__ . '/class-tzsem-central-tenant.php';
 require_once __DIR__ . '/class-tzsem-ai-pairing.php';
 require_once __DIR__ . '/class-tzsem-central-entitlements.php';
 require_once __DIR__ . '/class-tzsem-paid-ai-workspace.php';
+require_once __DIR__ . '/class-tzsem-plan-summary.php';
 
 final class TZSEM_AI_Services_Page {
     const SLUG   = 'tzsem-ai-services';
@@ -370,6 +371,7 @@ final class TZSEM_AI_Services_Page {
                 <div class="notice notice-success"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div>
             <?php endif; ?>
 
+            <?php TZSEM_Plan_Summary::render( $payload, $resolved, ! empty( $tenant['connected'] ) ); ?>
             <?php self::render_intelligence_hub( $resolved, $health ); ?>
             <?php self::render_smart_task_activity(); ?>
             <h2><?php esc_html_e( 'Current status', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>

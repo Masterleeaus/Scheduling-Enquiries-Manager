@@ -150,18 +150,19 @@ upgraded site, then goes back to 3.0.128. A two-site network runs the same. Roll
 Measured with `bash tools/release/measured-diff.sh` on `6a3cb6c`. The base is the v3.0.128 release ZIP read from git
 history (`22dc106^:titan-zero-trades-front-desk-3.0.128-r16.zip`, sha256
 `2d3aadafd2583798f11b4a987668ab12a129c185d4c0352dcb60efd3d9cf8c9e`), the same base the upgrade test installs. The
-candidate is the 3.1.0 ZIP (`87636139…24f60f`).
+candidate is the 3.1.0 ZIP (`87636139…24f60f`). The entry-point and call-site counts skip lines that start with a
+comment marker, so they count code only.
 
 | Measure | 3.0.128 | 3.1.0 |
 |---|---:|---:|
 | Files in the ZIP | 720 | 814 |
 | PHP files | 227 | 317 |
 | PHP lines | 40,678 | 62,487 |
-| REST routes registered | 10 | 18 |
+| REST routes registered | 9 | 14 |
 | admin-post hooks | 13 | 26 |
 | Logged-out (`nopriv`) hooks | 5 | 6 |
 | admin-ajax hooks | 3 | 0 |
-| Outbound HTTP call sites (`wp_remote_*`, `wp_safe_remote_*`) | 5 | 11 |
+| Outbound HTTP call sites (`wp_remote_*`, `wp_safe_remote_*`) | 4 | 8 |
 
 Between the two: 305 files unchanged, 216 renamed (mostly the `tzfd` to `tzsem` and folder rename, some with edits),
 115 changed in place, 178 added, 84 deleted; 58,013 lines added and 25,663 removed.
@@ -173,8 +174,8 @@ What the security-relevant changes come to:
   The new logged-out surface is the customer portal and photo upload on the public form; both are in the threat model
   above.
 - admin-ajax is no longer used.
-- The extra outbound call sites belong to optional, owner-configured paths: Titan Zero pairing and plan check (paid),
-  the hosted connector (paid), Twilio and the SMS gateway, signed outgoing webhooks and the onboarding web import. On a
-  Free site none of them runs by default; the zero-egress tests (#618) and the network-denied clean-install job show no
-  outbound attempt.
+- The 8 outbound call sites belong to optional paths: Titan Zero pairing (admin action), plan check and hosted
+  connector (paid only), connected booking (explicitly connected forms), Twilio and the SMS gateway, signed outgoing
+  webhooks and the onboarding web import. On a Free site none of them runs by default; the zero-egress tests (#618)
+  and the network-denied clean-install job show no outbound attempt.
 - The 114 functions and methods removed with the legacy AI code are listed in `changelog.txt`.

@@ -20,11 +20,13 @@ echo "unchanged (same path, same bytes): $(comm -12 "$work/b.sha" "$work/c.sha" 
 echo "by git rename detection (-M50%):"
 { git diff --no-index -M50% --name-status "$B" "$C" || true; } | cut -c1 | sort | uniq -c | sed 's/ A$/ added/; s/ D$/ deleted/; s/ M$/ modified/; s/ R$/ renamed (with or without edits)/'
 echo "lines: $( { git diff --no-index -M50% --shortstat "$B" "$C" || true; } | sed 's/^ *//')"
+# Counts code matches only: lines that start with a comment marker (//, *, /*, #) are skipped.
+count() { grep -rhE "$2" "$1" --include=*.php | grep -vE '^[[:space:]]*(//|\*|/\*|#)' | grep -oE "$2" | wc -l; }
 for d in "$B" "$C"; do
   echo "$(basename "$d"): PHP files $(find "$d" -name '*.php' | wc -l), PHP lines $(find "$d" -name '*.php' -exec cat {} + | wc -l)," \
-    "REST routes $(grep -rho 'register_rest_route' "$d" --include=*.php | wc -l)," \
-    "admin-post hooks $(grep -rhoE "add_action\(\s*['\"]admin_post_[a-z_]" "$d" --include=*.php | wc -l)," \
-    "logged-out hooks $(grep -rhoE "add_action\(\s*['\"](admin_post|wp_ajax)_nopriv_" "$d" --include=*.php | wc -l)," \
-    "admin-ajax hooks $(grep -rhoE "add_action\(\s*['\"]wp_ajax_" "$d" --include=*.php | wc -l)," \
-    "outbound HTTP call sites $(grep -rhoE 'wp_(safe_)?remote_(get|post|request)\(' "$d" --include=*.php | wc -l)"
+    "REST routes $(count "$d" 'register_rest_route\(')," \
+    "admin-post hooks $(count "$d" "add_action\(\s*['\"]admin_post_[a-z_]")," \
+    "logged-out hooks $(count "$d" "add_action\(\s*['\"](admin_post|wp_ajax)_nopriv_")," \
+    "admin-ajax hooks $(count "$d" "add_action\(\s*['\"]wp_ajax_")," \
+    "outbound HTTP call sites $(count "$d" 'wp_(safe_)?remote_(get|post|request)\(')"
 done

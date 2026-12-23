@@ -112,6 +112,8 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-privacy-exporter.php';
 TZSEM_Privacy_Exporter::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-uploads.php';
 TZSEM_Booking_Uploads::register();
+include_once dirname( __FILE__ ) . '/includes/class-tzsem-quote-request-share.php';
+TZSEM_Quote_Request_Share::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-resource-admin.php';
 TZSEM_Resource_Admin::register();
 TZSEM_Service_Details::register();

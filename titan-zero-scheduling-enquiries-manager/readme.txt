@@ -193,15 +193,15 @@ Scheduling & Enquiries Manager contacts the services below only when an administ
 
 8. Titan Zero hosted service contract (optional, off unless an administrator stores a contract key)
 
-   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that the paid hosted services can call to read from this site. It answers nothing until an administrator stores a contract key (at least 32 bytes) and the data areas it may read. There is no screen for this in this version.
+   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that paid hosted services call to read this site. It answers nothing until an administrator stores a contract key and the data areas it may read.
 
-   Sent: only the allowed areas, for this site's own business: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Each request must be signed, fresh and used once. Requests to change bookings are refused.
+   Sent: only the allowed areas: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). On a paid plan with quote sharing ticked: website enquiries with contact details, and booking form answers with their photos. Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
-   How to stop it: delete the contract key or the allowed data areas.
+   How to stop it: delete the contract key or the allowed data areas, or untick quote sharing.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: letting the paid hosted services read your services, opening details and bookings.
+   Purpose: letting paid hosted services read this site's data.
 
 9. Titan Zero connected booking forms (optional, off unless set in wp-config.php)
 

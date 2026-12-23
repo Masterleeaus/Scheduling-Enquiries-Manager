@@ -60,7 +60,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Customer photos', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved on your site in a private folder inside your uploads folder. They are not sent to any outside service and have no public address. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. They are kept with the booking, deleted when the booking is deleted, included by name in the export tool and deleted by the erase tool.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved on your site in a private folder inside your uploads folder. They have no public address and are not sent to any outside service, unless an administrator on a paid plan shares quote requests with Titan Zero (see Outside services). Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. They are kept with the booking, deleted when the booking is deleted, included by name in the export tool and deleted by the erase tool.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-scheduling-enquiries-manager' ),
@@ -116,6 +116,10 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Titan Zero hosted service contract, only if an administrator stores a contract key and the data areas it may read. Signed requests from the hosted service can then read the services, locations, booking times and statuses (without customer names or contact details), booking counts, form field names and a few settings of this site. Requests to change bookings are refused.', 'titan-zero-scheduling-enquiries-manager' ),
+				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
+			),
+			array(
+				__( 'Titan Zero quote requests, only on a paid plan (Assistant or Agent Team) when an administrator ticks "Share quote requests and customer photos with Titan Zero" and the site holds a contract key. Signed requests from Titan Zero can then read the website enquiries (name, email address, phone number, preferred contact and the enquiry text; enquiries held as spam are left out), the answers on booking forms that carry customer photos, and those photos, so Titan Zero can prepare quotes, invoices and payment links. Titan Zero cannot change them. Removing the tick, or a move to Free, stops this at once. Standalone Free never shares them.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(

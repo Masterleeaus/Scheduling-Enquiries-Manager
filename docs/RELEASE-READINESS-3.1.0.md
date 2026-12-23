@@ -20,6 +20,11 @@ It replaces, for 3.1.0, the November records in `THREAT-MODEL.md`, `THREAT-MODEL
 | ZIP from the documented builder (`scripts/build-package.sh`) | sha256 `7d070628e6f553ed8b09594817700cc7fa04b16efc3916e6909c6f64487bb959` |
 | Files in the ZIP | 814, one top folder `titan-zero-scheduling-enquiries-manager/`, `unzip -t` clean, no tests, docs, scripts, `.md`, `.sh`, `.yml` or `node_modules` |
 | CI run | [Tests run 51206440593](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51206440593): 22 of 22 jobs passed |
+| Candidate with this PR's photo upload fix (head `f2b9ccb`) | ZIP sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`, [run 51212263075](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51212263075): 22 of 22 jobs, Plugin Check 0 errors and 0 warnings |
+
+The CI builder stamps a fixed file time, so its hash depends only on the plugin files. Merging this PR leaves the
+plugin folder exactly as at `f2b9ccb`, so main after the merge should give the same `87636139…24f60f` hash; the
+clean-install job on that merge confirms it. That hash is the release candidate unless main changes again.
 
 The two builders pack the same 814 files with identical content (checked with `diff -r` on both extracted trees). Their
 archive hashes differ because they stamp different file times (fixed 2026-01-01 against the commit time) and use
@@ -128,7 +133,7 @@ upgraded site, then goes back to 3.0.128. A two-site network runs the same. Roll
 
 ## 6. Open items
 
-1. Plugin Check ERROR row from #623 (fixed in this PR; confirm 0 rows on its run, then record the new ZIP hash after merge).
+1. Plugin Check ERROR row from #623: fixed in this PR, 0 errors on run 51212263075. Confirm the ZIP hash on the merge.
 2. Consent wording on the public enquiry form (blocker; Jason's answer).
 3. Two ZIP builders give two hashes for the same files. Suggest building the release ZIP with `tools/release/build-zip.sh`,
    the one CI tests, or making `scripts/build-package.sh` match it.

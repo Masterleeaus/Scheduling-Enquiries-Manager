@@ -41,6 +41,79 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         const STATE_OPTION = 'tz_sem_installed_packs';
 
+        private static $mutation_context = null;
+
+        private static function mutation_error() { return TZSEM_Pack_Mutation::error(); }
+
+        private static function read_value( $key, $default = array() ) {
+            return null === self::$mutation_context || ! in_array( $key, TZSEM_Pack_Mutation::KEYS, true ) ? TZSEM_Scoped_Store::get( $key, $default ) : self::$mutation_context->read( $key, $default );
+        }
+        private static function write_value( $key, $value ) {
+            if ( null === self::$mutation_context ) { throw new RuntimeException( 'pack_context_required' ); }
+            return self::$mutation_context->write( $key, $value );
+        }
+        private static function mutate( $op, $id, callable $work ) {
+            return TZSEM_Pack_Mutation::run( $op, $id, static function ( $ctx ) use ( $work ) {
+                self::$mutation_context = $ctx;
+                try { return $work(); }
+                finally { self::$mutation_context = null; }
+            } );
+        }
+
+        private static function equivalents( $id ) {
+            $id = (string) $id;
+            $aliases = TZSEM_Builtin_Verticals::aliases();
+            $canonical = isset( $aliases[$id] ) ? $aliases[$id] : $id;
+            return array_values( array_unique( array_merge( array( $canonical ), array_keys( $aliases, $canonical, true ) ) ) );
+        }
+
+        /** Divergent saved edits for equivalent IDs must never be silently selected for a mutation. */
+        private static function equivalent_edits_conflict( $id, array $all ) {
+            $existing = array_intersect_key( $all, array_fill_keys( self::equivalents( $id ), true ) );
+            return count( array_unique( array_map( 'serialize', $existing ) ) ) > 1;
+        }
+
+        private static function installed_owners( $id ) {
+            return array_values( array_intersect( self::equivalents( $id ), array_keys( self::installed() ) ) );
+        }
+
+        private static function collision( $id ) {
+            $uploaded = self::read_value( 'tz_sem_user_packs', array() );
+            if ( array_intersect( self::equivalents( $id ), array_intersect( array_keys( (array) $uploaded ), self::reserved_ids() ) ) ) { return true; }
+            $packs = self::available();
+            foreach ( self::equivalents( $id ) as $key ) { if ( ! empty( $packs[$key]['ownership_conflict'] ) ) { return true; } }
+            return false;
+        }
+
+        private static function collision_error() {
+            return new WP_Error( 'pack_ownership_conflict', __( 'Pack ownership is ambiguous. The owner must review the original installed or uploaded pack, prompt and catalogue before changing it.', 'titan-zero-scheduling-enquiries-manager' ) );
+        }
+
+        public static function save_pack_vars( array $clean ) {
+            return self::mutate( 'vars', '', static function () use ( $clean ) { return self::write_value( self::VARS_OPTION, $clean ); } );
+        }
+
+        /** Wizard prep and first installation are one claimed operation; no destructive reinstall. */
+        public static function prepare_install( $id, $edits, callable $details ) {
+            return self::mutate( 'setup_install', $id, static function () use ( $id, $edits, $details ) {
+                if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, self::edits() ) || count( self::installed_owners( $id ) ) > 1 ) { return self::collision_error(); }
+                if ( null !== $edits ) {
+                    $result = self::save_edits_claimed( $id, $edits );
+                    if ( is_wp_error( $result ) || false === $result ) { return $result; }
+                }
+                $profile = $details( self::$mutation_context );
+                if ( is_wp_error( $profile ) || ! is_array( $profile ) ) { return is_wp_error( $profile ) ? $profile : self::mutation_error(); }
+                if ( ! self::is_installed( $id ) && isset( self::available()[$id] ) ) {
+                    $installed = self::install_pack_claimed( $id, false );
+                    if ( is_wp_error( $installed ) || false === $installed ) { return $installed; }
+                }
+                return $profile;
+            } );
+        }
+
+
+
+
         function __construct() {
             $this->description = $this->tr_apply(
                 "Scheduling & Enquiries Manager presets for the Titan Zero cleaning services. Install one to set your service types and reference answers. Review every answer and price before installing it.",
@@ -129,38 +202,54 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         public static function available() {
             $packs = array();
 
-            // 1. Optional site or extension packs. These add custom IDs; Workspace wins on canonical ID collisions.
+            // Validate registered data, retain the first valid identity, and mark duplicates rather than shadow it.
             $extra = apply_filters( 'tzsem_vertical_packs_register', array() );
-            foreach ( (array) $extra as $tzsem_local_entry ) {
-                if ( is_string( $tzsem_local_entry ) && file_exists( $tzsem_local_entry ) ) {
-                    $tzsem_data = self::read_pack( $tzsem_local_entry );
-                    if ( $tzsem_data ) $packs[ $tzsem_data['id'] ] = $tzsem_data;
-                } elseif ( is_array( $tzsem_local_entry ) && isset( $tzsem_local_entry['id'] ) ) {
-                    $packs[ $tzsem_local_entry['id'] ] = $tzsem_local_entry;
+            $conflicts = array();
+            foreach ( (array) $extra as $entry ) {
+                $data = is_string( $entry ) && is_file( $entry ) ? self::read_pack( $entry ) : $entry;
+                if ( ! TZSEM_Pack_Mutation::valid_pack( $data ) ) {
+                    if ( is_array( $data ) && isset( $data['id'] ) && is_string( $data['id'] ) && sanitize_key( $data['id'] ) === $data['id'] ) { $conflicts[$data['id']] = true; }
+                    continue;
                 }
+                $key = $data['id'];
+                if ( isset( $packs[$key] ) ) { $conflicts[$key] = true; continue; }
+                $packs[$key] = $data;
             }
 
-            // 2. User-uploaded packs (stored in company-scoped options for admin convenience).
-            $uploaded = TZSEM_Scoped_Store::get( 'tz_sem_user_packs', array() );
-            foreach ( (array) $uploaded as $tzsem_data ) {
-                if ( TZSEM_Pack_Import_Guard::validate( $tzsem_data ) ) $packs[ $tzsem_data['id'] ] = $tzsem_data;
+            // Stored identity remains reserved even if its existing payload is malformed.
+            $uploaded = self::read_value( 'tz_sem_user_packs', array() );
+            foreach ( (array) $uploaded as $stored_id => $data ) {
+                if ( ! TZSEM_Pack_Mutation::valid_pack( $data ) || $stored_id !== ( $data['id'] ?? null ) ) {
+                    if ( is_string( $stored_id ) && '' !== $stored_id && sanitize_key( $stored_id ) === $stored_id ) { $conflicts[$stored_id] = true; }
+                    if ( is_array( $data ) && isset( $data['id'] ) && is_string( $data['id'] ) && sanitize_key( $data['id'] ) === $data['id'] ) { $conflicts[$data['id']] = true; }
+                    continue;
+                }
+                if ( isset( $packs[$stored_id] ) ) { $data['ownership_conflict'] = true; }
+                $packs[$stored_id] = $data;
             }
 
             // 3. The built-in vertical list and packs: Workspace's when Workspace is present, otherwise the packs bundled
             // in data/verticals/. Either way they win duplicate IDs.
             foreach ( TZSEM_Vertical_Registry::ids() as $tzsem_registry_id ) {
                 $tzsem_registry_pack = TZSEM_Vertical_Registry::pack( $tzsem_registry_id );
-                if ( $tzsem_registry_pack ) $packs[ $tzsem_registry_pack['id'] ] = $tzsem_registry_pack;
+                if ( ! TZSEM_Pack_Mutation::valid_pack( $tzsem_registry_pack ) ) { continue; }
+                if ( isset( $packs[ $tzsem_registry_pack['id'] ] ) ) {
+                    $packs[ $tzsem_registry_pack['id'] ]['ownership_conflict'] = true;
+                } elseif ( $tzsem_registry_pack ) { $packs[ $tzsem_registry_pack['id'] ] = $tzsem_registry_pack; }
             }
+
+            // Registered or uploaded legacy alias IDs cannot silently shadow their canonical owner.
+            foreach ( array_intersect( array_keys( $packs ), array_keys( TZSEM_Builtin_Verticals::aliases() ) ) as $legacy_conflict ) { $packs[$legacy_conflict]['ownership_conflict'] = true; }
 
             // 4. Packs saved under an id from the older vertical list. They are not offered to new sites, but a pack this
             // company installed, edited or selected stays listed so its answers keep working and it can still be removed.
             foreach ( self::saved_pack_ids() as $tzsem_saved_id ) {
                 if ( isset( $packs[ $tzsem_saved_id ] ) || ! TZSEM_Builtin_Verticals::is_legacy( $tzsem_saved_id ) ) continue;
                 $tzsem_saved_pack = TZSEM_Builtin_Verticals::pack( $tzsem_saved_id );
-                if ( $tzsem_saved_pack ) $packs[ $tzsem_saved_id ] = $tzsem_saved_pack;
+                if ( TZSEM_Pack_Mutation::valid_pack( $tzsem_saved_pack ) ) { $packs[ $tzsem_saved_id ] = $tzsem_saved_pack; }
             }
 
+            foreach ( array_keys( $conflicts ) as $key ) { if ( isset( $packs[$key] ) ) { $packs[$key]['ownership_conflict'] = true; } }
             return $packs;
         }
 
@@ -170,7 +259,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
          */
         private static function saved_pack_ids() {
             $ids = array_merge( array_keys( self::installed() ), array_keys( self::edits() ) );
-            $sel = TZSEM_Scoped_Store::get( TZSEM_Vertical_Registry::LOCAL_OPTION, array() );
+            $sel = self::read_value( TZSEM_Vertical_Registry::LOCAL_OPTION, array() );
             if ( is_array( $sel ) ) {
                 $ids[] = $sel['primary'] ?? '';
                 $ids   = array_merge( $ids, (array) ( $sel['trades'] ?? array() ) );
@@ -197,7 +286,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             $raw = $GLOBALS['wp_filesystem']->get_contents( $tzsem_file_path );
             if ( ! is_string( $raw ) || strlen( $raw ) > TZSEM_Pack_Import_Guard::MAX_BYTES ) return null;
             $tzsem_data = json_decode( $raw, true, 32 );
-            if ( ! TZSEM_Pack_Import_Guard::validate( $tzsem_data ) ) return null;
+            if ( ! TZSEM_Pack_Mutation::valid_pack( $tzsem_data ) ) return null;
             // Sanitize every field we will use
             $tzsem_data['id']   = sanitize_key( $tzsem_data['id'] );
             $tzsem_data['name'] = sanitize_text_field( $tzsem_data['name'] ?? $tzsem_data['id'] );
@@ -208,12 +297,12 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         }
 
         public static function installed() {
-            $installed = TZSEM_Scoped_Store::get( self::STATE_OPTION, array() );
+            $installed = self::read_value( self::STATE_OPTION, array() );
             return is_array( $installed ) ? $installed : array();
         }
 
         public static function is_installed( $id ) {
-            return array_key_exists( $id, self::installed() );
+            return ! empty( self::installed_owners( $id ) );
         }
 
         /* ============================================================
@@ -257,11 +346,11 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         /** The values in effect for this site: the saved value, or the default when blank. */
         public static function vars() {
-            $saved = TZSEM_Scoped_Store::get( self::VARS_OPTION, array() );
+            $saved = self::read_value( self::VARS_OPTION, array() );
             $saved = is_array( $saved ) ? $saved : array();
             $out = array();
             foreach ( self::default_vars() as $key => $spec ) {
-                $val = isset( $saved[ $key ] ) ? trim( (string) $saved[ $key ] ) : '';
+                $val = isset( $saved[ $key ] ) && is_string( $saved[ $key ] ) ? trim( $saved[ $key ] ) : '';
                 $out[ $key ] = ( '' !== $val ) ? $val : $spec['default'];
             }
             return $out;
@@ -270,14 +359,19 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         /** Replaces {placeholders} in a pack's text. Unknown placeholders are left as they are. */
         public static function fill( $text, array $vars )
         {
+            if ( ! is_string( $text ) ) { return ''; }
             return preg_replace_callback( '/\{([a-z_]+)\}/', function ( $m ) use ( $vars ) {
-                return isset( $vars[ $m[1] ] ) ? $vars[ $m[1] ] : $m[0];
-            }, (string) $text );
+                return isset( $vars[ $m[1] ] ) && is_string( $vars[ $m[1] ] ) ? $vars[ $m[1] ] : $m[0];
+            }, $text );
         }
 
         /** The pack as it will be installed, with the site's details filled in. */
         public static function apply_vars( array $pack )
         {
+            if ( ! TZSEM_Pack_Mutation::valid_pack( $pack ) ) {
+                if ( null !== self::$mutation_context ) { throw new RuntimeException( 'pack_invalid_shape' ); }
+                return array();
+            }
             $vars = self::vars();
             if ( ! empty( $pack['extra_prompt'] ) ) $pack['extra_prompt'] = self::fill( $pack['extra_prompt'], $vars );
             foreach ( (array) ( $pack['kb'] ?? array() ) as $i => $qa ) {
@@ -293,27 +387,36 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         /** Saved edits for one pack, or for all packs when no id is given. */
         public static function edits( $id = null ) {
-            $all = TZSEM_Scoped_Store::get( self::EDITS_OPTION, array() );
+            $all = self::read_value( self::EDITS_OPTION, array() );
             $all = is_array( $all ) ? $all : array();
             if ( null === $id ) return $all;
             if ( isset( $all[ $id ] ) && is_array( $all[ $id ] ) ) return $all[ $id ];
-            // A renamed pack keeps its content, so edits saved under the old id still apply to the new id until the
-            // next save stores them under the new id. The old entry is never removed here.
-            foreach ( TZSEM_Builtin_Verticals::aliases() as $tzsem_old_id => $tzsem_new_id ) {
-                if ( (string) $id === $tzsem_new_id && isset( $all[ $tzsem_old_id ] ) && is_array( $all[ $tzsem_old_id ] ) ) return $all[ $tzsem_old_id ];
+            // Preserve historical ownership on direct lookup; canonical and legacy IDs share a fallback only when unambiguous.
+            if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, $all ) ) { return array(); }
+            foreach ( self::equivalents( $id ) as $alias ) {
+                if ( isset( $all[$alias] ) && is_array( $all[$alias] ) ) { return $all[$alias]; }
             }
             return array();
         }
 
         /** Stores one pack's edits, or removes them when none are left. */
         public static function save_edits( $id, array $edits ) {
+            return self::mutate( 'edits', $id, static function () use ( $id, $edits ) { return self::save_edits_claimed( $id, $edits ); } );
+        }
+
+        private static function save_edits_claimed( $id, array $edits ) {
+            if ( ! TZSEM_Pack_Mutation::valid_edits( $edits ) || self::collision( $id ) || count( self::installed_owners( $id ) ) > 1 ) { return self::collision_error(); }
             $all = self::edits();
+            $equivalent = self::equivalents( $id );
+            $id = $equivalent[0];
+            if ( self::equivalent_edits_conflict( $id, $all ) ) { return self::collision_error(); }
             if ( empty( $edits['kb'] ) && empty( $edits['catalog'] ) && empty( $edits['kb_removed'] ) && empty( $edits['kb_added'] ) ) {
-                unset( $all[ $id ] );
+                foreach ( $equivalent as $key ) { unset( $all[$key] ); }
             } else {
+                foreach ( $equivalent as $key ) { unset( $all[$key] ); }
                 $all[ $id ] = $edits;
             }
-            TZSEM_Scoped_Store::update( self::EDITS_OPTION, $all );
+            return self::write_value( self::EDITS_OPTION, $all );
         }
 
         /**
@@ -324,14 +427,15 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
          */
         public static function clean_edits( array $raw, array $pack ) {
             $out    = array( 'kb' => array(), 'catalog' => array() );
+            if ( ! TZSEM_Pack_Mutation::valid_pack( $pack ) ) { return $out; }
             $filled = self::apply_vars( $pack );
 
             foreach ( (array) ( $pack['kb'] ?? array() ) as $i => $qa ) {
                 $row = $raw['kb'][ $i ] ?? null;
                 if ( ! is_array( $row ) ) continue;
                 $change = array();
-                $q = trim( sanitize_text_field( (string) ( $row['q'] ?? '' ) ) );
-                $a = trim( sanitize_textarea_field( (string) ( $row['a'] ?? '' ) ) ); // Answers are plain text from a textarea.
+                $q = trim( sanitize_text_field( ( is_string( $row['q'] ?? null ) ? $row['q'] : '' ) ) );
+                $a = trim( sanitize_textarea_field( ( is_string( $row['a'] ?? null ) ? $row['a'] : '' ) ) ); // Answers are plain text from a textarea.
                 if ( '' !== $q && $q !== ( $filled['kb'][ $i ]['q'] ?? '' ) ) $change['q'] = $q;
                 if ( '' !== $a && $a !== ( $filled['kb'][ $i ]['a'] ?? '' ) ) $change['a'] = $a;
                 if ( $change ) $out['kb'][ $i ] = $change;
@@ -341,6 +445,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             $pack_kb_count = count( (array) ( $pack['kb'] ?? array() ) );
             $removed = array();
             foreach ( (array) ( $raw['kb_removed'] ?? array() ) as $i ) {
+                if ( ! is_int( $i ) && ( ! is_string( $i ) || ! ctype_digit( $i ) ) ) { continue; }
                 $i = (int) $i;
                 if ( $i >= 0 && $i < $pack_kb_count ) { $removed[] = $i; }
             }
@@ -350,8 +455,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             $added = array();
             foreach ( array_slice( (array) ( $raw['kb_added'] ?? array() ), 0, 20 ) as $row ) {
                 if ( ! is_array( $row ) ) continue;
-                $q = trim( sanitize_text_field( (string) ( $row['q'] ?? '' ) ) );
-                $a = trim( sanitize_textarea_field( (string) ( $row['a'] ?? '' ) ) );
+                $q = trim( sanitize_text_field( ( is_string( $row['q'] ?? null ) ? $row['q'] : '' ) ) );
+                $a = trim( sanitize_textarea_field( ( is_string( $row['a'] ?? null ) ? $row['a'] : '' ) ) );
                 if ( '' !== $q && '' !== $a ) { $added[] = array( 'q' => $q, 'a' => $a ); }
             }
             $out['kb_added'] = $added;
@@ -361,9 +466,9 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                 $row = $raw['catalog'][ $i ] ?? null;
                 if ( '' === $sku || ! is_array( $row ) ) continue;
                 $change = array();
-                $label = trim( sanitize_text_field( (string) ( $row['label'] ?? '' ) ) );
+                $label = trim( sanitize_text_field( ( is_string( $row['label'] ?? null ) ? $row['label'] : '' ) ) );
                 if ( '' !== $label && $label !== (string) ( $item['label'] ?? '' ) ) $change['label'] = $label;
-                $price = str_replace( array( '$', ',', ' ' ), '', (string) ( $row['unit_price'] ?? '' ) );
+                $price = str_replace( array( '$', ',', ' ' ), '', ( is_scalar( $row['unit_price'] ?? null ) ? (string) $row['unit_price'] : '' ) );
                 if ( '' !== $price && is_numeric( $price ) && (float) $price >= 0 && (float) $price !== (float) ( $item['unit_price'] ?? 0 ) ) {
                     $change['unit_price'] = round( (float) $price, 2 );
                 }
@@ -374,6 +479,10 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         /** The pack with the site's answer and price edits applied. */
         public static function apply_edits( array $pack, array $edits ) {
+            if ( ! TZSEM_Pack_Mutation::valid_pack( $pack ) || ! TZSEM_Pack_Mutation::valid_edits( $edits ) ) {
+                if ( null !== self::$mutation_context ) { throw new RuntimeException( 'pack_invalid_shape' ); }
+                return TZSEM_Pack_Mutation::valid_pack( $pack ) ? $pack : array();
+            }
             foreach ( (array) ( $edits['kb'] ?? array() ) as $i => $change ) {
                 if ( ! isset( $pack['kb'][ $i ] ) ) continue;
                 foreach ( array( 'q', 'a' ) as $f ) {
@@ -387,8 +496,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             }
             $n = $pack_kb_count;
             foreach ( array_slice( (array) ( $edits['kb_added'] ?? array() ), 0, 20 ) as $row ) {
-                if ( ! is_array( $row ) || '' === (string) ( $row['q'] ?? '' ) ) continue;
-                $pack['kb'][ $n++ ] = array( 'q' => (string) $row['q'], 'a' => (string) ( $row['a'] ?? '' ), 'keywords' => '', 'priority' => 0 );
+                if ( ! is_array( $row ) || '' === ( is_string( $row['q'] ?? null ) ? $row['q'] : '' ) ) continue;
+                $pack['kb'][ $n++ ] = array( 'q' => (string) $row['q'], 'a' => ( is_string( $row['a'] ?? null ) ? $row['a'] : '' ), 'keywords' => '', 'priority' => 0 );
             }
             foreach ( (array) ( $pack['catalog'] ?? array() ) as $i => $item ) {
                 $sku = (string) ( $item['sku'] ?? '' );
@@ -415,7 +524,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             foreach ( self::default_vars() as $key => $spec ) {
                 $clean[ $key ] = isset( $in[ $key ] ) && is_string( $in[ $key ] ) && strlen( $in[ $key ] ) <= 1500 ? sanitize_text_field( $in[ $key ] ) : ''; // Reject nested values; never store the string 'Array'.
             }
-            TZSEM_Scoped_Store::update( self::VARS_OPTION, $clean );
+            $result = self::save_pack_vars( $clean );
+            if ( is_wp_error( $result ) ) { self::upload_failed( $result->get_error_message() ); }
         }
 
         /* ============================================================
@@ -423,91 +533,89 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
          * ============================================================ */
 
         public static function install_pack( $id ) {
-            if ( TZSEM_Scoped_Store::company_id() < 1 ) return new WP_Error( 'no_company', __( 'Choose a company before you install a pack.', 'titan-zero-scheduling-enquiries-manager' ) );
+            return self::mutate( 'install', $id, static function () use ( $id ) { return self::install_pack_claimed( $id ); } );
+        }
+
+        private static function install_pack_claimed( $id, $seed_services = true ) {
+            if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, self::edits() ) ) { return self::collision_error(); }
+            if ( self::is_installed( $id ) ) { return new WP_Error( 'already_installed', __( 'An equivalent pack is already installed.', 'titan-zero-scheduling-enquiries-manager' ) ); }
             $packs = self::available();
-            if ( ! isset( $packs[$id] ) ) return new WP_Error( 'not_found', __( 'That pack could not be found. Refresh the page and try again.', 'titan-zero-scheduling-enquiries-manager' ) );
+            if ( ! isset( $packs[$id] ) ) { return new WP_Error( 'not_found', __( 'That pack could not be found. Refresh the page and try again.', 'titan-zero-scheduling-enquiries-manager' ) ); }
             $pack = self::apply_edits( self::apply_vars( $packs[$id] ), self::edits( $id ) );
-
-            // 1. Service types + business profile
-            $biz = TZSEM_Scoped_Store::get('tz_sem_business_profile', array());
-            if ( ! empty($pack['service_types']) ) {
-                $existing = ! empty($biz['services']) ? array_map('trim', explode(',', $biz['services'] )) : array();
-                $merged   = array_values( array_unique( array_merge( $existing, $pack['service_types'] ) ) );
-                $biz['services'] = implode(', ', $merged);
+            $biz = self::read_value( 'tz_sem_business_profile', array() );
+            $prompt = self::read_value( 'tz_sem_ai_system_prompt', '' );
+            $catalog = $pack['catalog'] ?? array();
+            $extra = $pack['extra_prompt'] ?? '';
+            if ( ! TZSEM_Pack_Mutation::valid_pack( $pack ) || ( $pack['id'] ?? null ) !== $id || ! is_array( $biz ) || ( isset( $biz['services'] ) && ! is_string( $biz['services'] ) ) ||
+                 ! is_string( $prompt ) || ! is_string( $extra ) || ! is_array( $catalog ) ||
+                 false !== strpos( $extra, '<!-- pack:' ) || false !== strpos( $extra, '<!-- /pack:' ) ) {
+                return self::collision_error();
             }
-            TZSEM_Scoped_Store::update( 'tz_sem_business_profile', $biz );
-            TZSEM_Scoped_Store::update( 'tz_sem_ai_services', $biz['services'] ?? '' );
-
-            // 2. Extra prompt (appended to receptionist system prompts)
-            if ( ! empty($pack['extra_prompt']) ) {
-                $cur = (string) TZSEM_Scoped_Store::get('tz_sem_ai_system_prompt','');
-                if ( strpos( $cur, '<!-- pack:'.$id.' -->' ) === false ) {
-                    $cur = trim( $cur . "\n\n<!-- pack:{$id} -->\n" . $pack['extra_prompt'] );
-                    TZSEM_Scoped_Store::update( 'tz_sem_ai_system_prompt', $cur );
+            foreach ( self::equivalents( $id ) as $raw_id ) {
+                if ( false !== strpos( $prompt, '<!-- pack:' . $raw_id . ' -->' ) || false !== strpos( $prompt, '<!-- /pack:' . $raw_id . ' -->' ) ) {
+                    return self::collision_error(); // Orphaned/legacy block must not trigger another catalogue dispatch.
                 }
             }
-
-            // 3. Reference Q&A is not stored by Scheduling & Enquiries Manager any more. The count stays 0 for existing callers.
-            $kb_created = 0;
-
-            // 4. Catalog items. The price catalogue belongs to Titan Zero Quotes (19 Oct split). Scheduling & Enquiries Manager does not
-            // write it. Quotes listens to this action and seeds its own catalogue from the pack.
-            $cat_created = 0;
-            if ( ! empty( $pack['catalog'] ) ) {
-                do_action( 'tzsem_pack_catalog_items', $pack['catalog'], $id );
-                $cat_created = is_array( $pack['catalog'] ) ? count( $pack['catalog'] ) : 0;
+            foreach ( (array) ( $pack['service_types'] ?? array() ) as $service_type ) { if ( ! is_string( $service_type ) || '' === trim( $service_type ) ) { return self::collision_error(); } }
+            if ( $seed_services && ! empty( $pack['service_types'] ) ) {
+                $existing = ! empty( $biz['services'] ) ? array_map( 'trim', explode( ',', $biz['services'] ) ) : array();
+                $biz['services'] = implode( ', ', array_values( array_unique( array_merge( $existing, $pack['service_types'] ) ) ) );
             }
-
-            // 5. Staff skills are not written here. Staff are Workspace records, and the legacy staff table is no longer used.
-
-            // 6. Store which pack is installed
+            $block = '' === $extra ? '' : "\n\n<!-- pack:{$id} -->\n" . $extra . "\n<!-- /pack:{$id} -->";
             $installed = self::installed();
-            $installed[ $id ] = array(
-                'id'         => $id,
-                'name'       => $pack['name'],
-                'installed'  => current_time('mysql'),
-                'kb'         => $kb_created,
-                'catalog'    => $cat_created,
+            $installed[$id] = array(
+                'id' => $id, 'name' => $pack['name'], 'installed' => current_time( 'mysql' ),
+                'kb' => 0, 'catalog' => count( $catalog ), 'ownership_version' => 1,
+                'prompt_block' => $block, 'pack_snapshot' => $pack,
             );
-            TZSEM_Scoped_Store::update( self::STATE_OPTION, $installed );
 
-            do_action( 'tzsem_vertical_pack_installed', $id, $pack );
-
-            return array(
-                'ok'      => true,
-                'kb'      => $kb_created,
-                'catalog' => $cat_created,
-                'pack'    => $pack,
-            );
+            // All local ownership writes precede any external hook. No retry after unknown hook outcome.
+            self::write_value( 'tz_sem_business_profile', $biz );
+            self::write_value( 'tz_sem_ai_services', $biz['services'] ?? '' );
+            if ( '' !== $block ) { self::write_value( 'tz_sem_ai_system_prompt', $prompt . $block ); }
+            self::write_value( self::STATE_OPTION, $installed );
+            if ( $catalog ) { self::$mutation_context->dispatch( 'tzsem_pack_catalog_items', $catalog, $id ); }
+            self::$mutation_context->dispatch( 'tzsem_vertical_pack_installed', $id, $pack );
+            return array( 'ok' => true, 'kb' => 0, 'catalog' => count( $catalog ), 'pack' => $pack );
         }
 
         public static function uninstall_pack( $id ) {
-            if ( TZSEM_Scoped_Store::company_id() < 1 ) return false;
+            $result = self::mutate( 'uninstall', $id, static function () use ( $id ) { return self::uninstall_pack_claimed( $id ); } );
+            return true === $result;
+        }
+
+        private static function uninstall_pack_claimed( $id ) {
+            if ( self::collision( $id ) ) { return self::collision_error(); }
+            $owners = self::installed_owners( $id );
+            if ( 1 !== count( $owners ) ) { return self::collision_error(); }
+            $id = $owners[0];
             $installed = self::installed();
-            if ( ! isset( $installed[$id] ) ) return false;
-
-            $packs = self::available();
-            $pack  = isset( $packs[$id] ) ? self::apply_edits( $packs[$id], self::edits( $id ) ) : null;
-
-            if ( $pack ) {
-                // Catalog items belong to Titan Zero Quotes. Quotes removes its own items for this pack.
-                if ( ! empty( $pack['catalog'] ) ) {
-                    do_action( 'tzsem_pack_catalog_items_removed', $pack['catalog'], $id );
-                }
-                // Remove the pack-specific prompt block
-                $cur = (string) TZSEM_Scoped_Store::get('tz_sem_ai_system_prompt','');
-                $cur = preg_replace( '/\n*<!-- pack:'.preg_quote($id,'/').' -->\n.*?(?=<!-- pack:|$)/s', '', $cur );
-                TZSEM_Scoped_Store::update( 'tz_sem_ai_system_prompt', $cur );
+            $meta = $installed[$id];
+            if ( ! is_array( $meta ) || 1 !== ( $meta['ownership_version'] ?? null ) || $id !== ( $meta['id'] ?? null ) ||
+                 ! is_string( $meta['prompt_block'] ?? null ) || ! TZSEM_Pack_Mutation::valid_pack( $meta['pack_snapshot'] ?? null ) ||
+                 $id !== ( $meta['pack_snapshot']['id'] ?? null ) || ! is_array( $meta['pack_snapshot']['catalog'] ?? array() ) ) {
+                return self::collision_error(); // Legacy install has no immutable dispatch/ownership evidence: never guess removal.
             }
-
-            $kb_store = TZSEM_Scoped_Store::get( 'tz_sem_pack_kb', array() );
-            if ( is_array($kb_store) && isset($kb_store[$id]) ) { unset( $kb_store[$id] ); TZSEM_Scoped_Store::update( 'tz_sem_pack_kb', $kb_store ); }
-
+            $pack = $meta['pack_snapshot'];
+            $block = $meta['prompt_block'];
+            $prompt = self::read_value( 'tz_sem_ai_system_prompt', '' );
+            if ( ! is_string( $prompt ) ) { return self::collision_error(); }
+            if ( '' !== $block ) {
+                $expected = "\n\n<!-- pack:{$id} -->\n" . ( $pack['extra_prompt'] ?? '' ) . "\n<!-- /pack:{$id} -->";
+                if ( $block !== $expected || 1 !== substr_count( $prompt, $block ) ) { return self::collision_error(); }
+                $prompt = str_replace( $block, '', $prompt );
+            }
+            foreach ( self::equivalents( $id ) as $raw_id ) {
+                if ( false !== strpos( $prompt, '<!-- pack:' . $raw_id . ' -->' ) || false !== strpos( $prompt, '<!-- /pack:' . $raw_id . ' -->' ) ) {
+                    return self::collision_error();
+                }
+            }
+            if ( '' !== $block ) { self::write_value( 'tz_sem_ai_system_prompt', $prompt ); }
+            // Installation does not write KB records; never remove historical or owner-entered KB bytes.
             unset( $installed[$id] );
-            // Report success only when the installed-state write is saved. A pack still marked installed must not fire the uninstall hook.
-            if ( ! TZSEM_Scoped_Store::update( self::STATE_OPTION, $installed ) ) { return false; }
-
-            do_action( 'tzsem_vertical_pack_uninstalled', $id, $pack );
+            self::write_value( self::STATE_OPTION, $installed );
+            if ( ! empty( $pack['catalog'] ) ) { self::$mutation_context->dispatch( 'tzsem_pack_catalog_items_removed', $pack['catalog'], $id ); }
+            self::$mutation_context->dispatch( 'tzsem_vertical_pack_uninstalled', $id, $pack );
             return true;
         }
 
@@ -559,6 +667,20 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                 wp_die( esc_html__( 'Pack changes require a POST request.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
                 return;
             }
+            if ( isset( $_POST['pack_reconcile'] ) ) {
+                TZSEM_Admin_Write_Guard::enforce( 20, 8192 );
+                $fingerprint = isset( $_POST['pack_reconcile'] ) && is_string( $_POST['pack_reconcile'] ) ? sanitize_text_field( wp_unslash( $_POST['pack_reconcile'] ) ) : '';
+                $nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+                if ( ! current_user_can( 'manage_options' ) || 'POST' !== strtoupper( tzsem_request_text( 'server', 'REQUEST_METHOD' ) ) ||
+                    ! preg_match( '/^[a-f0-9]{64}$/D', $fingerprint ) || ! wp_verify_nonce( $nonce, 'pack_reconcile_' . $fingerprint ) ||
+                    '1' !== tzsem_request_text( 'post', 'pack_reconciled' ) || isset( $_POST['pack_install'] ) || isset( $_POST['pack_uninstall'] ) || isset( $_POST['pack_delete'] ) ) {
+                    wp_die( esc_html__( 'Invalid or unauthorized pack recovery request.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+                    return;
+                }
+                $result = TZSEM_Pack_Mutation::reconcile( $fingerprint, $nonce, true );
+                wp_safe_redirect( is_wp_error( $result ) ? add_query_arg( 'pack_error', $result->get_error_message(), admin_url( 'admin.php?page=tzsem-packs' ) ) : admin_url( 'admin.php?page=tzsem-packs' ) );
+                exit;
+            }
             $has_install   = isset( $_POST['pack_install'] );
             $has_uninstall = isset( $_POST['pack_uninstall'] );
             $has_delete    = isset( $_POST['pack_delete'] );
@@ -604,8 +726,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                         : add_query_arg( 'pack_error', __( 'The uploaded pack could not be deleted.', 'titan-zero-scheduling-enquiries-manager' ), admin_url( 'admin.php?page=tzsem-packs' ) ) );
                     exit;
                 }
-                self::uninstall_pack( $pack );
-                wp_safe_redirect( admin_url( 'admin.php?page=tzsem-packs' ) );
+                $removed = self::uninstall_pack( $pack );
+                wp_safe_redirect( $removed ? admin_url( 'admin.php?page=tzsem-packs' ) : add_query_arg( 'pack_error', self::mutation_error()->get_error_message(), admin_url( 'admin.php?page=tzsem-packs' ) ) );
                 exit;
             }
             // Reject malformed upload requests before attempting to process uploaded files.
@@ -650,6 +772,19 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             TZSEM_Admin_Menu::render_settings_tabs( 'packs' );
             $packs     = self::available();
             $installed = self::installed();
+            $recovery = TZSEM_Pack_Mutation::recovery_status();
+            if ( null !== $recovery ) {
+                echo '<div class="notice notice-error"><p>' . esc_html( self::mutation_error()->get_error_message() ) . '</p>';
+                if ( current_user_can( 'manage_options' ) && '' !== $recovery['fingerprint'] ) {
+                    $fingerprint = $recovery['fingerprint'];
+                    echo '<p>' . esc_html( $recovery['operation'] . ' ' . $recovery['id'] ) . '</p>';
+                    echo '<form method="post" action="' . esc_url( admin_url( 'admin.php?page=tzsem-packs' ) ) . '">';
+                    wp_nonce_field( 'pack_reconcile_' . $fingerprint );
+                    echo '<p><label><input type="checkbox" name="pack_reconciled" value="1" required> ' . esc_html__( 'I checked the installed pack, profile, services, prompt and catalogue side effects and reconciled any partial changes. Do not automatically repeat the previous operation.', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p>';
+                    echo '<p><button type="submit" class="button" name="pack_reconcile" value="' . esc_attr( $fingerprint ) . '">' . esc_html__( 'Clear reconciled operation', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
+                }
+                echo '</div>';
+            }
 
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request value used for display or routing; this code path changes no state.
             if ( isset($_GET['pack_installed']) ):
@@ -690,14 +825,16 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             <div class="wrap">
                 <h1>📦 <?php echo wp_kses( TZSEM_UI_Graphics::brand_html( 'services' ), TZSEM_UI_Graphics::allowed_html() ); ?><?php esc_html_e('Industry packs','titan-zero-scheduling-enquiries-manager'); ?></h1>
                 <p style="max-width:780px;font-size:14px;line-height:1.6;">
-                    <?php esc_html_e('A pack gives your AI receptionist the questions, prices and service types for one trade. Install the packs that match your business. Installing a pack adds its questions and answers, price list items and service types to your site. Removing a pack deletes the items it added. Review every answer and price before customers see them.', 'titan-zero-scheduling-enquiries-manager'); ?>
+                    <?php esc_html_e('A pack provides reference answers, service types and catalogue input for your industry. Installing records its local settings and offers catalogue items to the connected Quotes integration, if present. Removing a verified pack removes its owned prompt and sends its saved catalogue input for removal; it does not remove your service list or unrelated text. Older or conflicting pack ownership must be reviewed manually.', 'titan-zero-scheduling-enquiries-manager'); ?>
                 </p>
 
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:16px;margin-top:20px;">
-                    <?php $uploaded_packs = TZSEM_Scoped_Store::get( 'tz_sem_user_packs', array() );
+                    <?php $uploaded_packs = self::read_value( 'tz_sem_user_packs', array() );
                     foreach ( $packs as $id => $pack ):
-                        $is_in       = isset( $installed[$id] );
+                        $is_in       = self::is_installed( $id );
                         $is_uploaded = is_array( $uploaded_packs ) && isset( $uploaded_packs[ $id ] );
+                        $owners = self::installed_owners( $id );
+                        $blocked = self::collision( $id ) || count( $owners ) > 1 || ( $is_in && 1 !== ( $installed[$owners[0]]['ownership_version'] ?? null ) );
                         ?>
                         <div style="border:1px solid #333a48;border-radius:12px;background:#232834;overflow:hidden;display:flex;flex-direction:column;">
                             <?php if ( '' !== self::trade_banner_url( $id ) ) { ?>
@@ -725,7 +862,10 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                                     </div>
                                 <?php endif; ?>
                                 <div style="margin-top:auto;">
-                                    <form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=tzsem-packs' ) ); ?>"<?php echo $is_in ? ' data-tzsem-confirm="' . esc_attr__( 'Remove this pack? The questions and prices it added to your site will be deleted.', 'titan-zero-scheduling-enquiries-manager' ) . '"' : ''; ?>>
+                                    <?php if ( $blocked ): ?>
+                                        <p><?php esc_html_e( 'Pack changes are blocked because ownership cannot be verified. Review the original installed or uploaded pack, prompt and catalogue with the site owner. No automatic removal or repeat installation is performed.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                                    <?php else: ?>
+                                    <form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=tzsem-packs' ) ); ?>"<?php echo $is_in ? ' data-tzsem-confirm="' . esc_attr__( 'Remove this verified pack? Its owned prompt is removed and the connected catalogue integration is notified. Your service list stays unchanged.', 'titan-zero-scheduling-enquiries-manager' ) . '"' : ''; ?>>
                                         <?php wp_nonce_field( ( $is_in ? 'pack_uninstall_' : 'pack_install_' ) . $id ); ?>
                                         <?php if ( $is_in ): ?>
                                             <button type="submit" class="button" name="pack_uninstall" value="<?php echo esc_attr( $id ); ?>">
@@ -737,14 +877,15 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                                             </button>
                                         <?php endif; ?>
                                     </form>
-                                    <?php if ( $is_uploaded ): ?>
-                                        <form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=tzsem-packs' ) ); ?>" style="margin-top:8px;" data-tzsem-confirm="<?php echo esc_attr__( 'Delete this uploaded pack? It will be removed from this site, and any questions and prices it added will be deleted too.', 'titan-zero-scheduling-enquiries-manager' ); ?>">
+                                    <?php if ( $is_uploaded && ! $is_in ): ?>
+                                        <form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=tzsem-packs' ) ); ?>" style="margin-top:8px;" data-tzsem-confirm="<?php echo esc_attr__( 'Delete this uninstalled uploaded pack from this site?', 'titan-zero-scheduling-enquiries-manager' ); ?>">
                                             <?php wp_nonce_field( 'pack_delete_' . $id ); ?>
                                             <button type="submit" class="button" name="pack_delete" value="<?php echo esc_attr( $id ); ?>">
                                                 <?php esc_html_e( 'Delete uploaded pack', 'titan-zero-scheduling-enquiries-manager' ); ?>
                                             </button>
                                         </form>
                                     <?php endif; ?>
+                                    <?php endif; // Verified ownership. ?>
                                 </div>
                             </div>
                         </div>
@@ -755,7 +896,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
                 <h2><?php esc_html_e('Your details and policies','titan-zero-scheduling-enquiries-manager'); ?></h2>
                 <p style="max-width:780px;">
-                    <?php esc_html_e('These details fill in the answers from your packs. Enter your own policies, notice periods and prices. Your changes apply only to this site. They do not change the packs that came with the plugin. A pack keeps the details it had when you installed it, so remove it and install it again to use new details. Any text in [square brackets] is a fill-in: replace it with your own details before your site goes live. Check every answer before customers see it.', 'titan-zero-scheduling-enquiries-manager'); ?>
+                    <?php esc_html_e('These details fill in the answers from your packs. Enter your own policies, notice periods and prices. Your changes apply only to this site. They do not change the packs that came with the plugin. A pack keeps the details captured when installed. Only a pack with verified ownership can be removed for a new installation. Any text in [square brackets] is a fill-in: replace it with your own details before your site goes live. Check every answer before customers see it.', 'titan-zero-scheduling-enquiries-manager'); ?>
                 </p>
                 <form method="post">
                     <?php wp_nonce_field('tz_sem_pack_vars','tz_sem_pack_vars_nonce'); ?>
@@ -796,11 +937,15 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         /** Removes an uploaded pack from the same option it was stored in. Installed packs are uninstalled first. */
         private static function delete_uploaded_pack( $id ) {
-            $user_packs = TZSEM_Scoped_Store::get( 'tz_sem_user_packs', array() );
-            if ( ! is_array( $user_packs ) || ! isset( $user_packs[ $id ] ) ) { return false; }
-            if ( self::is_installed( $id ) && ! self::uninstall_pack( $id ) ) { return false; }
+            return true === self::mutate( 'delete', $id, static function () use ( $id ) { return self::delete_uploaded_pack_claimed( $id ); } );
+        }
+
+        private static function delete_uploaded_pack_claimed( $id ) {
+            $user_packs = self::read_value( 'tz_sem_user_packs', array() );
+            if ( self::collision( $id ) || ! is_array( $user_packs ) || ! isset( $user_packs[ $id ] ) ) { return false; }
+            if ( self::is_installed( $id ) ) { return false; }
             unset( $user_packs[ $id ] );
-            if ( ! TZSEM_Scoped_Store::update( 'tz_sem_user_packs', $user_packs ) ) { return false; }
+            if ( ! self::write_value( 'tz_sem_user_packs', $user_packs ) ) { return false; }
             return true;
         }
 
@@ -840,23 +985,17 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             }
             $tzsem_data = self::sanitize_pack_data( $tzsem_data );
             $tzsem_data['id'] = sanitize_key( $tzsem_data['id'] );
-            $user_packs = TZSEM_Scoped_Store::get( 'tz_sem_user_packs', array() );
-            if ( ! is_array( $user_packs ) || count( $user_packs ) > 200 ) {
-                self::upload_failed( __( 'The pack could not be saved. Delete an uploaded pack to make room, then try again.', 'titan-zero-scheduling-enquiries-manager' ) );
-            }
-            if ( in_array( $tzsem_data['id'], self::reserved_ids(), true ) ) {
-                self::upload_failed( __( 'This pack ID is used by a built-in pack. Change the pack ID in the file and upload it again.', 'titan-zero-scheduling-enquiries-manager' ) );
-            }
-            // Do not silently shadow an installed or extension-provided pack.
-            $available_packs = self::available();
-            if ( isset( $available_packs[ $tzsem_data['id'] ] ) && ! isset( $user_packs[ $tzsem_data['id'] ] ) ) {
-                self::upload_failed( __( 'A pack with this ID is already on this site. Change the pack ID in the file and upload it again.', 'titan-zero-scheduling-enquiries-manager' ) );
-            }
-            $user_packs[ $tzsem_data['id'] ] = $tzsem_data;
-            TZSEM_Scoped_Store::update( 'tz_sem_user_packs', $user_packs );
-            if ( TZSEM_Scoped_Store::get( 'tz_sem_user_packs', array() ) !== $user_packs ) {
-                self::upload_failed( __( 'The pack could not be saved. Please try again.', 'titan-zero-scheduling-enquiries-manager' ) );
-            }
+            $result = self::mutate( 'upload', $tzsem_data['id'], static function () use ( $tzsem_data ) {
+                $user_packs = self::read_value( 'tz_sem_user_packs', array() );
+                if ( ! is_array( $user_packs ) || count( $user_packs ) > 200 || in_array( $tzsem_data['id'], self::reserved_ids(), true ) || self::is_installed( $tzsem_data['id'] ) || self::collision( $tzsem_data['id'] ) ) {
+                    return self::collision_error();
+                }
+                $available = self::available();
+                if ( isset( $available[ $tzsem_data['id'] ] ) && ! isset( $user_packs[ $tzsem_data['id'] ] ) ) { return self::collision_error(); }
+                $user_packs[ $tzsem_data['id'] ] = $tzsem_data;
+                return self::write_value( 'tz_sem_user_packs', $user_packs );
+            } );
+            if ( is_wp_error( $result ) ) { self::upload_failed( $result->get_error_message() ); }
 
             wp_safe_redirect( add_query_arg('pack_uploaded', '1', admin_url('admin.php?page=tzsem-packs') ) );
             exit;

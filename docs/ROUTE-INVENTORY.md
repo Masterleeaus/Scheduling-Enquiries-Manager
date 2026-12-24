@@ -47,6 +47,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tzsem-connected-booking` | Connected booking | `tzsem` | `manage_options` |
 | `tzsem-customer-portal-manager` | Forms & portal | `tzsem` | `tz_sem_access` |
 | `tzsem-equipment` | Equipment & rooms | `tzsem` | `tz_sem_access` |
+| `tzsem-faq-answers` | FAQ answers | `tzsem` | `tz_sem_access` |
 | `tzsem-get-started` | Get started | `tzsem` | `manage_options` |
 | `tzsem-location-access` | Location access & policies | `tzsem` | `manage_options` |
 | `tzsem-locations` | Locations | `tzsem` | `tz_sem_access` |
@@ -103,6 +104,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_dismiss_notice` | yes | no | `TZSEM_Admin_Notices::handle_dismiss` |
 | form | `tzsem_enquiry_link_booking` | yes | no | `TZSEM_Enquiry_Outcomes::handle_link` |
 | form | `tzsem_enquiry_log_reply` | yes | no | `TZSEM_Enquiry_Outcomes::handle_log_reply` |
+| form | `tzsem_faq_answer` | yes | no | `TZSEM_FAQ_Answers_Admin::handle` |
 | form | `tzsem_handoff_request` | yes | yes | `TZSEM_Human_Handoff::handle_request` |
 | form | `tzsem_location_save` | yes | no | `TZSEM_Location_Admin::handle_save` |
 | form | `tzsem_location_status` | yes | no | `TZSEM_Location_Admin::handle_status` |
@@ -132,6 +134,21 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `/titan-zero-scheduling-enquiries-manager/v1/cancel-assistant` | POST | `TZSEM_Cancel_Assistant_API::authorise` |
 | `/titan-zero-scheduling-enquiries-manager/v1/knowledge/answer` | GET | `TZSEM_Business_Knowledge::can_read` |
 | `/titan-zero-scheduling-enquiries-manager/v1/knowledge/items` | POST | `TZSEM_Business_Knowledge::can_manage` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage` | GET | `TZSEM_Local_REST_API::can_read` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/bookings/(?P<id>\d+)/status` | POST | `TZSEM_Local_REST_API::can_write` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/calendars` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/calendars/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/calendars/(?P<id>\d+)/booked-slots` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/customers` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/customers/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries/(?P<id>\d+)` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/enquiries/(?P<id>\d+)/status` | POST | `TZSEM_Local_REST_API::can_write` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/locations` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/services` | GET | `TZSEM_Local_REST_API::can_data` |
+| `/titan-zero-scheduling-enquiries-manager/v1/manage/workers` | GET | `TZSEM_Local_REST_API::can_data` |
 | `/titan-zero-scheduling-enquiries-manager/v1/messaging-events` | POST | `TZSEM_Messaging_Replies::authorise` |
 | `/titan-zero-scheduling-enquiries-manager/v1/resources/catalog` | GET | `TZSEM_Resource_Admin::allowed` |
 | `/titan-zero-scheduling-enquiries-manager/v1/resources/preview` | POST | `TZSEM_Resource_Admin::allowed` |

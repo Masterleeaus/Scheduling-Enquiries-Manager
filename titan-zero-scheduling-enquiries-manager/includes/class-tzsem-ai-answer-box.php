@@ -288,7 +288,7 @@ final class TZSEM_AI_Answer_Box {
 				$search = TZSEM_Native_FAQ::search();
 				$version = $search->knowledge_version();
 				$native = $search->answer( $question, $lang );
-				if ( $version !== $search->knowledge_version() ) { return $refusal; }
+				if ( 0 === strpos( $version, 'r-1.' ) || $version !== $search->knowledge_version() || in_array( $native['reason'] ?? '', array( 'storage_unavailable', 'knowledge_changed' ), true ) ) { return $refusal; }
 				if ( 'answered' === ( $native['status'] ?? '' ) ) {
 					$method = $native['method'] ?? '';
 					$source = $native['source'] ?? array();

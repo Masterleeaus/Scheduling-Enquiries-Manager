@@ -1,5 +1,7 @@
 # Agent gateway: security review and readiness (issue #335, parent #292 / #14)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 **Scope:** the local agent gateway in this plugin: signed envelopes, grant and tool catalogue, pause/resume/stop,
 dry run, rate ceilings, HMAC-chained action receipts and the admin screens (Agent permissions, AI Services
 "Agent Team controls" panel). **Not in scope:** the hosted Agent Team service, its role agents, telephony and

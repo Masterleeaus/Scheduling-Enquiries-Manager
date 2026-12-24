@@ -50,18 +50,18 @@ function tzsem_ais_render( array $draft ) {
 	return (string) ob_get_clean();
 }
 
-// The FAQ retrieval class is loaded by its own suite and by the knowledge add-on, not at boot. Load it the same way
-// faq-retrieval-wp-tests.php does, so this check does not depend on which suite ran before it.
-if ( ! class_exists( 'TZSEM_FAQ_Retrieval' ) ) {
-	$tzsem_ais_inc = ( defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager' : dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager' ) . '/includes/';
-	require_once $tzsem_ais_inc . 'class-tzsem-scoped-store.php';
-	require_once $tzsem_ais_inc . 'class-tzsem-ai-connector.php';
-	require_once $tzsem_ais_inc . 'class-tzsem-faq-retrieval.php';
+if ( ! class_exists( 'TZSEM_Onboarding' ) || ! class_exists( 'TZSEM_Ai_Setup_Check' ) || ! class_exists( 'TZSEM_FAQ_Answers_Admin' ) || ! class_exists( 'TZSEM_Scoped_Store' ) ) {
+	tzsem_ais_ok( 'ai-setup: wizard classes are loaded', false, 'TZSEM_Onboarding, TZSEM_Ai_Setup_Check, TZSEM_FAQ_Answers_Admin or TZSEM_Scoped_Store is missing' );
+	exit( 1 );
 }
 
-if ( ! class_exists( 'TZSEM_Onboarding' ) || ! class_exists( 'TZSEM_Ai_Setup_Check' ) || ! class_exists( 'TZSEM_Faq_Retrieval' ) || ! class_exists( 'TZSEM_Scoped_Store' ) ) {
-	tzsem_ais_ok( 'ai-setup: wizard classes are loaded', false, 'TZSEM_Onboarding, TZSEM_Ai_Setup_Check, TZSEM_Faq_Retrieval or TZSEM_Scoped_Store is missing' );
-	exit( 1 );
+// Issue #558: ticked suggestions go to the FAQ answers store (TZSEM_Knowledge_Store) that FAQ search and the Answer
+// Box read, and that the FAQ answers screen edits. These helpers read and reset that store for the active company.
+function tzsem_ais_entries() {
+	return array_values( TZSEM_FAQ_Answers_Admin::store()->entries( true ) );
+}
+function tzsem_ais_approved() {
+	return array_values( TZSEM_FAQ_Answers_Admin::store()->entries( false ) );
 }
 
 wp_set_current_user( 1 );
@@ -73,9 +73,10 @@ if ( $ais_company < 1 ) {
 }
 
 // Keep the site's own FAQs and tags aside, start from none, and put them back at the end.
-$ais_orig_entries = TZSEM_Faq_Retrieval::all_entries( $ais_company );
+$ais_storage      = new TZSEM_Scoped_Storage();
+$ais_orig_entries = $ais_storage->read( TZSEM_Knowledge_Store::KEY, $ais_company, null );
 $ais_orig_tags    = get_option( TZSEM_Ai_Setup_Check::TAGS_OPTION, null );
-TZSEM_Faq_Retrieval::save_entries( $ais_company, array() );
+$ais_storage->write( TZSEM_Knowledge_Store::KEY, $ais_company, array( 'version' => 0, 'entries' => array() ) );
 delete_option( TZSEM_Ai_Setup_Check::TAGS_OPTION );
 
 // A small wizard draft. The names are unusual so they cannot collide with other suites on this site.
@@ -127,29 +128,29 @@ tzsem_ais_ok( 'ai-setup: no greeting line on the review step', false === strpos(
 tzsem_ais_ok( 'ai-setup: the review states that FAQs are saved unapproved', false !== strpos( $ais_html, 'saved as not approved' ) );
 
 // 3. Nothing is saved before the administrator posts a tick.
-tzsem_ais_ok( 'ai-setup: no FAQ is saved before any tick', array() === TZSEM_Faq_Retrieval::all_entries( $ais_company ) );
+tzsem_ais_ok( 'ai-setup: no FAQ is saved before any tick', array() === tzsem_ais_entries() );
 tzsem_ais_ok( 'ai-setup: no tag is saved before any tick', array() === TZSEM_Ai_Setup_Check::saved_tags() );
 
 // 4. Ticking one FAQ saves only that FAQ, unapproved. The unticked FAQ is not saved.
 $ais_written = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( $ais_faq_ids[1] ) ) );
 tzsem_ais_ok( 'ai-setup: one ticked FAQ is written', 1 === $ais_written, 'written=' . $ais_written );
-$ais_entries = TZSEM_Faq_Retrieval::all_entries( $ais_company );
+$ais_entries = tzsem_ais_entries();
 tzsem_ais_ok( 'ai-setup: only the ticked FAQ is in the store', 1 === count( $ais_entries ) && 'Do you offer Pipe relining?' === ( $ais_entries[0]['question'] ?? '' ) );
-tzsem_ais_ok( 'ai-setup: the saved FAQ is unapproved', 1 === count( $ais_entries ) && false === ( $ais_entries[0]['approved'] ?? true ) );
+tzsem_ais_ok( 'ai-setup: the saved FAQ is unapproved', 1 === count( $ais_entries ) && 'draft' === ( $ais_entries[0]['status'] ?? '' ) );
 tzsem_ais_ok( 'ai-setup: the unticked FAQ is not saved', false === strpos( wp_json_encode( $ais_entries ), 'Gutter cleaning' ) );
-tzsem_ais_ok( 'ai-setup: an unapproved FAQ is never answered from', array() === TZSEM_Faq_Retrieval::approved_entries( $ais_company ) );
+tzsem_ais_ok( 'ai-setup: an unapproved FAQ is never answered from', array() === tzsem_ais_approved() );
 tzsem_ais_ok( 'ai-setup: no tag is saved after a FAQ tick', array() === TZSEM_Ai_Setup_Check::saved_tags() );
 
 // 5. Items that were not ticked, or were typed in by hand, are refused. Nothing new is saved.
 $ais_tag_post = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( $ais_tag_id ) ) );
 tzsem_ais_ok( 'ai-setup: a tag id posted by hand is not saved', 0 === $ais_tag_post && array() === TZSEM_Ai_Setup_Check::saved_tags() );
 $ais_unknown = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( 'not-a-real-id' ) ) );
-tzsem_ais_ok( 'ai-setup: an id the review does not offer is not saved', 0 === $ais_unknown && 1 === count( TZSEM_Faq_Retrieval::all_entries( $ais_company ) ) );
+tzsem_ais_ok( 'ai-setup: an id the review does not offer is not saved', 0 === $ais_unknown && 1 === count( tzsem_ais_entries() ) );
 $ais_greet_before = TZSEM_Scoped_Store::get( 'tz_sem_ai_greeting', '' );
 $ais_greet_post   = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( 'greeting' ) ) );
 tzsem_ais_ok( 'ai-setup: a greeting id posted by hand is not written', 0 === $ais_greet_post && $ais_greet_before === TZSEM_Scoped_Store::get( 'tz_sem_ai_greeting', '' ) );
 $ais_none = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array() ) );
-tzsem_ais_ok( 'ai-setup: nothing ticked saves nothing', 0 === $ais_none && 1 === count( TZSEM_Faq_Retrieval::all_entries( $ais_company ) ) );
+tzsem_ais_ok( 'ai-setup: nothing ticked saves nothing', 0 === $ais_none && 1 === count( tzsem_ais_entries() ) );
 
 // 6. After saving, the saved FAQ is no longer offered, so it cannot be saved twice.
 $ais_state2   = tzsem_ais_call( 'ai_setup_state', array( $ais_draft ) );
@@ -161,7 +162,7 @@ tzsem_ais_ok( 'ai-setup: the saved FAQ is not offered again', array( $ais_faq_id
 $ais_html2 = tzsem_ais_render( $ais_draft );
 tzsem_ais_ok( 'ai-setup: the review shows one tick box after one save', 1 === substr_count( $ais_html2, 'name="ai_pick[]"' ) );
 $ais_again = (int) tzsem_ais_call( 'apply_ai_setup', array( $ais_draft, array( $ais_faq_ids[1] ) ) );
-tzsem_ais_ok( 'ai-setup: ticking the same FAQ again saves nothing new', 0 === $ais_again && 1 === count( TZSEM_Faq_Retrieval::all_entries( $ais_company ) ) );
+tzsem_ais_ok( 'ai-setup: ticking the same FAQ again saves nothing new', 0 === $ais_again && 1 === count( tzsem_ais_entries() ) );
 
 // 7. Issue #558: Smart setup is the setup path; the detailed steps are optional details and say so.
 $ais_obj = null;
@@ -218,7 +219,11 @@ if ( null === $ais_obj ) {
 }
 
 // Clean up: put back the site's own FAQs, tags and greeting state.
-TZSEM_Faq_Retrieval::save_entries( $ais_company, $ais_orig_entries );
+if ( null === $ais_orig_entries ) {
+	TZSEM_Scoped_Store::delete( TZSEM_Knowledge_Store::KEY, $ais_company );
+} else {
+	$ais_storage->write( TZSEM_Knowledge_Store::KEY, $ais_company, $ais_orig_entries );
+}
 if ( null === $ais_orig_tags ) {
 	delete_option( TZSEM_Ai_Setup_Check::TAGS_OPTION );
 } else {

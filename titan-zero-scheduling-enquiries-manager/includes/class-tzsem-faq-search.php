@@ -114,18 +114,30 @@ final class TZSEM_FAQ_Search {
             return $this->finish( $this->result( 'no_answer', 'empty_query' ), $norm, $kv, 'skip' );
         }
 
+        if ( 0 === strpos( $kv, 'r-1.' ) ) {
+            return $this->finish( $this->result( 'no_answer', 'storage_unavailable' ), $norm, $kv, 'skip' );
+        }
         $cached = $this->cache->get( $this->site, $company, $kv, $lang, $norm );
         if ( is_array( $cached ) && self::is_local_cache_result( $cached ) ) {
+            if ( $kv !== $this->knowledge_version() ) {
+                return $this->finish( $this->result( 'no_answer', 'knowledge_changed' ), $norm, $kv, 'skip' );
+            }
             $cached['cache']       = 'hit';
             $cached['model_calls'] = 0;
             $this->audit( $cached, $norm, $kv );
             return $cached;
         }
 
-        $result = $this->compute( $query, $redacted, $lang );
+        $result = $this->compute( $query, $redacted, $lang, $kv );
+        if ( $kv !== $this->knowledge_version() ) {
+            return $this->finish( $this->result( 'no_answer', 'knowledge_changed', null, null, null, 0.0, (int) ( $result['model_calls'] ?? 0 ) ), $norm, $kv, 'skip' );
+        }
         $result['cache'] = 'miss';
         // Semantic results depend on current hosted consent and provider identity. Keep only local rule/fact answers cached.
         if ( self::is_local_cache_result( $result ) ) { $this->cache->put( $this->site, $company, $kv, $lang, $norm, $result ); }
+        if ( $kv !== $this->knowledge_version() ) {
+            return $this->finish( $this->result( 'no_answer', 'knowledge_changed', null, null, null, 0.0, (int) ( $result['model_calls'] ?? 0 ) ), $norm, $kv, 'skip' );
+        }
         return $this->finish( $result, $norm, $kv, 'miss' );
     }
 
@@ -135,9 +147,20 @@ final class TZSEM_FAQ_Search {
             in_array( $result['reason'] ?? '', array( 'tied_matches', 'weak_match' ), true );
     }
 
+    /** A successful authoritative FAQ snapshot must match the outer request revision. */
+    private function approved_snapshot( $lang, $revision ) {
+        $snapshot = $this->faq->snapshot();
+        if ( $snapshot['version'] < 0 || 0 !== strpos( $revision, 'r' . $snapshot['version'] . '.' ) ) { return null; }
+        return array_filter( $snapshot['entries'], static function ( $entry ) use ( $lang ) {
+            return $entry['lang'] === $lang;
+        } ) + $this->builder_entries( $lang );
+    }
+
     /** Current approved English entry count and matching persisted vectors; no network call. */
     public function index_progress() {
-        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        $revision = $this->knowledge_version();
+        $approved = $this->approved_snapshot( 'en', $revision );
+        if ( null === $approved || $revision !== $this->knowledge_version() ) { return array( 'approved' => 0, 'indexed' => 0, 'available' => false ); }
         $index = $this->read_index();
         $ready = 0;
         foreach ( $approved as $id => $e ) {
@@ -156,8 +179,10 @@ final class TZSEM_FAQ_Search {
      */
     public function index_entries( $max_new = 0 ) {
         if ( ! $this->allowed() ) { return array( 'ok' => false, 'code' => 'forbidden', 'embedded' => 0, 'pruned' => 0 ); }
+        $revision = $this->knowledge_version();
         $index    = $this->read_index();
-        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        $approved = $this->approved_snapshot( 'en', $revision );
+        if ( null === $approved || $revision !== $this->knowledge_version() ) { return array( 'ok' => false, 'code' => 'storage_error', 'embedded' => 0, 'pruned' => 0 ); }
         $embedded = 0;
         $pruned   = 0;
 
@@ -168,6 +193,7 @@ final class TZSEM_FAQ_Search {
         }
 
         foreach ( $approved as $id => $e ) {
+            if ( $revision !== $this->knowledge_version() ) { return array( 'ok' => false, 'code' => 'storage_error', 'embedded' => $embedded, 'pruned' => 0 ); }
             $hash = self::entry_hash( $e );
             if ( isset( $index[ $id ]['hash'] ) && hash_equals( $index[ $id ]['hash'], $hash ) ) { continue; }
             if ( $max_new > 0 && $embedded >= $max_new ) {
@@ -179,6 +205,7 @@ final class TZSEM_FAQ_Search {
             } catch ( \Throwable $t ) {
                 $vec = null;
             }
+            if ( $revision !== $this->knowledge_version() ) { return array( 'ok' => false, 'code' => 'storage_error', 'embedded' => $embedded, 'pruned' => 0 ); }
             if ( ! is_array( $vec ) || ! $vec ) {
                 // Keep the vectors already built in this run so the next attempt only embeds what is still missing.
                 $this->storage->write( self::VECTOR_KEY, $this->faq->company(), $index );
@@ -187,6 +214,7 @@ final class TZSEM_FAQ_Search {
             $index[ $id ] = array( 'hash' => $hash, 'vector' => array_map( 'floatval', $vec ) );
             $embedded++;
         }
+        if ( $revision !== $this->knowledge_version() ) { return array( 'ok' => false, 'code' => 'storage_error', 'embedded' => $embedded, 'pruned' => 0 ); }
         $saved = $this->storage->write( self::VECTOR_KEY, $this->faq->company(), $index );
         // WordPress update_option returns false for an unchanged value; an exact read-back is success.
         $saved = $saved || $index === $this->read_index();
@@ -208,7 +236,7 @@ final class TZSEM_FAQ_Search {
 
     /* ----- core ----- */
 
-    private function compute( $query, $redacted, $lang ) {
+    private function compute( $query, $redacted, $lang, $revision ) {
         // Tokens come from the redacted text, which is what the hosted call sees. Intent and negation are read from the
         // raw query on this site only: placeholders such as [number] must not change the detected intent.
         $q_tokens = self::meaningful( $redacted );
@@ -216,7 +244,9 @@ final class TZSEM_FAQ_Search {
         $q_intent = TZSEM_Intent_Engine::confident_intent( $query );
 
         $scored = array();
-        foreach ( $this->faq->approved( $lang ) + $this->builder_entries( $lang ) as $id => $e ) {
+        $approved = $this->approved_snapshot( $lang, $revision );
+        if ( null === $approved || $revision !== $this->knowledge_version() ) { return $this->result( 'no_answer', 'knowledge_changed' ); }
+        foreach ( $approved as $id => $e ) {
             $s = $this->score( $q_tokens, $q_neg, $q_intent, $e );
             if ( $s >= self::CLARIFY_FLOOR ) {
                 $scored[] = array( 'id' => $id, 'score' => $s, 'entry' => $e );
@@ -253,7 +283,7 @@ final class TZSEM_FAQ_Search {
             return $this->clarify( array_slice( $band, 0, self::MAX_CLARIFY ), 'weak_match' );
         }
 
-        return $this->semantic( $redacted, $lang, $fact_reason, $q_neg );
+        return $this->semantic( $redacted, $lang, $fact_reason, $q_neg, $revision );
     }
 
     /** Reload persisted knowledge after a remote call. WordPress can cache options for the entire
@@ -278,13 +308,13 @@ final class TZSEM_FAQ_Search {
     }
 
     /** Hosted similarity stage. Runs only when deterministic rules found nothing usable. */
-    private function semantic( $redacted, $lang, $fallback_reason, $q_neg ) {
+    private function semantic( $redacted, $lang, $fallback_reason, $q_neg, $revision ) {
         // The vector index covers English entries only (see index_entries). Other languages stop at rules.
         if ( 'en' !== $lang ) { return $this->result( 'no_answer', 'language_not_indexed' ); }
-        $revision = $this->knowledge_version();
         $index = $this->read_index();
         $live  = array();
-        $approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        $approved = $this->approved_snapshot( 'en', $revision );
+        if ( null === $approved || $revision !== $this->knowledge_version() ) { return $this->result( 'no_answer', 'knowledge_changed' ); }
         foreach ( $approved as $id => $e ) {
             if ( TZSEM_Intent_Engine::has_negation( $e['question'] ) !== $q_neg ) { continue; }
             if ( isset( $index[ $id ]['hash'], $index[ $id ]['vector'] ) && hash_equals( $index[ $id ]['hash'], self::entry_hash( $e ) ) ) {
@@ -316,7 +346,7 @@ final class TZSEM_FAQ_Search {
         // No stale text or clarification can escape after a concurrent publication/edit.
         // Include all approved entries, not only the eventual winner (a new competitor matters).
         $this->refresh_semantic_knowledge();
-        $fresh_approved = $this->faq->approved( 'en' ) + $this->builder_entries( 'en' );
+        $fresh_approved = $this->approved_snapshot( 'en', $revision );
         if ( $revision !== $this->knowledge_version() || $approved !== $fresh_approved || $index !== $this->read_index() ) {
             return $this->result( 'no_answer', 'knowledge_changed', null, null, null, 0.0, 1 );
         }

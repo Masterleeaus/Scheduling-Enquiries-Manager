@@ -192,12 +192,16 @@ foreach ( array( 'quote_request.list' => array(), 'quote_request.get' => array( 
 }
 $qr_r = $qr_rest( 'quote_request.list', array(), 'wrong-key' );
 tzsem_qr_check( 'wrong signature still refused', 401 === $qr_r['status'] );
-$_SERVER['REQUEST_METHOD'] = 'GET';
+$qr_tick_before = get_option( TZSEM_Quote_Request_Share::OPTION, null );
+$qr_scopes_before = get_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, null );
 $_POST = array( '_wpnonce' => wp_create_nonce( TZSEM_Quote_Request_Share::NONCE ) );
 $_REQUEST = $_POST;
-$qr_die = '';
-try { $qr_S::handle_save(); } catch ( RuntimeException $e ) { $qr_die = $e->getMessage(); }
-tzsem_qr_check( 'owner GET cannot clear legacy state', 'wp_die:405' === $qr_die && $qr_S::ticked() );
+foreach ( array( 'GET' => 'GET', 'POST newline' => "POST\n", 'array' => array( 'POST' ) ) as $qr_method_name => $qr_method ) {
+	$_SERVER['REQUEST_METHOD'] = $qr_method;
+	$qr_die = '';
+	try { $qr_S::handle_save(); } catch ( RuntimeException $e ) { $qr_die = $e->getMessage(); }
+	tzsem_qr_check( 'owner ' . $qr_method_name . ' cannot clear legacy state', 'wp_die:405' === $qr_die && $qr_tick_before === get_option( TZSEM_Quote_Request_Share::OPTION, null ) && $qr_scopes_before === get_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, null ) && $qr_all_refused(), $qr_die );
+}
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_POST = array();
 $qr_die = '';

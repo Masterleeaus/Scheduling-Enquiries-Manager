@@ -208,7 +208,12 @@ $tzsem_packs_src  = (string) file_get_contents( $tzsem_plugin . '/addons/core/ve
 tzsem_vm_check( 'onboarding draft reads older ids through TZSEM_Builtin_Verticals::resolve()', false !== strpos( $tzsem_onboarding, 'TZSEM_Builtin_Verticals::resolve( $id )' ) );
 tzsem_vm_check( 'onboarding does not offer a renamed id twice', false !== strpos( $tzsem_onboarding, "! empty( \$p['alias_of'] )" ) );
 tzsem_vm_check( 'packs page keeps installed, edited or selected older packs', false !== strpos( $tzsem_packs_src, 'self::saved_pack_ids()' ) && false !== strpos( $tzsem_packs_src, 'TZSEM_Builtin_Verticals::is_legacy( $tzsem_saved_id )' ) );
-tzsem_vm_check( 'edits saved under a renamed id still apply to the new id', false !== strpos( $tzsem_packs_src, 'TZSEM_Builtin_Verticals::aliases() as $tzsem_old_id => $tzsem_new_id' ) );
+tzsem_vm_check( 'edits saved under a renamed id still apply to the new id when ownership is unambiguous',
+    false !== strpos( $tzsem_packs_src, 'TZSEM_Builtin_Verticals::aliases()' )
+    && false !== strpos( $tzsem_packs_src, 'array_keys( $aliases, $canonical, true )' )
+    && false !== strpos( $tzsem_packs_src, 'foreach ( self::equivalents( $id ) as $alias )' )
+    && false !== strpos( $tzsem_packs_src, 'self::equivalent_edits_conflict( $id, $all )' )
+    && false !== strpos( $tzsem_packs_src, 'self::equivalent_edits_conflict( $id, self::edits() )' ) );
 tzsem_vm_check( 'uploads cannot reuse a renamed or removed built-in id', false !== strpos( $tzsem_packs_src, 'in_array( $tzsem_data[\'id\'], self::reserved_ids(), true )' ) );
 tzsem_vm_check( 'option names are unchanged', 'tz_sem_vertical_selection' === $R::LOCAL_OPTION && false !== strpos( $tzsem_packs_src, "const STATE_OPTION = 'tz_sem_installed_packs';" ) );
 

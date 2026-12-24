@@ -11,6 +11,7 @@ require_once __DIR__ . '/class-tzsem-bookings.php';
 require_once __DIR__ . '/class-tzsem-booking-view.php';
 require_once __DIR__ . '/class-tzsem-customer-cancellation.php';
 require_once __DIR__ . '/class-tzsem-customer-rescheduling.php';
+require_once __DIR__ . '/class-tzsem-portal-identity-store.php';
 
 /**
  * Booking page and client portal.
@@ -72,6 +73,7 @@ final class TZSEM_Client_Portal {
         add_action( 'init', array( $this, 'protect_private_request' ), 0 );
         add_filter( 'wp_headers', array( $this, 'portal_response_headers' ), PHP_INT_MAX );
         add_action( 'template_redirect', array( $this, 'handle_login_link' ) );
+        add_action( 'wp_scheduled_delete', array( 'TZSEM_Portal_Identity_Store', 'purge_expired' ) );
         add_action( 'admin_post_' . self::PARAM_LOGOUT, array( $this, 'handle_logout' ) );
         add_action( 'admin_post_nopriv_' . self::PARAM_LOGOUT, array( $this, 'handle_logout' ) );
         add_action( 'admin_post_' . self::ACTION_REQUEST, array( $this, 'handle_request' ) );
@@ -125,7 +127,7 @@ final class TZSEM_Client_Portal {
         // Cooperating page-cache plugins may use this flag; external caches must
         // also be configured to bypass the portal URL and this cookie.
         if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-            define( 'DONOTCACHEPAGE', true );
+            define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the standard constant page-cache plugins read; it must keep this name.
         }
         // Older WordPress versions replace anonymous cache-control in wp_die()
         // after these initial headers. Keep every subsequent core no-cache
@@ -249,7 +251,7 @@ final class TZSEM_Client_Portal {
             return $out;
         }
         $rows = $wpdb->get_results( $wpdb->prepare(
-            'SELECT m.id, m.formid, m.notifyto, m.data, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid WHERE LOWER(m.notifyto) = %s AND f.company_id = %d ORDER BY m.id DESC LIMIT %d',
+            'SELECT m.id, m.formid, m.company_id, m.notifyto, m.data, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid AND f.company_id = m.company_id WHERE LOWER(m.notifyto) = %s AND f.company_id = %d ORDER BY m.id DESC LIMIT %d',
             $wpdb->prefix . TZSEM_Bookings::TABLE,
             $wpdb->prefix . TZSEM_Tables::FORMS,
             $email,
@@ -266,7 +268,7 @@ final class TZSEM_Client_Portal {
 
         foreach ( (array) $rows as $row ) {
             // Defence in depth against stale or incorrectly joined records.
-            if ( TZSEM_Scoped_Store::company_for_form( (int) $row->formid ) !== $company_id ) { continue; }
+            if ( (int) $row->company_id !== $company_id || TZSEM_Scoped_Store::company_for_form( (int) $row->formid ) !== $company_id ) { continue; }
             $data = TZSEM_Stored_Data::decode_booking( (string) $row->posted_data );
             if ( null === $data ) { continue; }
             $form_id = (int) $row->formid;
@@ -320,7 +322,7 @@ final class TZSEM_Client_Portal {
     public static function session_email() {
         $session = sanitize_text_field( wp_unslash( $_COOKIE[ self::COOKIE ] ?? '' ) );
         if ( ! self::is_token( $session ) ) { return ''; }
-        $identity = get_transient( self::token_key( self::SESSION_PREFIX, $session ) );
+        $identity = TZSEM_Portal_Identity_Store::read( 'session', $session );
         $company = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::company_id() : 0;
         // Legacy email-only sessions are intentionally invalidated on upgrade.
         return $company > 0 && is_array( $identity ) &&
@@ -346,8 +348,8 @@ final class TZSEM_Client_Portal {
         if ( '' === $expected || ! hash_equals( $expected, $proof ) ) {
             wp_die( esc_html__( 'Invalid portal session.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
-        if ( self::is_token( $session ) ) {
-            delete_transient( self::token_key( self::SESSION_PREFIX, $session ) );
+        if ( ! TZSEM_Portal_Identity_Store::revoke( 'session', $session ) ) {
+            wp_die( esc_html__( 'Could not sign out. Please retry.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 503 ) );
         }
         self::set_session_cookie( '', time() - HOUR_IN_SECONDS );
         wp_safe_redirect( self::portal_url() );
@@ -387,11 +389,20 @@ final class TZSEM_Client_Portal {
             : null;
         if ( null === $identity ) { self::redirect_expired_link(); }
 
-        // Claim the link before opening a session. delete_transient() returns true only for the one request
-        // that removed it, so two clicks on the same link at the same moment cannot both sign in.
-        if ( ! delete_transient( self::token_key( self::LINK_PREFIX, $token ) ) ) { self::redirect_expired_link(); }
-        $previous = sanitize_text_field( wp_unslash( $_COOKIE[ self::COOKIE ] ?? '' ) );
-        $session  = self::open_session( $identity, $previous );
+        // Claim the live link and open its replacement under the same per-email lock as privacy erasure.
+        $lock = TZSEM_Portal_Identity_Store::lock( $identity['email'] );
+        $session = '';
+        if ( false !== $lock ) {
+            try {
+                if ( TZSEM_Portal_Identity_Store::claim_link( $token, $identity, $lock ) ) {
+                    $previous = sanitize_text_field( wp_unslash( $_COOKIE[ self::COOKIE ] ?? '' ) );
+                    $session = self::replace_session_locked( $identity, $previous, $lock );
+                }
+            } finally {
+                TZSEM_Portal_Identity_Store::unlock( $lock );
+            }
+        }
+        if ( '' === $session ) { self::redirect_expired_link(); }
         self::set_session_cookie( $session, time() + self::SESSION_TTL );
         wp_safe_redirect( self::portal_url() );
         exit;
@@ -403,17 +414,24 @@ final class TZSEM_Client_Portal {
      * Returns the new session token.
      */
     public static function open_session( array $identity, $previous = '' ) {
-        if ( self::is_token( $previous ) ) {
-            delete_transient( self::token_key( self::SESSION_PREFIX, $previous ) );
+        $lock = TZSEM_Portal_Identity_Store::lock( $identity['email'] ?? '' );
+        if ( false === $lock ) { return ''; }
+        try {
+            return self::replace_session_locked( $identity, $previous, $lock );
+        } finally {
+            TZSEM_Portal_Identity_Store::unlock( $lock );
         }
+    }
+
+    private static function replace_session_locked( array $identity, $previous, $lock ) {
+        if ( self::is_token( $previous ) && ! TZSEM_Portal_Identity_Store::revoke( 'session', $previous ) ) { return ''; }
         $session = wp_generate_password( 40, false, false );
-        set_transient( self::token_key( self::SESSION_PREFIX, $session ), $identity, self::SESSION_TTL );
-        return $session;
+        return TZSEM_Portal_Identity_Store::create( 'session', $session, $identity, self::SESSION_TTL, $lock ) ? $session : '';
     }
 
     /** The stored identity for a sign-in token, or null. Read-only: the token is not consumed. */
     private static function pending_login( $token ) {
-        $identity = self::is_token( $token ) ? get_transient( self::token_key( self::LINK_PREFIX, $token ) ) : false;
+        $identity = TZSEM_Portal_Identity_Store::read( 'link', $token );
         $company = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::company_id() : 0;
         if ( $company < 1 || ! is_array( $identity ) ||
             ! isset( $identity['email'], $identity['company_id'] ) ||
@@ -493,21 +511,13 @@ final class TZSEM_Client_Portal {
         require_once __DIR__ . '/class-tzsem-rate-limit.php';
         $throttle = self::token_key( self::THROTTLE_PREFIX, md5( $email ) );
         if ( TZSEM_Rate_Limit::allow( $throttle, 1, self::THROTTLE_TTL ) ) {
-            $records = self::records_for( $email );
-            if ( empty( $records['booking_available'] ) ) {
+            $token = self::issue_login_link( $email );
+            if ( false === $token ) {
                 TZSEM_Rate_Limit::release( $throttle );
                 wp_safe_redirect( add_query_arg( self::PARAM_NOTICE, 'unavailable', self::portal_url() ) );
                 exit;
             }
-            if ( ! empty( $records['bookings'] ) ) {
-                $token = wp_generate_password( 40, false, false );
-                $company = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::company_id() : 0;
-                if ( $company < 1 ) {
-                    wp_safe_redirect( add_query_arg( self::PARAM_NOTICE, 'unavailable', self::portal_url() ) );
-                    exit;
-                }
-                set_transient( self::token_key( self::LINK_PREFIX, $token ),
-                    array( 'email' => $email, 'company_id' => $company ), self::LINK_TTL );
+            if ( '' !== $token ) {
                 $link  = add_query_arg( self::PARAM_LOGIN, $token, self::portal_url() );
                 $site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
                 $body  = sprintf(
@@ -528,6 +538,22 @@ final class TZSEM_Client_Portal {
 
         wp_safe_redirect( add_query_arg( self::PARAM_NOTICE, 'sent', self::portal_url() ) );
         exit;
+    }
+
+    /** Recheck bookings while serialized against identity erasure; no old link is recreated after erasure. */
+    private static function issue_login_link( $email ) {
+        $lock = TZSEM_Portal_Identity_Store::lock( $email );
+        if ( false === $lock ) { return false; }
+        try {
+            $records = self::records_for( $email );
+            if ( empty( $records['booking_available'] ) ) { return false; }
+            if ( empty( $records['bookings'] ) ) { return ''; }
+            $company = class_exists( 'TZSEM_Scoped_Store' ) ? TZSEM_Scoped_Store::company_id() : 0;
+            $token = wp_generate_password( 40, false, false );
+            return TZSEM_Portal_Identity_Store::create( 'link', $token, array( 'email' => $email, 'company_id' => $company ), self::LINK_TTL, $lock ) ? $token : false;
+        } finally {
+            TZSEM_Portal_Identity_Store::unlock( $lock );
+        }
     }
 
     /* ---------------------------------------------------------------

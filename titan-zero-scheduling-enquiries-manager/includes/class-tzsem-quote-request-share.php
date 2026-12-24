@@ -8,15 +8,15 @@
  * those requests through the site's existing signed connection (TZSEM_Service_Contract_REST), so it can start a quote
  * from them. Nothing is pushed: the site never makes an outside request here.
  *
- * Titan Zero can read a request only when all four hold, checked again on every call:
+ * The four legacy conditions below do not authorize a read while quarantined:
  *  1. The site is on a paid plan (Assistant or Agent Team), from the verified plan reply (TZSEM_AI_Services::resolve()).
  *  2. An administrator ticked "Share quote requests with Titan Zero" for this business (manage_options and a nonce).
  *     The tick also grants the contract scope read_quote_requests; removing the tick takes the scope away.
  *  3. The site holds a signed-connection key (TZSEM_Service_Contract_REST::key()).
  *  4. The scope read_quote_requests is granted.
- * Off by default. On Free, or after a move to Free, every call is refused with 403 quote_requests_not_shared.
+ * QUARANTINED: every call is refused with 403 quote_requests_not_shared, even with all four legacy conditions.
  *
- * Operations (contract 1.1.0, all read-only):
+ * Reserved operations (contract 1.1.0, all currently refused):
  *  - quote_request.list        payload { since?: "Y-m-d H:i:s" UTC, at most 90 days back (default 30), limit?: 1-200 (50) }
  *                              Website enquiries (spam held or confirmed is left out) and booking form submissions that
  *                              carry customer photos, newest first: kind, id, received_utc, and intent or photo count.
@@ -94,24 +94,32 @@ final class TZSEM_Quote_Request_Share {
 			'key'    => self::key_present(),
 			'scope'  => self::scope_granted(),
 		);
-		$status['allowed'] = $status['paid'] && $status['ticked'] && $status['key'] && $status['scope'];
+		// Fail closed until purpose-specific customer consent, withdrawal and binding generation are enforced.
+		$status['allowed'] = false;
 		return $status;
 	}
 
 	public static function allowed() {
-		return self::status()['allowed'];
+		// Do not read legacy entitlement options or payload data on the blocked path.
+		return false;
 	}
 
 	/* ------------------------------------------------------------------
 	 * Administrator control
 	 * ---------------------------------------------------------------- */
 
-	/** Saves or clears the tick. Administrators only; the tick is refused on Free. */
+	/** Clears legacy sharing state only; enabling is refused on every tier. */
 	public static function handle_save() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! class_exists( 'TZSEM_Paid_AI_Workspace' ) || ! TZSEM_Paid_AI_Workspace::can_manage() ) {
 			wp_die( esc_html__( 'You are not allowed to change this setting.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( self::NONCE );
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			wp_die( esc_html__( 'Submit the quote sharing settings form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
+		}
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
+		if ( ! wp_verify_nonce( $nonce, self::NONCE ) ) {
+			wp_die( esc_html__( 'This settings form expired. Reload the Intelligence page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+		}
 		$on     = isset( $_POST['share_quote_requests'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['share_quote_requests'] ) );
 		$notice = self::save( $on, get_current_user_id() );
 		$page   = class_exists( 'TZSEM_AI_Services_Page' ) ? TZSEM_AI_Services_Page::SLUG : 'tzsem-ai-services';
@@ -120,7 +128,7 @@ final class TZSEM_Quote_Request_Share {
 	}
 
 	/**
-	 * Applies the tick: on records it for this business and grants the scope; off removes both.
+	 * Enabling is quarantined; off removes the legacy tick and scope.
 	 * Returns the notice code. Public for the runtime test; callers must have checked the capability and nonce.
 	 *
 	 * @param bool $on      Whether the box was ticked.
@@ -128,27 +136,22 @@ final class TZSEM_Quote_Request_Share {
 	 * @return string
 	 */
 	public static function save( $on, $user_id ) {
-		$company = self::company();
-		if ( $on && ( $company < 1 || ! self::paid() ) ) {
-			return 'quote_share_paid_only';
+		if ( $on ) {
+			return 'quote_share_quarantined';
 		}
 		$scopes = get_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, array() );
 		$scopes = is_array( $scopes ) ? array_values( array_filter( $scopes, 'is_string' ) ) : array();
 		$scopes = array_values( array_diff( $scopes, array( self::SCOPE ) ) );
-		if ( $on ) {
-			$scopes[] = self::SCOPE;
-			update_option( self::OPTION, array( 'on' => true, 'company' => $company, 'by' => (int) $user_id, 'at' => time() ), false );
-		} else {
-			delete_option( self::OPTION );
-		}
+		delete_option( self::OPTION );
 		update_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, $scopes, false );
-		return $on ? 'quote_share_on' : 'quote_share_off';
+		return ! self::ticked() && ! self::scope_granted() ? 'quote_share_off' : 'quote_share_clear_unconfirmed';
 	}
 
 	/** Notice texts for the codes save() returns. */
 	public static function notice_texts() {
 		return array(
-			'quote_share_on'        => __( 'Titan Zero can now read quote requests through the signed connection.', 'titan-zero-scheduling-enquiries-manager' ),
+			'quote_share_quarantined' => __( 'Quote request sharing is unavailable. Nothing is shared through this connection.', 'titan-zero-scheduling-enquiries-manager' ),
+			'quote_share_clear_unconfirmed' => __( 'Quote request sharing remains unavailable. Legacy setting cleanup could not be confirmed; retry.', 'titan-zero-scheduling-enquiries-manager' ),
 			'quote_share_off'       => __( 'Quote requests are no longer shared with Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ),
 			'quote_share_paid_only' => __( 'Sharing quote requests needs an Assistant or Agent Team plan. Nothing was changed.', 'titan-zero-scheduling-enquiries-manager' ),
 		);
@@ -156,27 +159,15 @@ final class TZSEM_Quote_Request_Share {
 
 	/** The panel on the AI Services screen. */
 	public static function render_panel() {
-		$status = self::status();
 		echo '<h2 id="tzsem-quote-requests">' . esc_html__( 'Quote requests for Titan Zero', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
-		if ( ! $status['paid'] ) {
-			echo '<p class="description">' . esc_html__( 'On the Assistant and Agent Team plans, Titan Zero can read your website enquiries, booking form answers and customer photos to prepare quotes, invoices and payment links. On Free, nothing is shared.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-			return;
+		echo '<p class="description">' . esc_html__( 'Quote request sharing is unavailable; nothing is shared. Local enquiries and bookings continue to work.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+		if ( class_exists( 'TZSEM_Paid_AI_Workspace' ) && TZSEM_Paid_AI_Workspace::can_manage() && ( self::ticked() || self::scope_granted() ) ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
+			wp_nonce_field( self::NONCE );
+			echo '<p><button type="submit" class="button button-secondary">' . esc_html__( 'Clear legacy sharing setting', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p>';
+			echo '</form>';
 		}
-		echo '<p class="description">' . esc_html__( 'When this is on, Titan Zero can read your website enquiries, the answers on booking forms that carry customer photos, and the photos themselves, so it can prepare quotes. It reads them through this site\'s signed connection and cannot change them. Turn this off to stop at once.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-		if ( ! $status['key'] ) {
-			echo '<p class="description">' . esc_html__( 'This site has no signed connection key yet, so nothing can be read until one is set.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-		}
-		if ( ! current_user_can( 'manage_options' ) ) {
-			echo '<p>' . esc_html( $status['ticked'] ? __( 'Sharing is on. An administrator can turn it off.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Sharing is off. An administrator can turn it on.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
-			return;
-		}
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
-		wp_nonce_field( self::NONCE );
-		echo '<p><label><input type="checkbox" name="share_quote_requests" value="1"' . checked( $status['ticked'], true, false ) . ' /> ';
-		echo esc_html__( 'Share quote requests and customer photos with Titan Zero', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p>';
-		echo '<p><button type="submit" class="button button-secondary">' . esc_html__( 'Save', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p>';
-		echo '</form>';
 	}
 
 	/* ------------------------------------------------------------------
@@ -219,6 +210,9 @@ final class TZSEM_Quote_Request_Share {
 	 * @return array|WP_Error
 	 */
 	public static function list_requests( array $payload ) {
+		if ( ! self::allowed() ) {
+			return self::refuse( 403, 'quote_requests_not_shared' );
+		}
 		global $wpdb;
 		$company = self::company();
 		if ( $company < 1 ) {
@@ -316,6 +310,9 @@ final class TZSEM_Quote_Request_Share {
 	 * @return array|WP_Error
 	 */
 	public static function get_request( array $payload ) {
+		if ( ! self::allowed() ) {
+			return self::refuse( 403, 'quote_requests_not_shared' );
+		}
 		global $wpdb;
 		$kind = isset( $payload['kind'] ) && is_string( $payload['kind'] ) ? $payload['kind'] : '';
 		$id   = self::positive_id( $payload['id'] ?? null );
@@ -401,6 +398,9 @@ final class TZSEM_Quote_Request_Share {
 	 * @return array|WP_Error
 	 */
 	public static function get_photo( array $payload ) {
+		if ( ! self::allowed() ) {
+			return self::refuse( 403, 'quote_requests_not_shared' );
+		}
 		global $wpdb;
 		$booking_id = self::positive_id( $payload['booking_id'] ?? null );
 		$photo_id   = $payload['photo_id'] ?? null;

@@ -8,6 +8,8 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-setup-checklist.php';
+require_once __DIR__ . '/class-tzsem-capacity-lock.php';
+require_once __DIR__ . '/class-tzsem-stored-data.php';
 
 final class TZSEM_Setup_Page {
 
@@ -55,9 +57,10 @@ final class TZSEM_Setup_Page {
 			'saved'            => __( 'Your marked steps are saved.', 'titan-zero-scheduling-enquiries-manager' ),
 			'progress_on'      => __( 'Progress records are on. Steps are recorded on this site only.', 'titan-zero-scheduling-enquiries-manager' ),
 			'progress_off'     => __( 'Progress records are off. Nothing new is recorded.', 'titan-zero-scheduling-enquiries-manager' ),
-			'progress_cleared' => __( 'Progress records are cleared.', 'titan-zero-scheduling-enquiries-manager' ),
+			'progress_cleared' => __( 'Progress recording is off and the saved records are cleared.', 'titan-zero-scheduling-enquiries-manager' ),
 			'discovery_on'     => __( 'Links to optional services are on.', 'titan-zero-scheduling-enquiries-manager' ),
 			'discovery_off'    => __( 'Links to optional services are off.', 'titan-zero-scheduling-enquiries-manager' ),
+			'progress_unverified' => __( 'The progress setting or clearing could not be verified. Reload this page before retrying.', 'titan-zero-scheduling-enquiries-manager' ),
 			'bad_request'      => __( 'Nothing was changed. The request was not recognised, so reload this page and try again.', 'titan-zero-scheduling-enquiries-manager' ),
 		);
 	}
@@ -75,22 +78,166 @@ final class TZSEM_Setup_Page {
 		self::back( 'saved' );
 	}
 
+	/** Exact site-local progress option bytes. Null = absent; false = failed read. */
+	private static function fresh_progress_option( array $lock, $name ) {
+		if ( ! self::progress_scope_current( $lock ) || ! in_array( $name, array( TZSEM_Setup_Checklist::CONSENT_OPTION, TZSEM_Setup_Checklist::PROGRESS_OPTION ), true ) ) { return false; }
+		$db = $lock['db'];
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Fresh consent and persisted readback are required while holding the site progress mutex; cached or filtered values cannot authorize recording.
+		try { $row = $db->get_row( $db->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $lock['table'], $name ) ); }
+		catch ( Throwable $e ) { return false; }
+		if ( ! empty( $db->last_error ) || ! self::progress_scope_current( $lock ) ) { return false; }
+		// wpdb::get_var() maps an empty string to null; legacy boolean false persists as an empty string.
+		// The row read preserves that exact preimage and distinguishes it from an absent option.
+		return null === $row ? null : ( is_object( $row ) && isset( $row->option_value ) && is_string( $row->option_value ) ? $row->option_value : false );
+	}
+
+	/** The WordPress option API maintains caches; remove stale option entries after a guarded local mutation. */
+	private static function refresh_progress_cache( array $lock, $name ) {
+		if ( ! self::progress_scope_current( $lock ) ) { return; }
+		wp_cache_delete( $name, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+	}
+
+	/** Only this site-wide consent handler and checklist renderer write these two options. */
+	private static function progress_lock() {
+		global $wpdb;
+		if ( ! is_object( $wpdb ) || ! isset( $wpdb->options, $wpdb->dbname, $wpdb->prefix ) ) { return false; }
+		$scope = array( 'db' => $wpdb, 'table' => $wpdb->options, 'database' => $wpdb->dbname, 'prefix' => $wpdb->prefix, 'blog' => get_current_blog_id() );
+		if ( ! is_string( $scope['table'] ) || '' === $scope['table'] || ! is_string( $scope['database'] ) || '' === $scope['database'] || ! is_string( $scope['prefix'] ) || '' === $scope['prefix'] ) { return false; }
+		$lock = TZSEM_Capacity_Lock::acquire( $scope['db'], $scope['blog'], 2, 'setup-progress' );
+		if ( false === $lock ) { return false; }
+		$lock = array_merge( $lock, $scope );
+		if ( ! self::progress_scope_current( $lock ) ) { TZSEM_Capacity_Lock::release( $lock['db'], $lock ); return false; }
+		return $lock;
+	}
+
+	/** Never allow a switched blog or replacement connection to borrow another site's options-table authority. */
+	private static function progress_scope_current( array $lock ) {
+		global $wpdb;
+		return $wpdb === $lock['db'] && $lock['blog'] === get_current_blog_id() && $lock['table'] === $wpdb->options && $lock['database'] === $wpdb->dbname && $lock['prefix'] === $wpdb->prefix;
+	}
+
+	private static function release_progress_lock( array $lock ) {
+		$scope_ok = self::progress_scope_current( $lock );
+		$released = TZSEM_Capacity_Lock::release( $lock['db'], $lock );
+		return $scope_ok && $released && self::progress_scope_current( $lock );
+	}
+
+	/** All writes bind the acquired connection and exact prior bytes in the statement itself. The ordinary
+	 * option API may reconnect and retry after the named lock is lost. These are two plugin-owned options;
+	 * do not invoke arbitrary option filters or hooks inside the consent critical section. Invalidate option
+	 * cache entries after the guarded SQL, then read back persisted bytes independently.
+	 */
+	private static function change_progress_consent( array $lock, $old, $next ) {
+		if ( ! self::progress_scope_current( $lock ) ) { return false; }
+		$db = $lock['db'];
+		$name = TZSEM_Setup_Checklist::CONSENT_OPTION;
+		if ( $old === $next ) { return $next === self::fresh_progress_option( $lock, $name ); }
+		try {
+			if ( null === $old ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic local-only consent write needs the same-statement connection lock; values and identifier are prepared.
+				$written = $db->query( $db->prepare( "INSERT INTO %i (option_name,option_value,autoload) SELECT %s,%s,'no' WHERE CONNECTION_ID()=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()", $lock['table'], $name, $next, $lock['connection_id'], $lock['name'] ) );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Exact prior consent and connection lock must be checked in the same statement.
+				$written = $db->query( $db->prepare( 'UPDATE %i SET option_value=%s WHERE option_name=%s AND BINARY option_value=BINARY %s AND CONNECTION_ID()=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()', $lock['table'], $next, $name, $old, $lock['connection_id'], $lock['name'] ) );
+			}
+			$verified_write = 1 === $written && empty( $db->last_error ) && self::progress_scope_current( $lock );
+		} finally { self::refresh_progress_cache( $lock, $name ); }
+		return $verified_write && $next === self::fresh_progress_option( $lock, $name );
+	}
+
+	private static function clear_progress_history( array $lock, $old ) {
+		if ( ! self::progress_scope_current( $lock ) ) { return false; }
+		$db = $lock['db'];
+		$name = TZSEM_Setup_Checklist::PROGRESS_OPTION;
+		if ( null === $old ) { return null === self::fresh_progress_option( $lock, $name ); }
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Clear only exact history under the same connection lock and durably disabled consent.
+			$written = $db->query( $db->prepare( 'DELETE p FROM %i AS p INNER JOIN %i AS c ON c.option_name=%s AND BINARY c.option_value=BINARY %s WHERE p.option_name=%s AND BINARY p.option_value=BINARY %s AND CONNECTION_ID()=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()', $lock['table'], $lock['table'], TZSEM_Setup_Checklist::CONSENT_OPTION, '0', $name, $old, $lock['connection_id'], $lock['name'] ) );
+			$verified_write = 1 === $written && empty( $db->last_error ) && self::progress_scope_current( $lock );
+		} finally { self::refresh_progress_cache( $lock, $name ); }
+		return $verified_write && null === self::fresh_progress_option( $lock, $name );
+	}
+
+	private static function stamp_progress_history( array $lock, $old, array $next ) {
+		if ( ! self::progress_scope_current( $lock ) ) { return false; }
+		$db = $lock['db'];
+		$name = TZSEM_Setup_Checklist::PROGRESS_OPTION;
+		$encoded = maybe_serialize( $next );
+		try {
+			if ( null === $old ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- No insert unless the current connection still owns the mutex and persisted consent is exactly on.
+				$written = $db->query( $db->prepare( "INSERT INTO %i (option_name,option_value,autoload) SELECT %s,%s,'no' FROM %i AS c WHERE c.option_name=%s AND BINARY c.option_value=BINARY %s AND CONNECTION_ID()=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()", $lock['table'], $name, $encoded, $lock['table'], TZSEM_Setup_Checklist::CONSENT_OPTION, '1', $lock['connection_id'], $lock['name'] ) );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Stamp only the exact prior history under live consent and original connection lock, preventing stale render resurrection after clear/reconnect.
+				$written = $db->query( $db->prepare( 'UPDATE %i AS p INNER JOIN %i AS c ON c.option_name=%s AND BINARY c.option_value=BINARY %s SET p.option_value=%s WHERE p.option_name=%s AND BINARY p.option_value=BINARY %s AND CONNECTION_ID()=%s AND IS_USED_LOCK(%s)=CONNECTION_ID()', $lock['table'], $lock['table'], TZSEM_Setup_Checklist::CONSENT_OPTION, '1', $encoded, $name, $old, $lock['connection_id'], $lock['name'] ) );
+			}
+			$verified_write = 1 === $written && empty( $db->last_error ) && self::progress_scope_current( $lock );
+		} finally { self::refresh_progress_cache( $lock, $name ); }
+		return $verified_write && $encoded === self::fresh_progress_option( $lock, $name ) && '1' === self::fresh_progress_option( $lock, TZSEM_Setup_Checklist::CONSENT_OPTION );
+	}
+
 	public static function handle_consent() {
-		self::guard( 'tzsem_setup_consent' );
-		$action = isset( $_POST['progress'] ) ? sanitize_key( wp_unslash( $_POST['progress'] ) ) : '';
-		if ( 'on' === $action ) {
-			update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, true, false );
-			self::back( 'progress_on' );
+		if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
+			wp_die( esc_html__( 'POST request required.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
 		}
-		if ( 'off' === $action ) {
-			update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false, false );
-			self::back( 'progress_off' );
-		}
-		if ( 'clear' === $action ) {
-			delete_option( TZSEM_Setup_Checklist::PROGRESS_OPTION );
-			self::back( 'progress_cleared' );
-		}
-		self::back( 'bad_request' );
+		if ( ! current_user_can( self::CAP ) ) { wp_die( esc_html__( 'You do not have permission to change setup settings.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? filter_var( wp_unslash( $_POST['_wpnonce'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{1,128}\z/' ) ) ) : false;
+		if ( false === $nonce || ! wp_verify_nonce( $nonce, 'tzsem_setup_consent' ) ) { wp_die( esc_html__( 'This settings form expired. Reload the Get started page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
+		$action = isset( $_POST['progress'] ) && is_string( $_POST['progress'] ) ? filter_var( wp_unslash( $_POST['progress'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:on|off|clear)\z/' ) ) ) : false;
+		if ( false === $action ) { self::back( 'bad_request' ); }
+		$lock = self::progress_lock();
+		if ( false === $lock ) { self::back( 'progress_unverified' ); }
+		$result = 'progress_unverified';
+		try {
+			$consent_name = TZSEM_Setup_Checklist::CONSENT_OPTION;
+			$progress_name = TZSEM_Setup_Checklist::PROGRESS_OPTION;
+			$old_consent = self::fresh_progress_option( $lock, $consent_name );
+			$old_progress = self::fresh_progress_option( $lock, $progress_name );
+			if ( false !== $old_consent && false !== $old_progress ) {
+				$next = 'on' === $action ? '1' : '0';
+				if ( self::change_progress_consent( $lock, $old_consent, $next ) ) {
+					if ( 'clear' === $action ) {
+						// First durably disable future recording; only then delete exact history under the same lock as a renderer.
+						if ( self::clear_progress_history( $lock, $old_progress ) && '0' === self::fresh_progress_option( $lock, $consent_name ) ) { $result = 'progress_cleared'; }
+					} else { $result = 'on' === $action ? 'progress_on' : 'progress_off'; }
+				}
+			}
+		} catch ( Throwable $e ) { $result = 'progress_unverified'; }
+		finally { if ( ! self::release_progress_lock( $lock ) ) { $result = 'progress_unverified'; } }
+		self::back( $result );
+	}
+
+	/** Read and optionally stamp progress while serialised with owner consent/clearing; fail closed on unavailable state. */
+	private static function progress_state( array $steps ) {
+		$lock = self::progress_lock();
+		if ( false === $lock ) { return false; }
+		$state = false;
+		try {
+			$consent_raw = self::fresh_progress_option( $lock, TZSEM_Setup_Checklist::CONSENT_OPTION );
+			$progress_raw = self::fresh_progress_option( $lock, TZSEM_Setup_Checklist::PROGRESS_OPTION );
+			if ( false !== $consent_raw && false !== $progress_raw ) {
+				$consent = '1' === $consent_raw;
+				if ( ! $consent ) {
+					// Off means no reading or measurement of historical contents; only their presence matters for clear.
+					$state = array( false, array(), null !== $progress_raw, true );
+				} else {
+					$record = null === $progress_raw ? array() : TZSEM_Stored_Data::decode( $progress_raw );
+					if ( null === $record || ( null !== $progress_raw && maybe_serialize( $record ) !== $progress_raw ) ) {
+						// Unreadable or noncanonical legacy history is preserved byte-for-byte; only an explicit administrator clear removes it.
+						$state = array( true, array(), true, false );
+					} else {
+						$next = TZSEM_Setup_Checklist::record( true, $record, $steps, time() );
+						if ( $next !== $record ) {
+							if ( self::stamp_progress_history( $lock, $progress_raw, $next ) ) { $state = array( true, $next, true, true ); }
+						} else { $state = array( true, $record, null !== $progress_raw, true ); }
+					}
+				}
+			}
+		} catch ( Throwable $e ) { $state = false; }
+		finally { if ( ! self::release_progress_lock( $lock ) ) { $state = false; } }
+		return $state;
 	}
 
 	public static function handle_discovery() {
@@ -114,16 +261,17 @@ final class TZSEM_Setup_Page {
 		$manual = get_option( TZSEM_Setup_Checklist::MANUAL_OPTION, array() );
 		$detected = TZSEM_Setup_Checklist::facts();
 		$state    = TZSEM_Setup_Checklist::evaluate( $detected, is_array( $manual ) ? $manual : array() );
-		$consent = TZSEM_Setup_Checklist::stored_opt_in( get_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false ) );
-		$record  = get_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, array() );
-		$record  = TZSEM_Setup_Checklist::record( $consent, is_array( $record ) ? $record : array(), $state['steps'], time() );
-		if ( $consent ) { update_option( TZSEM_Setup_Checklist::PROGRESS_OPTION, $record, false ); }
+		$progress_state = self::progress_state( $state['steps'] );
+		$consent = false !== $progress_state && $progress_state[0];
+		$record = false !== $progress_state ? $progress_state[1] : array();
+		if ( ( 'progress_cleared' === $notice && ( false === $progress_state || $consent || $progress_state[2] ) ) ||
+			 ( 'progress_on' === $notice && ! $consent ) || ( 'progress_off' === $notice && ( false === $progress_state || $consent ) ) ) { $notice = 'progress_unverified'; }
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Get started', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
 		// Issue #558: show a readable message for each result code, never the raw code. Unknown codes show nothing.
 		$messages = self::notice_messages();
 		if ( isset( $messages[ $notice ] ) ) {
-			$class = 'bad_request' === $notice ? 'notice-error' : 'notice-success';
+			$class = in_array( $notice, array( 'bad_request', 'progress_unverified' ), true ) ? 'notice-error' : 'notice-success';
 			echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible" role="status"><p>' . esc_html( $messages[ $notice ] ) . '</p></div>';
 		}
 
@@ -172,17 +320,22 @@ final class TZSEM_Setup_Page {
 		echo '<p><button class="button" type="submit">' . esc_html__( 'Save', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
 
 		echo '<h2>' . esc_html__( 'Setup progress records', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
-		echo '<p>' . esc_html__( 'If you turn this on, the plugin keeps the date each step was first seen done, on this site only. Nothing is sent anywhere. You can turn it off at any time, and clear the records.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-		echo '<p>' . esc_html( $consent ? __( 'Progress records are on.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Progress records are off. Nothing is recorded.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
-		wp_nonce_field( 'tzsem_setup_consent', '_wpnonce' );
-		echo '<input type="hidden" name="action" value="tzsem_setup_consent"><input type="hidden" name="progress" value="' . esc_attr( $consent ? 'off' : 'on' ) . '">';
-		echo '<button class="button" type="submit">' . esc_html( $consent ? __( 'Turn progress records off', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Turn progress records on', 'titan-zero-scheduling-enquiries-manager' ) ) . '</button></form>';
-		if ( ! empty( $record ) ) {
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block">';
+		echo '<p>' . esc_html__( 'If you turn this on, the plugin keeps the date each step was first seen done, on this site only. Nothing is sent anywhere. You can turn it off at any time, and clear the records. Clearing also turns recording off.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+		if ( false === $progress_state ) {
+			echo '<p>' . esc_html__( 'Current progress records could not be verified. Reload this page before changing the setting.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+		} else {
+			if ( ! $progress_state[3] ) { echo '<p>' . esc_html__( 'Saved progress history could not be read. It has not been changed. Clear the records before starting new recording.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>'; }
+			echo '<p>' . esc_html( $consent ? __( 'Progress records are on.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Progress records are off. Nothing is recorded.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</p>';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
 			wp_nonce_field( 'tzsem_setup_consent', '_wpnonce' );
-			echo '<input type="hidden" name="action" value="tzsem_setup_consent"><input type="hidden" name="progress" value="clear">';
-			echo '<button class="button" type="submit">' . esc_html__( 'Clear the records', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+			echo '<input type="hidden" name="action" value="tzsem_setup_consent"><input type="hidden" name="progress" value="' . esc_attr( $consent ? 'off' : 'on' ) . '">';
+			echo '<button class="button" type="submit">' . esc_html( $consent ? __( 'Turn progress records off', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Turn progress records on', 'titan-zero-scheduling-enquiries-manager' ) ) . '</button></form>';
+			if ( $progress_state[2] ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block">';
+				wp_nonce_field( 'tzsem_setup_consent', '_wpnonce' );
+				echo '<input type="hidden" name="action" value="tzsem_setup_consent"><input type="hidden" name="progress" value="clear">';
+				echo '<button class="button" type="submit">' . esc_html( $consent ? __( 'Turn progress records off and clear the records', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Clear the records', 'titan-zero-scheduling-enquiries-manager' ) ) . '</button></form>';
+			}
 		}
 
 		// Shown only when a progress record exists (issue #367, T3): no record, no measures.

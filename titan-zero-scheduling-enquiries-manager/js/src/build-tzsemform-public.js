@@ -5,7 +5,7 @@
  *   tzsemform-public.src.js         readable copy of the same code (formatted, not minified)
  *
  * The readable code is the output of ../tzsemform-loader-public.php, which concatenates
- * jQuery.stringify.js, jquery.validate.js, tzsem-public-accessibility.js, tzsem-calendar.js,
+ * tzsem-form-json.js, jquery.validate.js, tzsem-public-accessibility.js, tzsem-calendar.js,
  * tzsemform-core-public.jquery.js and every file in tzsemform-public-fields/ (sorted by name).
  * The PHP loader runs in the php CLI with ABSPATH defined so that it needs no WordPress.
  *
@@ -22,7 +22,7 @@ const { minify } = require('terser');
 const JS_DIR = path.resolve(__dirname, '..');
 const BANNER =
 	'/*! Scheduling & Enquiries Manager public form bundle. Generated from js/src/tzsemform-public.src.js ' +
-	'by js/src/build-tzsemform-public.js. See js/src/README.md. */\n';
+	'by js/src/build-tzsemform-public.js. Includes inherited GPLv2 source from Appointment Hour Booking 1.5.98. See THIRD-PARTY-NOTICES.txt and js/src/README.md. */\n';
 
 const checkOnly = process.argv.includes('--check');
 

@@ -31,23 +31,49 @@ final class TZSEM_Enquiry_Triage {
         add_action( 'admin_post_' . self::SETTING_ACTION, array( __CLASS__, 'handle_alert_setting' ) );
     }
 
-    /** Admin-post: saves the urgent-alert opt-in. Capability, nonce and POST are all checked. Off unless ticked. */
+    /** Site-wide mail opt-in belongs to the WordPress administrator, not a generic operational staff role. */
+    public static function can_manage_alert_setting() {
+        return current_user_can( 'manage_options' ) && current_user_can( 'tz_sem_access' );
+    }
+
+    /** Admin-post: saves the administrator's urgent-alert opt-in. Exact POST, POST nonce and value. */
     public static function handle_alert_setting() {
-        if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) {
+        if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
             wp_die( esc_html__( 'POST request required.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
         }
-        if ( ! current_user_can( 'tz_sem_access' ) ) { wp_die( esc_html__( 'You do not have permission to do this.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
-        check_admin_referer( self::SETTING_NONCE, self::SETTING_NONCE_FIELD );
-        $value = TZSEM_Enquiry_Triage_Rules::alert_setting_from_request( sanitize_text_field( wp_unslash( $_POST['urgent_alert'] ?? '0' ) ) );
-        update_option( self::ALERT_OPTION, $value, false );
-        wp_safe_redirect( add_query_arg( array( 'alert_setting_saved' => 1 ), admin_url( 'admin.php?page=' . TZSEM_Admin_Menu::ENQUIRIES ) ) );
+        if ( ! self::can_manage_alert_setting() ) { wp_die( esc_html__( 'You do not have permission to do this.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
+        $nonce = isset( $_POST[self::SETTING_NONCE_FIELD] ) && is_string( $_POST[self::SETTING_NONCE_FIELD] ) ? filter_var( wp_unslash( $_POST[self::SETTING_NONCE_FIELD] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[a-f0-9]{10}\z/' ) ) ) : false; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
+        if ( false === $nonce || ! wp_verify_nonce( $nonce, self::SETTING_NONCE ) ) {
+            wp_die( esc_html__( 'This settings form expired. Reload the Enquiries page.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
+        }
+        $posted = isset( $_POST['urgent_alert'] ) && is_string( $_POST['urgent_alert'] ) ? filter_var( wp_unslash( $_POST['urgent_alert'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[01]\z/' ) ) ) : false;
+        if ( false === $posted ) { wp_die( esc_html__( 'Invalid alert setting.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
+        $value = TZSEM_Enquiry_Triage_Rules::alert_setting_from_request( $posted );
+        $actor = (int) get_current_user_id();
+        try { $revision = bin2hex( random_bytes( 16 ) ); } catch ( Throwable $e ) { $revision = ''; }
+        $record = $actor > 0 && '' !== $revision ? wp_json_encode( array( 'version' => 1, 'enabled' => $value, 'administrator_id' => $actor, 'confirmed_at' => time(), 'revision' => $revision ) ) : false;
+        // One authoritative marker contains both consent and enabled state. The old scalar is never consent.
+        if ( ! is_string( $record ) ) { wp_die( esc_html__( 'The alert setting could not be saved. Reload the Enquiries page and try again.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 503 ) ); }
+        update_option( self::ALERT_ADMIN_OPTION, $record, false );
+        $saved = $record === self::fresh_alert_option( self::ALERT_ADMIN_OPTION );
+        if ( $saved && '0' === $value ) {
+            // A disabled marker takes effect first. Clear the old setting only on this explicit administrator action,
+            // so rollback to an older plugin cannot unknowingly restart the previous scalar opt-in.
+            update_option( self::ALERT_OPTION, '0', false );
+            $saved = '0' === self::fresh_alert_option( self::ALERT_OPTION ) && $record === self::fresh_alert_option( self::ALERT_ADMIN_OPTION );
+        }
+        if ( ! $saved ) { wp_die( esc_html__( 'The alert setting could not be saved. Reload the Enquiries page and try again.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 503 ) ); }
+        // Show the actual current confirmation state after redirect, not a forgeable success query flag.
+        wp_safe_redirect( admin_url( 'admin.php?page=' . TZSEM_Admin_Menu::ENQUIRIES ) );
         exit;
     }
 
-    /** Checkbox form for the urgent-alert opt-in. Escapes all output. */
+    /** Checkbox form for the administrator's urgent-alert opt-in; no staff control or sitewide setting read. */
     public static function alert_setting_html() {
-        $on = '1' === (string) get_option( self::ALERT_OPTION, '0' );
-        return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="tzsem-urgent-alert-setting">'
+        if ( ! self::can_manage_alert_setting() ) { return ''; }
+        $on = false !== self::alert_consent_snapshot();
+        $notice = ! $on && '1' === get_option( self::ALERT_OPTION, '0' ) ? '<p class="description">' . esc_html__( 'Previous alert settings could not be verified as administrator consent. Urgent email alerts are paused until a site administrator confirms this setting again.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>' : '';
+        return $notice . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="tzsem-urgent-alert-setting">'
             . '<input type="hidden" name="action" value="' . esc_attr( self::SETTING_ACTION ) . '" />'
             . wp_nonce_field( self::SETTING_NONCE, self::SETTING_NONCE_FIELD, true, false )
             . '<input type="hidden" name="urgent_alert" value="0" />'
@@ -186,8 +212,34 @@ final class TZSEM_Enquiry_Triage {
         return $result;
     }
 
-    /** Option holding the administrator opt-in for urgent alert email. Off unless set to '1'. */
+    /** Legacy setting retained for compatibility, never accepted as administrator consent by this version. */
     const ALERT_OPTION = 'tz_sem_urgent_alert_enabled';
+    const ALERT_ADMIN_OPTION = 'tzsem_urgent_alert_admin_consent_v1';
+
+    /** Fresh exact option bytes, not persistent/request-cache data or option filters. Null absent; false read failure. */
+    private static function fresh_alert_option( $name ) {
+        if ( ! in_array( $name, array( self::ALERT_ADMIN_OPTION, self::ALERT_OPTION ), true ) ) { return false; }
+        global $wpdb;
+        if ( ! is_object( $wpdb ) || ! isset( $wpdb->options ) ) { return false; }
+        // The current blog's options table is a trusted identifier bound via %i; the name is allowlisted above
+        // and bound via %s. A fresh DB read is required: stale object-cache state must never authorize mail.
+        try { $raw = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, $name ) ); }
+        catch ( Throwable $e ) { return false; }
+        return empty( $wpdb->last_error ) && ( null === $raw || is_string( $raw ) ) ? $raw : false;
+    }
+
+    /** Active administrator consent is exactly the new individual JSON marker, never an old scalar or truthy cast. */
+    private static function alert_consent_snapshot() {
+        $raw = self::fresh_alert_option( self::ALERT_ADMIN_OPTION );
+        if ( ! is_string( $raw ) || strlen( $raw ) > 512 ) { return false; }
+        $record = json_decode( $raw, true );
+        if ( ! is_array( $record ) || count( $record ) !== 5 || 1 !== ( $record['version'] ?? null ) || '1' !== ( $record['enabled'] ?? null ) ||
+            ! is_int( $record['administrator_id'] ?? null ) || $record['administrator_id'] < 1 || ! is_int( $record['confirmed_at'] ?? null ) ||
+            $record['confirmed_at'] < 1 || $record['confirmed_at'] > time() || ! is_string( $record['revision'] ?? null ) || ! preg_match( '/\A[a-f0-9]{32}\z/', $record['revision'] ) ) { return false; }
+        // Only our canonical encoder output is consent; duplicate JSON keys or alternate encodings are not.
+        if ( wp_json_encode( $record ) !== $raw ) { return false; }
+        return $raw;
+    }
 
     /**
      * Sends one admin email for an urgent enquiry when the administrator has opted in and the window allows it.
@@ -196,7 +248,8 @@ final class TZSEM_Enquiry_Triage {
     private static function maybe_alert( $company_id, $enquiry_id, $urgency, array $reasons, $now ) {
         $option_key = 'tz_sem_urgent_alert_last_' . (int) $company_id;
         $last       = get_option( $option_key, null );
-        $decision   = TZSEM_Enquiry_Triage_Rules::alert_decision( '1' === (string) get_option( self::ALERT_OPTION, '0' ), $urgency, null === $last ? null : (int) $last, $now );
+        $consent = self::alert_consent_snapshot();
+        $decision   = TZSEM_Enquiry_Triage_Rules::alert_decision( false !== $consent, $urgency, null === $last ? null : (int) $last, $now );
         if ( ! $decision['send'] ) { return false; }
         $to = sanitize_email( (string) get_option( 'admin_email', '' ) );
         if ( '' === $to || ! is_email( $to ) ) { return false; }
@@ -214,6 +267,11 @@ final class TZSEM_Enquiry_Triage {
             (int) $enquiry_id,
             implode( ', ', $reasons )
         );
+        // Consent may have been revoked or replaced while preparing the notice. Re-read the exact live marker
+        // after reservation, immediately before handoff; a changed marker consumes the attempt but sends nothing.
+        // Already-admitted mail racing a subsequent administrator change cannot be recalled; never auto-retry.
+        $fresh = self::alert_consent_snapshot();
+        if ( false === $fresh || ! hash_equals( $consent, $fresh ) ) { return false; }
         $sent = wp_mail( $to, $subject, $body );
         if ( $sent ) { update_option( $option_key, (int) $now, false ); }
         return (bool) $sent;

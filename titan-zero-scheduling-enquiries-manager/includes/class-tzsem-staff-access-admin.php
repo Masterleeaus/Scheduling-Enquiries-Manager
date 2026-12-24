@@ -38,16 +38,30 @@ final class TZSEM_Staff_Access_Admin {
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- guard() below checks the capability and the nonce first.
+	private static function user_id() {
+		$raw = isset( $_POST['user_id'] ) && is_string( $_POST['user_id'] ) ? filter_var( wp_unslash( $_POST['user_id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[1-9][0-9]*\z/' ) ) ) : false;
+		if ( false === $raw ) { return false; }
+		return filter_var( $raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+	}
+
 	public static function handle_assign() {
 		self::guard( 'tzsem_staff_assign' );
 		$company = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$user_id  = isset( $_POST['user_id'] ) ? absint( wp_unslash( $_POST['user_id'] ) ) : 0;
-		$role     = isset( $_POST['role'] ) ? sanitize_key( wp_unslash( $_POST['role'] ) ) : '';
-		$staff    = isset( $_POST['staff_id'] ) ? sanitize_text_field( wp_unslash( $_POST['staff_id'] ) ) : '';
-		// Checkboxes from the location registry (issue #362). Ids are checked against the registry in TZSEM_Staff_Access::assign.
-		$raw_locs  = isset( $_POST['location_ids'] ) && is_array( $_POST['location_ids'] ) ? wp_unslash( $_POST['location_ids'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each entry is sanitised below.
-		$locations = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', array_filter( (array) $raw_locs, 'is_string' ) ), 'strlen' ) ) );
+		$user_id  = self::user_id();
+		if ( false === $user_id ) { self::back( 'invalid_user_id' ); }
+		$role = isset( $_POST['role'] ) && is_string( $_POST['role'] ) ? filter_var( wp_unslash( $_POST['role'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:company_admin|location_admin|staff|viewer)\z/' ) ) ) : false;
+		if ( false === $role ) { self::back( 'unknown_role' ); }
+		$staff = ! isset( $_POST['staff_id'] ) ? '' : ( is_string( $_POST['staff_id'] ) ? filter_var( wp_unslash( $_POST['staff_id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{0,64}\z/' ) ) ) : false );
+		if ( false === $staff || ( TZSEM_Delegated_Roles::ROLE_STAFF === $role && '' === $staff ) ) { self::back( 'staff_id_required' ); }
+		// Preserve the exact list; a malformed or duplicate item refuses the whole grant.
+		// A company-level role ignores valid location checkboxes as the form says, not malformed lists.
+		$locations = ! isset( $_POST['location_ids'] ) ? array() : ( is_array( $_POST['location_ids'] ) ? wp_unslash( $_POST['location_ids'] ) : false ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- exact list and each identifier are validated below before any store call.
+		if ( ! is_array( $locations ) || array_values( $locations ) !== $locations || count( $locations ) > TZSEM_Location_Registry::MAX_LOCATIONS ) { self::back( 'invalid_location_list' ); }
+		foreach ( $locations as $location ) {
+			if ( ! is_string( $location ) || false === filter_var( $location, FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => TZSEM_Delegated_Roles::ID_PATTERN ) ) ) ) { self::back( 'invalid_location_id' ); }
+		}
+		if ( count( array_unique( $locations ) ) !== count( $locations ) ) { self::back( 'invalid_location_id' ); }
 		$grant = array(
 			'company_id'   => $company,
 			'user_id'      => $user_id,
@@ -64,8 +78,11 @@ final class TZSEM_Staff_Access_Admin {
 		self::guard( 'tzsem_staff_revoke' );
 		$company  = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$user_id  = isset( $_POST['user_id'] ) ? absint( wp_unslash( $_POST['user_id'] ) ) : 0;
-		$location = isset( $_POST['location_id'] ) ? sanitize_text_field( wp_unslash( $_POST['location_id'] ) ) : '';
+		$user_id  = self::user_id();
+		if ( false === $user_id ) { self::back( 'invalid_user_id' ); }
+		// The empty ID is intentional for the explicit all-locations revoke control only.
+		$location = isset( $_POST['location_id'] ) && is_string( $_POST['location_id'] ) ? filter_var( wp_unslash( $_POST['location_id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{0,64}\z/' ) ) ) : false;
+		if ( false === $location ) { self::back( 'invalid_location_id' ); }
 		$result   = TZSEM_Staff_Access::revoke( $company, get_current_user_id(), true, $user_id, $location, time() );
 		self::back( $result['ok'] ? 'revoked' : $result['code'] );
 	}
@@ -73,7 +90,10 @@ final class TZSEM_Staff_Access_Admin {
 
 	private static function guard( $action ) {
 		if ( ! current_user_can( self::CAP ) ) { wp_die( esc_html__( 'You do not have permission to change staff access.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
-		check_admin_referer( $action, '_wpnonce' );
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false;
+		if ( 'POST' !== $method ) { wp_die( esc_html__( 'Submit the staff access form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) ); }
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? filter_var( wp_unslash( $_POST['_wpnonce'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{1,128}\z/' ) ) ) : false;
+		if ( false === $nonce || ! wp_verify_nonce( $nonce, $action ) ) { wp_die( esc_html__( 'This staff access form expired.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
 	}
 
 	/** Name and id of a granted location. A grant at an id that is no longer registered is flagged, not hidden (issue #362). */

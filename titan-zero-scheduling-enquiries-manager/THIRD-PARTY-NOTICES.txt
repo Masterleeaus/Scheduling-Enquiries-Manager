@@ -35,8 +35,7 @@ Summary
   jQuery UI Cupertino theme CSS      1.14.2                         MIT or GPLv2     css/cupertino/jquery-ui-1.8.20.custom.css
   jQuery UI date picker languages    1.8.20 (inherited, unchanged) MIT or GPLv2     js/languages/jquery.ui.datepicker-*.js (59 files)
   rrule                              2.8.1                          BSD-3-Clause    tzsem-calendar/js/rrule.js
-  jQuery.stringify helper            from Appointment Hour Booking  GPLv2           js/jQuery.stringify.js
-                                     1.5.98
+  Historical jQuery.stringify helper RETIRED: not shipped; see section 6.
   Calendar and form builder scripts  from Appointment Hour Booking  GPLv2           see section 7
                                      1.5.98
   Build tools (not shipped)          prettier 3.9.10,               MIT, BSD-2-      js/src/ (see section 8)
@@ -232,15 +231,20 @@ The Microsoft tslib helper block (tslib.es6.js, header "Copyright (c) Microsoft 
 is under a permissive licence: permission to use, copy, modify and distribute with or without fee,
 with no warranty. That licence is printed in the block itself, which keeps the copyright notice.
 
-6. JQUERY.STRINGIFY HELPER (js/jQuery.stringify.js)
+6. HISTORICAL JQUERY.STRINGIFY HELPER (retired 2026-12-24)
 ---------------------------------------------------
-Origin: Appointment Hour Booking 1.5.98 by CodePeople. The file is js/jQuery.stringify.js in
+The earlier helper and executable duplicates were removed from the current package. The replacement
+js/tzsem-form-json.js is independently written for the form-model data contract and delegates JSON
+encoding to native JSON.stringify; both static and dynamic builders use it. Historical provenance
+remains below and in the repository history, not a claim about the retired code's original rights.
+Historical origin: Appointment Hour Booking 1.5.98 by CodePeople. The file is js/jQuery.stringify.js in
   the WordPress.org package appointment-hour-booking.1.5.98.zip, SHA-256
   754d42504b19c3df8e4405afb139c66811b785dd833e89f30a96bdf5ba174bc4 (checked 2026-10-14).
   Project: https://wordpress.org/plugins/appointment-hour-booking/
-Licence: GPLv2, the plugin's licence (LICENSE.txt). The upstream plugin header and readme.txt
-  declare "GPLv2". The upstream file carries no licence notice of its own.
-Changes here: the jQuery alias is renamed from fbuilderjQuery to tzsemformjQuery on three lines
+Historical licence declaration: the upstream plugin header and readme.txt declare "GPLv2"
+  (LICENSE.txt). The helper carried no separate licence notice; its ultimate original rights
+  were not independently verified. This retired code is not in the current package.
+Historical changes: the jQuery alias is renamed from fbuilderjQuery to tzsemformjQuery on three lines
   (the alias line, the ready call and the closing argument), and a header comment was added.
   No other code was changed.
 Lineage, probable and not stated by upstream: the serialiser core is close to the SitePoint
@@ -281,7 +285,7 @@ Other inherited files:
   - js/tzsemform-admin-fields/*.js and js/tzsemform-core-*.jquery.js: renamed from the upstream
     js/fields-admin/ folder and js/fbuilder-pro-*.jquery.js. Their content was not compared line
     by line in this pass.
-  - js/jquery.validate.js: see section 3. js/jQuery.stringify.js: see section 6.
+  - js/jquery.validate.js: see section 3. Historical js/jQuery.stringify.js: retired, see section 6.
   - js/chart.js: replaced by Chart.js 4.6.1, see section 2.
   - captcha/captcha.php: rewritten as an adapter for includes/class-tzsem-captcha.php. The file
     has no licence line of its own and is covered by the plugin licence (GPLv2).
@@ -290,7 +294,7 @@ Other inherited files:
     differs by one comment line. The four images in tzsem-calendar/css/images differ (binary).
     Common.js, jquery.alert.js and jquery.calendar.js differ (see section 7 above).
 
-Comparison of the plugin with the 1.5.98 package (same path, compared byte for byte, 2026-11-15):
+Historical comparison of the plugin with the 1.5.98 package (same path, compared byte for byte, 2026-11-15):
   - 92 files are identical.
   - 52 files have changed content. The count of changed text lines (diff output) is largest in:
     tzsem-calendar/js/jquery.calendar.js (2,347), js/jquery.validate.js (1,798), changelog.txt (1,734),
@@ -304,10 +308,11 @@ Comparison of the plugin with the 1.5.98 package (same path, compared byte for b
     INHERITED-FILE-CHANGES.txt in the plugin root. In summary: 100 upstream files were renamed
     and changed (each pair is listed there with its changed-line count), 19 were renamed and kept
     identical, and 218 were removed from the plugin (listed there by path).
-  - Each changed inherited file carries a notice on its first line stating that it was changed
-    from Appointment Hour Booking 1.5.98 and that the changes are listed in this file. The nine
-    binary images and three files that already had an equivalent local-changes block are the
-    exceptions, as recorded in INHERITED-FILE-CHANGES.txt.
+  - Changed inherited source files carry file-level attribution notices or equivalent historical
+    local-change blocks. The binary images and the 12 strict JSON template metadata files
+    retain their valid formats; their provenance is recorded in INHERITED-FILE-CHANGES.txt.
+    Regenerated bundles carry a source/build banner and constituent-source attribution. The
+    historical mapping records scope and dates; it is not a claim of independently verified rights.
 
 8. BUILD TOOLS (NOT SHIPPED)
 ----------------------------
@@ -315,7 +320,8 @@ js/src/package.json lists prettier 3.9.10 (MIT) and terser 5.51.2 (BSD-2-Clause)
 used by js/src/build-tzsemform-public.js to regenerate js/tzsemform-public.js. They are not
 loaded by WordPress and are not included in the shipped files. Licences checked on npm on
 2026-10-14. js/tzsemform-public.js (the minified public bundle) contains the code described in
-sections 3 and 6 and the plugin's own files.
+section 3 and the plugin's own files, including the independently written form-model projection.
+Build instructions are in js/src/README.md.
 
 9. PHP LIBRARIES
 ----------------

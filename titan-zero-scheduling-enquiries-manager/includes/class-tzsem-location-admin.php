@@ -42,21 +42,28 @@ final class TZSEM_Location_Admin {
 	}
 
 	private static function text( $key ) {
-		return isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() checks the nonce first.
+		return isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() checks the nonce first.
 	}
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- guard() below checks the capability and the nonce first.
+	private static function location_id() {
+		return isset( $_POST['location_id'] ) && is_string( $_POST['location_id'] ) ? filter_var( wp_unslash( $_POST['location_id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => TZSEM_Delegated_Roles::ID_PATTERN ) ) ) : false;
+	}
+
 	public static function handle_save() {
 		self::guard( 'tzsem_location_save' );
 		$company = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
-		$id   = self::text( 'location_id' );
+		$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? filter_var( wp_unslash( $_POST['mode'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:create|update)\z/' ) ) ) : false;
+		$id   = self::location_id();
+		if ( false === $id ) { self::back( 'invalid_location_id' ); }
 		$name = self::text( 'name' );
-		$tz   = self::text( 'timezone' );
-		$raw  = self::text( 'weekly_hours' );
-		// Optional. Empty or 0 clears it. Anything that is not a whole number is refused by the registry.
-		$hours = '' === $raw ? 0 : ( preg_match( '/^[0-9]{1,3}$/D', $raw ) ? (int) $raw : $raw );
+		$tz   = isset( $_POST['timezone'] ) && is_string( $_POST['timezone'] ) ? filter_var( wp_unslash( $_POST['timezone'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '~\A[A-Za-z]+(?:[/_+-][A-Za-z0-9_+-]+)*\z~' ) ) ) : false;
+		if ( false === $tz ) { self::back( 'invalid_location_timezone' ); }
+		// Only an omitted or deliberately empty/zero number clears the optional hours.
+		$raw = ! isset( $_POST['weekly_hours'] ) ? '' : ( is_string( $_POST['weekly_hours'] ) ? filter_var( wp_unslash( $_POST['weekly_hours'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[0-9]{0,3}\z/' ) ) ) : false );
+		if ( false === $raw ) { self::back( 'invalid_location_weekly_hours' ); }
+		$hours = (int) $raw;
 		if ( 'create' === $mode ) {
 			$result = TZSEM_Location_Store::add( $company, get_current_user_id(), array( 'id' => $id, 'name' => $name, 'timezone' => $tz, 'status' => TZSEM_Location_Registry::STATUS_ACTIVE, 'weekly_hours' => $hours ), time() );
 		} elseif ( 'update' === $mode ) {
@@ -71,8 +78,9 @@ final class TZSEM_Location_Admin {
 		self::guard( 'tzsem_location_status' );
 		$company = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$id     = self::text( 'location_id' );
-		$action = isset( $_POST['status_action'] ) ? sanitize_key( wp_unslash( $_POST['status_action'] ) ) : '';
+		$id     = self::location_id();
+		if ( false === $id ) { self::back( 'invalid_location_id' ); }
+		$action = isset( $_POST['status_action'] ) && is_string( $_POST['status_action'] ) ? filter_var( wp_unslash( $_POST['status_action'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:archive|restore)\z/' ) ) ) : false;
 		if ( ! in_array( $action, array( 'archive', 'restore' ), true ) ) { self::back( 'unknown_action', $id ); }
 		if ( 'archive' === $action && self::grants_using( $company, $id ) > 0 ) { self::back( 'location_in_use', $id ); }
 		$status = 'archive' === $action ? TZSEM_Location_Registry::STATUS_ARCHIVED : TZSEM_Location_Registry::STATUS_ACTIVE;
@@ -83,7 +91,10 @@ final class TZSEM_Location_Admin {
 
 	private static function guard( $action ) {
 		if ( ! current_user_can( self::CAP ) ) { wp_die( esc_html__( 'You do not have permission to change locations.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
-		check_admin_referer( $action, '_wpnonce' );
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false;
+		if ( 'POST' !== $method ) { wp_die( esc_html__( 'Submit the location form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) ); }
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? filter_var( wp_unslash( $_POST['_wpnonce'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{1,128}\z/' ) ) ) : false;
+		if ( false === $nonce || ! wp_verify_nonce( $nonce, $action ) ) { wp_die( esc_html__( 'This location form expired.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
 	}
 
 	/** Number of stored staff grants that name this location. */

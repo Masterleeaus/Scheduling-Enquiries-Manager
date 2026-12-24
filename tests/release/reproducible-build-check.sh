@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Issue #3 gate: the free plugin ZIP is reproducible and carries no development files.
-# Builds the package twice with tools/release/build-zip.sh and compares SHA-256, then checks that
+# Builds under UTC and Melbourne time with tools/release/build-zip.sh and compares SHA-256, then checks that
 # scripts/build-package.sh gives the same archive.
 # Run from anywhere: bash tests/release/reproducible-build-check.sh
 set -euo pipefail
@@ -10,8 +10,8 @@ plugin="$root/titan-zero-scheduling-enquiries-manager"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-bash "$root/tools/release/build-zip.sh" "$plugin" "$work/first.zip" >/dev/null
-bash "$root/tools/release/build-zip.sh" "$plugin" "$work/second.zip" >/dev/null
+TZ=UTC bash "$root/tools/release/build-zip.sh" "$plugin" "$work/first.zip" >/dev/null
+TZ=Australia/Melbourne bash "$root/tools/release/build-zip.sh" "$plugin" "$work/second.zip" >/dev/null
 
 first="$(sha256sum "$work/first.zip" | cut -d' ' -f1)"
 second="$(sha256sum "$work/second.zip" | cut -d' ' -f1)"
@@ -19,10 +19,10 @@ if [ "$first" != "$second" ]; then
 	echo "FAIL two builds differ: $first vs $second"
 	exit 1
 fi
-echo "PASS two builds identical: $first"
+echo "PASS two builds identical across UTC and Australia/Melbourne: $first"
 
 # The documented release script must give the very archive CI tests (#543): same bytes, same hash.
-bash "$root/scripts/build-package.sh" "$work/package" >/dev/null
+TZ=Australia/Melbourne bash "$root/scripts/build-package.sh" "$work/package" >/dev/null
 packaged="$(sha256sum "$work"/package/*.zip | cut -d' ' -f1)"
 if [ "$packaged" != "$first" ]; then
 	echo "FAIL scripts/build-package.sh and tools/release/build-zip.sh differ: $packaged vs $first"

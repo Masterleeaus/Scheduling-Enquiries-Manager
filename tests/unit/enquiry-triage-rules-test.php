@@ -239,6 +239,24 @@ t_check( 'quote rule can move quote to enquiry queue', 'enquiry_queue' === $quot
 $held_rule = $R::evaluate( $spam_text, 'x@example.com', 'ip9', $NOW, array(), null, 2026, array( 'booking' => 'enquiry_queue', 'general' => 'enquiry_queue' ) );
 t_check( 'spam hold cannot be routed away by rule', 'spam_review' === $held_rule['route'] && true === $held_rule['spam']['hold'] );
 t_check( 'routing is deterministic with rules', $cancel_rule === $R::evaluate( 'Please cancel my booking', 'a@x.com', '', $NOW, array(), null, 2026, $rules ) );
+// Malformed legacy option entries must never emit a PHP warning, throw, or run object string conversion.
+$throwing_route = new class { public function __toString() { throw new RuntimeException( 'unexpected route coercion' ); } };
+$bad_routes = array( array( 'enquiry_queue' ), (object) array( 'queue' => 'enquiry_queue' ), $throwing_route, true, 1, null );
+set_error_handler( static function ( $severity, $message, $file, $line ) { throw new ErrorException( $message, 0, $severity, $file, $line ); }, E_WARNING | E_NOTICE );
+try {
+    foreach ( $bad_routes as $value ) {
+        $ok = false;
+        try {
+            $malformed = array( 'quote' => $value );
+            $ordinary = $R::evaluate( 'Quote for gutter cleaning', 'a@x.com', '', $NOW, array(), null, 2026, $malformed );
+            $spam_result = $R::evaluate( $spam_text, 'x@example.com', 'ip9', $NOW, array(), null, 2026, array( 'booking' => $value, 'general' => $value ) );
+            $ok = null === $R::route_for_intent( 'quote', $malformed ) && 'quote_review' === $ordinary['route'] && 'quote' === $ordinary['primary_intent'] &&
+                'spam_review' === $spam_result['route'] && true === $spam_result['spam']['hold'];
+        } catch ( Throwable $e ) { $ok = false; }
+        t_check( 'malformed nested route falls back without warning/coercion and preserves spam hold: ' . gettype( $value ), $ok );
+    }
+} finally { restore_error_handler(); }
+
 
 // Offline and no hosted call: the rules file must not reach any network or remote API.
 $src = file_get_contents( dirname( __DIR__, 2 ) . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-enquiry-triage-rules.php' );

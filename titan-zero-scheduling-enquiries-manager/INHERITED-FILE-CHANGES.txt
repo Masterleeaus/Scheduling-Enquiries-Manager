@@ -347,3 +347,7 @@ C. REMOVED FROM THE PLUGIN (upstream path, no counterpart found by content or na
   mv/js/multiview.public.js
   mv/js/repeat.js
   mv/js/widget.admin.js
+
+2026-12-24: The historical jQuery.stringify source and its embedded executable duplicates were
+retired from the current package. Historical mapping above is preserved; see THIRD-PARTY-NOTICES.txt
+section 6 for provenance and the independently written form-model JSON replacement.

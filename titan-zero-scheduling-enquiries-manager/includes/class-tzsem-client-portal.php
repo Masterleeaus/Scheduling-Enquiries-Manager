@@ -492,12 +492,15 @@ final class TZSEM_Client_Portal {
         // 'sent' notice as every other request, so the limit does not reveal anything about accounts.
         $remote  = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) );
         $ip_key  = self::token_key( self::IP_THROTTLE_PREFIX, md5( $remote ) );
-        $ip_hits = (int) get_transient( $ip_key );
-        if ( $ip_hits >= self::IP_LIMIT ) {
+        // Upgrade conservatively holds all remaining attempts while any legacy counter exists (at most
+        // its original 600-second lifetime). Never extend it, coerce malformed values, or reset a capped IP.
+        // WordPress returns false for absent/expired transients; the old writer stored only positive counts.
+        // This read is compatibility-only. All new claims use the atomic inactivity counter below.
+        require_once __DIR__ . '/class-tzsem-rate-limit.php';
+        if ( false !== get_transient( $ip_key ) || ! TZSEM_Rate_Limit::allow_inactivity( $ip_key, self::IP_LIMIT, self::IP_WINDOW ) ) {
             wp_safe_redirect( add_query_arg( self::PARAM_NOTICE, 'sent', self::portal_url() ) );
             exit;
         }
-        set_transient( $ip_key, $ip_hits + 1, self::IP_WINDOW );
 
         $raw_email = isset( $_POST['email'] ) ? sanitize_email( tzsem_request_text( 'post', 'email' ) ) : '';
         $email     = TZSEM_Customer_Cancellation::normalize_email( $raw_email );
@@ -508,7 +511,6 @@ final class TZSEM_Client_Portal {
 
         // One sign-in email per address per THROTTLE_TTL. The claim is one atomic statement, so parallel posts
         // for one address cannot each send an email.
-        require_once __DIR__ . '/class-tzsem-rate-limit.php';
         $throttle = self::token_key( self::THROTTLE_PREFIX, md5( $email ) );
         if ( TZSEM_Rate_Limit::allow( $throttle, 1, self::THROTTLE_TTL ) ) {
             $token = self::issue_login_link( $email );

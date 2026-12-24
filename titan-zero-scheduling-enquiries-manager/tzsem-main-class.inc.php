@@ -1,4 +1,6 @@
 <?php
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, cp-main-class.inc.php. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
+
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned custom tables. Direct queries are intentional: caching these results would serve stale bookings. Values are bound with prepare() or %i placeholders; queries built from fragments are reviewed where marked.
 
@@ -779,7 +781,7 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
             else                
             {
                 wp_enqueue_script( $this->prefix.'_builder_script',
-                     plugins_url('js/tzsemform-public.js', __FILE__), $js_dependencies, (string) filemtime(__DIR__.'/js/tzsemform-public.js'), true );
+                     plugins_url('js/tzsemform-public.js', __FILE__), $js_dependencies, (string) filemtime(__DIR__.'/js/tzsemform-public.js').'-form-json-1', true );
             }
             
             
@@ -1177,7 +1179,7 @@ class TZSEM_SchedulingPlugin extends TZSEM_BOOK_BaseClass {
             else
             {
                 wp_enqueue_script( $this->prefix.'_builder_script',
-                      plugins_url('js/tzsemform-public.js', __FILE__),array("jquery","jquery-ui-core","jquery-ui-datepicker","jquery-ui-widget","jquery-ui-position","jquery-ui-tooltip"), '1.0.0', true );
+                      plugins_url('js/tzsemform-public.js', __FILE__),array("jquery","jquery-ui-core","jquery-ui-datepicker","jquery-ui-widget","jquery-ui-position","jquery-ui-tooltip"), (string) filemtime(__DIR__.'/js/tzsemform-public.js').'-form-json-1', true );
             }    
 
             $forms = $this->getThisUserForms();
@@ -1294,7 +1296,8 @@ public function render_form_admin( $atts ) {
             {
                 // Papa Parse 5.7.0 (MIT) provides Papa.parse for CSV import; the builder bundle no longer embeds it.
                 wp_enqueue_script($this->prefix.'_papaparse', plugins_url('js/tzsemform-admin-fields/00_jquery.parse.min.js', __FILE__), array(), '5.7.0', true);
-                wp_enqueue_script($this->prefix.'_builder_script', plugins_url('js/tzsemform-admin.js', __FILE__), array("jquery","jquery-ui-core","jquery-ui-sortable","jquery-ui-tabs","jquery-ui-droppable","jquery-ui-button","jquery-ui-datepicker", $this->prefix.'_papaparse'), '1.0.0', true);
+                wp_enqueue_script($this->prefix.'_form_json', plugins_url('js/tzsem-form-json.js', __FILE__), array('jquery'), (string) filemtime(__DIR__.'/js/tzsem-form-json.js'), true);
+                wp_enqueue_script($this->prefix.'_builder_script', plugins_url('js/tzsemform-admin.js', __FILE__), array("jquery","jquery-ui-core","jquery-ui-sortable","jquery-ui-tabs","jquery-ui-droppable","jquery-ui-button","jquery-ui-datepicker", $this->prefix.'_papaparse', $this->prefix.'_form_json'), (string) filemtime(__DIR__.'/js/tzsemform-admin.js'), true);
             }
                 
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request value used for display or routing; this code path changes no state.

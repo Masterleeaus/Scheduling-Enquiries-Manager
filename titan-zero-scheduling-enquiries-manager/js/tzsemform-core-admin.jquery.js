@@ -1,3 +1,4 @@
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, js/fbuilder-pro-admin.jquery.js. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
 	$.tzsemform[ 'typeList' ] = [];
 	$.tzsemform[ 'categoryList' ] = [];
 	$.tzsemform[ 'controls' ] = {};
@@ -584,8 +585,7 @@
 		    },
 		    saveData:function(f)
 			{
-                var itemsStringified   = $.stringifyXX( items ),
-                    theFormStringified = $.stringifyXX( theForm ),
+                var itemsStringified, theFormStringified,
                     errorTxt = 'The entered data includes invalid characters. Please, if you are copying and pasting from another platform, be sure the data not include invalid characters.',
                     str;
                 
@@ -596,11 +596,15 @@
                 }
                 
                 try{
+                    itemsStringified = $.stringifyXX( items );
+                    theFormStringified = $.stringifyXX( theForm );
                     if( $.parseJSON( itemsStringified ) != null && $.parseJSON( theFormStringified ) != null )
                     {
                         str = "["+ itemsStringified +",["+ theFormStringified +"]]";
                         $( "#"+f ).val( str );
                         $( "#form_structure_crc" ).val( str.length );
+                        global_varible_save_data = true;
+                        return true;
                     }
                     else
                     {
@@ -613,6 +617,7 @@
                 }
                 
                 global_varible_save_data = true;
+                return false;
 		    },
 		    loadData:function(form_structure, available_templates)
 			{

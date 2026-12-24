@@ -182,6 +182,17 @@ run_loc locverify 1
 #     journeys used, so the seeded data must survive real customer activity as well.
 if [ "$E2E" = 1 ]; then
   say "--- end to end on the upgraded site ($NEW_VER, upgraded from $OLD_VER)"
+  if [ "${TZSEM_FULL_FREE_ACCEPTANCE:-0}" = 1 ]; then
+    # The full disposable candidate uses explicit queue workers; keep background cron
+    # from racing the pending-event, receipt-failure and lease-recovery assertions.
+    [[ "$WORK/wp" =~ ^/tmp/tzsem-upg\.[[:alnum:]]+/wp$ && ! -L "$WORK/wp" ]] || { say "FAIL [upgraded] invalid disposable cron scope"; exit 1; }
+    CONFIG_PATH="$($WP_CLI --allow-root --path="$WORK/wp" config path)" || { say "FAIL [upgraded] missing fixture config path"; exit 1; }
+    [[ "$CONFIG_PATH" = "$WORK/wp/wp-config.php" && -f "$CONFIG_PATH" && ! -L "$CONFIG_PATH" && "$(realpath -e "$CONFIG_PATH")" = "$CONFIG_PATH" ]] || { say "FAIL [upgraded] invalid disposable config path"; exit 1; }
+    if $WP_CLI --allow-root --path="$WORK/wp" config has DISABLE_WP_CRON --type=constant >/dev/null 2>&1; then say "FAIL [upgraded] unexpected preexisting cron configuration"; exit 1; fi
+    $WP_CLI --allow-root --path="$WORK/wp" --skip-plugins --skip-themes eval 'if ( defined( "DISABLE_WP_CRON" ) ) { exit(1); }' || { say "FAIL [upgraded] cron constant not initially absent"; exit 1; }
+    $WP_CLI --allow-root --path="$WORK/wp" config set DISABLE_WP_CRON true --raw >/dev/null || { say "FAIL [upgraded] could not isolate background cron"; exit 1; }
+    $WP_CLI --allow-root --path="$WORK/wp" --skip-plugins --skip-themes eval 'if ( ! defined( "DISABLE_WP_CRON" ) || true !== DISABLE_WP_CRON ) { exit(1); }' || { say "FAIL [upgraded] background cron readback"; exit 1; }
+  fi
   ( cd "$WORK/wp" && PHP_CLI_SERVER_WORKERS=4 exec php -S "127.0.0.1:$E2E_PORT" -t "$WORK/wp" ) > "$WORK/server.log" 2>&1 < /dev/null &
   SERVER_PID=$!
   code=""
@@ -197,6 +208,11 @@ if [ "$E2E" = 1 ]; then
       tee -a "$LOG" < "$WORK/e2e.out"
       if [ "$rc" -ne 0 ] && ! grep -q '^FAIL ' "$WORK/e2e.out"; then say "FAIL [upgraded] $script -- exit status $rc with no FAIL line"; fi
     done
+    if [ "${TZSEM_FULL_FREE_ACCEPTANCE:-0}" = 1 ]; then
+      [ -r "$WORK/server.log" ] || { say "FAIL [upgraded] missing HTTP fixture server log"; exit 1; }
+      if grep -Fq 'POST /wp-cron.php?doing_wp_cron=' "$WORK/server.log"; then say "FAIL [upgraded] unsolicited background WP-Cron in deterministic HTTP fixture"; exit 1; fi
+      say "PASS [upgraded] deterministic HTTP fixture had no unsolicited background WP-Cron"
+    fi
     if [ "${UPGRADE_CANDIDATE_BROWSER:-0}" = 1 ]; then
       if [ -z "$CANDIDATE_ZIP_SHA" ] || [ -z "${NEW_PLUGIN_ZIP:-}" ]; then
         say "FAIL [upgraded] candidate browser journey requires NEW_PLUGIN_ZIP"
@@ -227,6 +243,13 @@ if [ "$E2E" = 1 ]; then
     fi
   fi
   if [ -n "$SERVER_PID" ]; then pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""; fi
+  if [ "${TZSEM_FULL_FREE_ACCEPTANCE:-0}" = 1 ]; then
+    [[ "$($WP_CLI --allow-root --path="$WORK/wp" config path)" = "$CONFIG_PATH" && -f "$CONFIG_PATH" && ! -L "$CONFIG_PATH" && "$(realpath -e "$CONFIG_PATH")" = "$CONFIG_PATH" ]] || { say "FAIL [upgraded] disposable config path changed"; exit 1; }
+    $WP_CLI --allow-root --path="$WORK/wp" config delete DISABLE_WP_CRON >/dev/null || { say "FAIL [upgraded] remove temporary cron configuration"; exit 1; }
+    if $WP_CLI --allow-root --path="$WORK/wp" config has DISABLE_WP_CRON --type=constant >/dev/null 2>&1; then say "FAIL [upgraded] temporary cron configuration retained"; exit 1; fi
+    $WP_CLI --allow-root --path="$WORK/wp" --skip-plugins --skip-themes eval 'if ( defined( "DISABLE_WP_CRON" ) ) { exit(1); }' || { say "FAIL [upgraded] cron constant not restored absent"; exit 1; }
+    say "PASS [upgraded] temporary deterministic cron configuration restored absent"
+  fi
 fi
 
 # 4. Downgrade back to the old folder: the same data must still read.

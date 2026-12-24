@@ -26,7 +26,7 @@ grep -Fqx "socket=$socket" "$TZSEM_FULL_MYSQL_DEFAULTS"
 grep -Fqx 'protocol=socket' "$TZSEM_FULL_MYSQL_DEFAULTS"
 wp_cases=('quote-request-share-wp-tests.php:quote-request-share-wp' 'booking-uploads-wp-tests.php:booking-uploads-wp' 'portal-csrf-wp-tests.php:portal-csrf-wp' 'portal-identity-erasure-wp-tests.php:portal-identity-erasure-wp' 'portal-session-switch-tests.php:portal-session-switch-tests' 'local-privacy-wp-tests.php:local-privacy-wp' 'booking-report-runtime-tests.php:booking-report-runtime' 'report-outcomes-runtime-tests.php:report-outcomes-runtime' 'faq-answers-admin-wp-tests.php:faq-answers-admin-wp')
 http_cases=('booking-uploads-http-tests.sh:booking-uploads-http' 'portal-cache-http-tests.sh:portal-cache-http')
-for item in "${wp_cases[@]}" "${http_cases[@]}" booking-uploads-http-fixture.php free-local-ops-egress-check.php full-free-report-csv-browser.cjs smart-setup-browser.cjs screen-check.cjs debug-log-report.php; do
+for item in "${wp_cases[@]}" "${http_cases[@]}" booking-uploads-http-fixture.php free-local-ops-egress-check.php full-free-report-csv-browser.cjs setup-optin-browser.cjs smart-setup-browser.cjs screen-check.cjs debug-log-report.php; do
   [[ -f "$here/${item%%:*}" ]] || { echo "FAIL [$CANDIDATE_STAGE] required suite missing: ${item%%:*}"; exit 1; }
 done
 tmp=$(mktemp -d /tmp/tzsem-full.XXXXXX); clone="$tmp/wp"; mkdir "$clone"; id=$(openssl rand -hex 6)
@@ -164,6 +164,20 @@ grep -q '^PASS free-local-egress: no hosted AI, pairing, plan check or suite-own
 report_egress local-smart-privacy
 TZSEM_OFFLINE_BROWSER=1 WP_URL="$url" TZSEM_SETUP_ADMIN="$admin" TZSEM_SETUP_PASS="$pass" TZSEM_REPORT_READER="tzsem-reader-$id" node "$here/full-free-report-csv-browser.cjs"
 report_egress report-browser
+# Source-owned Get started consent/clear regression: no request interception in the measured mode.
+setup_optin_log="$tmp/setup-optin-browser.log"
+TZSEM_OFFLINE_BROWSER=1 WP_URL="$url" TZSEM_SETUP_ADMIN="$admin" TZSEM_SETUP_PASS="$pass" node "$here/setup-optin-browser.cjs" | tee "$setup_optin_log"
+for marker in \
+  'PASS fresh no-JS owner sees progress and discovery off and no hosted discovery link' \
+  'PASS real nonce POST + redirect/reload persists explicit progress consent and local measures' \
+  'PASS actual discovery POST + redirect/reload persists owner opt-in and local contextual link' \
+  'PASS owner opt-out persists and hides measures/discovery; old record remains for deliberate clear' \
+  'PASS clear while off stays empty after redirect/reload and retains actual manual checklist' \
+  'PASS clear while on expressly stops recording and history stays empty on new GET, no JavaScript' \
+  'PASS setup opt-in browser made zero external requests (observed, not blocked)'; do
+  grep -Fxq "$marker" "$setup_optin_log"
+done
+report_egress setup-optin-browser
 # Reset only the isolated clone company's wizard so both stages exercise all
 # steps. Use the production company-scoped option API, not obsolete global keys.
 wpc eval 'if (!class_exists("TZSEM_Scoped_Store") || TZSEM_Scoped_Store::company_id() < 1) { throw new RuntimeException("Missing fixture company"); } foreach (array("tz_sem_setup_draft", "tz_sem_setup_done", "tzsem_quick_setup_v1") as $key) { TZSEM_Scoped_Store::delete($key); if (null !== TZSEM_Scoped_Store::get($key, null)) { throw new RuntimeException("Fixture wizard reset failed"); } }' --user="$admin_id"

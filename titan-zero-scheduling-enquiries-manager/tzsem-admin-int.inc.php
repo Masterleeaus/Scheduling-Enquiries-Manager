@@ -1,4 +1,6 @@
 <?php
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, cp-admin-int.inc.php. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
+
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned custom tables. Direct queries are intentional: caching these results would serve stale bookings. Values are bound with prepare() or %i placeholders; queries built from fragments are reviewed where marked.
 
@@ -40,7 +42,7 @@ wp_register_style( 'tzsem-admin-int-inline', false, array(), '2.0.1' );
 wp_enqueue_style( 'tzsem-admin-int-inline' );
 wp_add_inline_style( 'tzsem-admin-int-inline', '.width50 { width:48% ! important;}' . 'h3.hndle.tzsem-hndle-compact{padding-top:5px;padding-bottom:5px;}' . 'input.button.tzsem-action-right{float:right;margin-right:10px;}' . '.tzsem-hint-small{font-size:10px;color:#a4acba;}' );
 
-wp_enqueue_script( 'tzsem-admin-int', plugins_url( 'js/inline/admina-admin-int.js', __FILE__ ), array( 'jquery', 'jquery-ui-core', 'jquery-ui-sortable', 'jquery-ui-tabs', 'jquery-ui-draggable', 'jquery-ui-droppable', 'jquery-ui-button', 'jquery-ui-datepicker' ), '2.0.1', true );
+wp_enqueue_script( 'tzsem-admin-int', plugins_url( 'js/inline/admina-admin-int.js', __FILE__ ), array( 'jquery', 'jquery-ui-core', 'jquery-ui-sortable', 'jquery-ui-tabs', 'jquery-ui-draggable', 'jquery-ui-droppable', 'jquery-ui-button', 'jquery-ui-datepicker' ), '2.0.1-form-json-1', true );
 wp_localize_script( 'tzsem-admin-int', 'tzsemAdminIntData', array(
     'builderUrl' => esc_url_raw( add_query_arg( 'tz_sem_resources', 'admin', home_url( '/' ) ) ),
     'captchaUrl' => esc_url_raw( add_query_arg( array( sanitize_key( $this->prefix . '_captcha' ) => 'captcha', 'inAdmin' => '1' ), home_url( '/' ) ) ),

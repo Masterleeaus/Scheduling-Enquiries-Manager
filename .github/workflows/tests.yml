@@ -555,14 +555,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE=8ff33bf4734b13c65b2e83940f77ca86b6d68a80
+          BASE=1e5cfc5fe1f4757bf82b1143de090b76dec7397e
           test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
-          test "$(git rev-parse "$BASE^{tree}")" = 609dd2b42ab00c938bc0f0915e1827c49f908b0b
+          test "$(git rev-parse "$BASE^{tree}")" = faee31a9a366cbe08d30c349f5d1e2ce7370a929
           test -z "$(git status --porcelain --untracked-files=no)"
           expected=$(printf '%s\n' \
             $'M\t.github/workflows/tests.yml' \
+            $'M\ttests/runtime/answer-box-handoff-browser.cjs' \
+            $'A\ttests/runtime/answer-box-handoff-browser-fixture.php' \
             $'M\ttests/runtime/clean-install-zip.sh' \
             $'A\ttests/runtime/full-free-candidate-acceptance.sh' \
             $'A\ttests/runtime/full-free-report-csv-browser.cjs' \
@@ -575,6 +577,7 @@ jobs:
           test "$actual" = "$expected"
           plugin_tree=$(git rev-parse "$BASE:titan-zero-scheduling-enquiries-manager")
           test "$plugin_tree" = "$(git rev-parse HEAD:titan-zero-scheduling-enquiries-manager)"
+          test "$plugin_tree" = 2f02a16ec717e832b59e0f1af58539d3d26d5243
           printf 'FREE_ACCEPTANCE_PRODUCTION_SOURCE=%s PLUGIN_TREE=%s TEST_SOURCE=%s\n' "$BASE" "$plugin_tree" "$GITHUB_SHA"
       - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
         run: |
@@ -592,6 +595,9 @@ jobs:
           ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
+          if [ "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224 ]; then
+            test "$SHA" = 8cf0ab5882f2890af5b283a00218593470ea0d2ff51279270fffcc773622375b
+          fi
           printf 'FREE_ACCEPTANCE_ZIP_SHA256=%s\n' "$SHA"
           OUTER_UTS="$(readlink /proc/self/ns/uts)"
           OUTER_NET="$(readlink /proc/self/ns/net)"

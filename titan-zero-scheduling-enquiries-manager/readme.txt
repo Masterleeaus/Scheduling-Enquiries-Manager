@@ -44,7 +44,7 @@ Built-in presets contain examples; review services, answers and prices before pu
 
 1. Upload the titan-zero-scheduling-enquiries-manager folder from the submission ZIP to /wp-content/plugins/, or install the plugin from the Plugins screen in WordPress.
 
-   This is a new plugin, not an upgrade. Do not install it over Appointment Hour Booking or an earlier Titan Zero booking plugin; see the FAQ below.
+   For an existing installation, back up the database and plugin files first. Follow the migration FAQ below; do not overwrite unrelated plugins or assume an automatic update across different plugin folders.
 
 2. Activate Titan Zero Scheduling & Enquiries Manager. No other Titan Zero plugin, account or licence key is needed. Bookings, customers, calendars, rules and reports all work on your own site. The SMS and hosted AI features are optional, stay off until you set them up, and are described under External services.
 
@@ -92,9 +92,13 @@ Standalone Free uses no Titan-hosted customer-data processing, telemetry, remote
 
 No. Uninstalling clears the plugin's scheduled tasks and keeps your bookings and settings. It also deletes the calendar invitation files the plugin created. To delete the plugin's tables and settings as well, add define( 'TZ_DELETE_DATA_ON_UNINSTALL', true ) to wp-config.php before you delete the plugin.
 
-= Can I upgrade from Appointment Hour Booking or an earlier Titan Zero booking plugin? =
+= Can I upgrade from an earlier plugin? =
 
-No. Scheduling & Enquiries Manager does not automatically import the bookings, customers or settings of those plugins. It uses its own tables and option names, so the old data stays where it is. There is no import tool in this version. Keep the old plugin until you have what you need from it, then deactivate and remove it. Enter any bookings you still need here by hand.
+Controlled migration from the supported 3.0.128 legacy predecessor package to 3.1.0 has been tested with retained data on fresh disposable copies, including rollback. Back up your site and verify your installed plugin version and folder before deciding how to install; this is not a promise of a WordPress automatic update across different slugs. Appointment Hour Booking and unrelated forks have no automatic import tool. Do not overwrite them or delete their original records.
+
+= Can I accept booking photos? =
+
+Photo-free booking and enquiries work without a photo store. To enable local booking photos, an administrator must configure a dedicated private directory (`TZSEM_PRIVATE_UPLOAD_ROOT`) outside the webroot, WordPress installation and uploads tree, with no public server alias. New photo submissions are refused without verified private storage. Existing public-root photo stores require deliberate migration and verification before use. See the [photo storage, privacy and migration guide](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/blob/8ff33bf4734b13c65b2e83940f77ca86b6d68a80/docs/PHOTO-STORAGE-RELEASE-GATE.md).
 
 = Do my saved booking-form designs still work after upgrading? =
 

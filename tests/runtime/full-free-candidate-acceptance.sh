@@ -26,7 +26,7 @@ grep -Fqx "socket=$socket" "$TZSEM_FULL_MYSQL_DEFAULTS"
 grep -Fqx 'protocol=socket' "$TZSEM_FULL_MYSQL_DEFAULTS"
 wp_cases=('quote-request-share-wp-tests.php:quote-request-share-wp' 'booking-uploads-wp-tests.php:booking-uploads-wp' 'portal-csrf-wp-tests.php:portal-csrf-wp' 'portal-identity-erasure-wp-tests.php:portal-identity-erasure-wp' 'portal-session-switch-tests.php:portal-session-switch-tests' 'local-privacy-wp-tests.php:local-privacy-wp' 'booking-report-runtime-tests.php:booking-report-runtime' 'report-outcomes-runtime-tests.php:report-outcomes-runtime' 'faq-answers-admin-wp-tests.php:faq-answers-admin-wp')
 http_cases=('booking-uploads-http-tests.sh:booking-uploads-http' 'portal-cache-http-tests.sh:portal-cache-http')
-for item in "${wp_cases[@]}" "${http_cases[@]}" booking-uploads-http-fixture.php free-local-ops-egress-check.php full-free-report-csv-browser.cjs setup-optin-browser.cjs smart-setup-browser.cjs screen-check.cjs debug-log-report.php; do
+for item in "${wp_cases[@]}" "${http_cases[@]}" booking-uploads-http-fixture.php free-local-ops-egress-check.php full-free-report-csv-browser.cjs answer-box-handoff-browser.cjs answer-box-handoff-browser-fixture.php setup-optin-browser.cjs smart-setup-browser.cjs screen-check.cjs debug-log-report.php; do
   [[ -f "$here/${item%%:*}" ]] || { echo "FAIL [$CANDIDATE_STAGE] required suite missing: ${item%%:*}"; exit 1; }
 done
 tmp=$(mktemp -d /tmp/tzsem-full.XXXXXX); clone="$tmp/wp"; mkdir "$clone"; id=$(openssl rand -hex 6)
@@ -198,6 +198,32 @@ for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_call
 done
 TZSEM_OFFLINE_BROWSER=1 SCREEN_CHECK_URL="$url" SCREEN_CHECK_USER="$admin" SCREEN_CHECK_PASS="$pass" SCREEN_CHECK_PUBLIC="$public_pages" SCREEN_CHECK_OUT="$tmp/screen" node "$here/screen-check.cjs" | tee "$tmp/screen.log"
 report_egress all-screen-browser
+# Reuse the real public pages and seed one approved local FAQ on this disposable clone only.
+answer_fixture_log="$tmp/answer-box-fixture.log"
+TZSEM_FULL_ANSWER_FIXTURE="$id" TZSEM_FULL_ANSWER_PAGES="$public_pages" wpc eval-file "$here/answer-box-handoff-browser-fixture.php" --user=1 | tee "$answer_fixture_log"
+grep -Fxq 'PASS actual approved FAQ and tracked local handoff pages seeded in private Free clone' "$answer_fixture_log"
+if grep -q '^FAIL ' "$answer_fixture_log"; then exit 1; fi
+for label in ANSWER BOOKING ENQUIRY; do
+  key="TZSEM_${label}_PAGE"
+  [[ "$(grep -c "^$key=" "$answer_fixture_log")" = 1 ]]
+  value=$(sed -n "s/^$key=//p" "$answer_fixture_log")
+  [[ "$value" = "$url/"* && "$value" =~ ^http://127\.0\.0\.1:809[45]/\?page_id=[1-9][0-9]*$ ]]
+  printf -v "$key" '%s' "$value"
+done
+report_egress answer-box-fixture
+answer_browser_log="$tmp/answer-box-browser.log"
+TZSEM_OFFLINE_BROWSER=1 WP_URL="$url" TZSEM_ANSWER_PAGE="$TZSEM_ANSWER_PAGE" TZSEM_BOOKING_PAGE="$TZSEM_BOOKING_PAGE" TZSEM_ENQUIRY_PAGE="$TZSEM_ENQUIRY_PAGE" \
+  node "$here/answer-box-handoff-browser.cjs" | tee "$answer_browser_log"
+for marker in \
+  'PASS no-JavaScript keyboard question submits on same local page and shows approved answer' \
+  'PASS mobile and tablet width without widget overflow' \
+  'PASS uncertain/sensitive question refuses and shows local booking and enquiry handoffs' \
+  'PASS keyboard booking link lands on actual tracked local page' \
+  'PASS keyboard enquiry link lands on actual tracked local page' \
+  'PASS Answer Box made zero external browser requests (observed, not blocked)'; do
+  grep -Fxq "$marker" "$answer_browser_log"
+done
+report_egress answer-box-browser
 unset pass
 grep -Eq '^Summary \(screen-check\): [1-9][0-9]* screens, 0 findings ' "$tmp/screen.log"
 node -e 'const fs=require("node:fs"),r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if (!Array.isArray(r.screens)||!r.screens.length||!Array.isArray(r.findings)||r.findings.length) process.exit(1); console.log("Verified screen report: "+JSON.stringify(r));' "$tmp/screen/screen-check.json"

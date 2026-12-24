@@ -15,15 +15,17 @@ $entry = array( 'question' => 'Do you clean rugs?', 'answer' => 'Yes, disposable
 
 if ( 'seed' === $mode ) {
     faq_fixture_check( 0 === $store->version() && null === get_option( $name, null ), 'fixture collision' );
+    faq_fixture_check( false !== file_put_contents( $signal . '.owned', 'disposable fixture' ), 'fixture ownership marker' );
     $r = $store->save_entry( $entry, 0 );
     faq_fixture_check( ! empty( $r['ok'] ) && 1 === $r['version'], 'seed' );
     faq_fixture_check( false !== file_put_contents( $signal . '.id', $r['id'] ), 'fixture marker' );
     exit;
 }
 if ( 'cleanup' === $mode ) {
-    if ( file_exists( $signal . '.id' ) ) {
+    if ( file_exists( $signal . '.owned' ) ) {
         delete_option( $name );
-        unlink( $signal . '.id' );
+        unlink( $signal . '.owned' );
+        if ( file_exists( $signal . '.id' ) ) { unlink( $signal . '.id' ); }
         if ( file_exists( $signal . '.held' ) ) { unlink( $signal . '.held' ); }
         if ( file_exists( $signal . '.release' ) ) { unlink( $signal . '.release' ); }
     }
@@ -75,6 +77,12 @@ if ( 'cache' === $mode || 'poison-seed' === $mode ) {
     $r = $store->delete_entry( $id, 2 );
     faq_fixture_check( ! empty( $r['ok'] ) && 3 === $r['version'], 'delete' );
     faq_fixture_check( ! $store->entries( true ), 'deleted retained' );
+    exit;
+}
+if ( 'cache-check' === $mode ) {
+    faq_fixture_check( '1' === getenv( 'TZSEM_FAQ_REQUIRE_PERSISTENT' ) && wp_using_ext_object_cache(), 'controlled persistent fixture required' );
+    faq_fixture_check( false === wp_cache_get( $name, 'options' ), 'persistent stale entry was not evicted' );
+    faq_fixture_check( 3 === $store->version() && ! $store->entries( true ), 'delete not visible across worker processes' );
     exit;
 }
 throw new RuntimeException( 'unknown mode' );

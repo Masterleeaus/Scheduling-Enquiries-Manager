@@ -165,6 +165,13 @@ jobs:
           TZSEM_FAQ_TEST_ALLOW: "1"
         run: bash tests/runtime/run-faq-authoritative-concurrency.sh
 
+      - name: FAQ controlled cross-process persistent cache check
+        if: ${{ matrix.php == '8.3' && (matrix.wp == '6.6' || matrix.db == 'mysql:8.0') }}
+        env:
+          TZSEM_FAQ_TEST_ALLOW: "1"
+          TZSEM_FAQ_REQUIRE_PERSISTENT: "1"
+        run: bash tests/runtime/run-faq-authoritative-concurrency.sh
+
       - name: Clean-install AI check (no AI call, no credential prompt)
         run: |
           cd "$WP_DIR"

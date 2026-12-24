@@ -44,6 +44,8 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+require_once __DIR__ . '/class-tzsem-ai-binding-guard.php';
+
 final class TZSEM_AI_Pairing {
 
     const CONTRACT        = 'central-pairing/1';
@@ -142,6 +144,8 @@ final class TZSEM_AI_Pairing {
     }
 
     private static function exchange( $endpoint, $code, $switch_company ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return self::result( 'busy' ); }
+        try {
         $site_id = self::site_id();
         if ( '' === $site_id ) { return self::result( 'site_invalid' ); }
 
@@ -172,6 +176,10 @@ final class TZSEM_AI_Pairing {
             'timeout'     => self::TIMEOUT,
             'redirection' => 0,
         );
+
+        $generation = TZSEM_AI_Binding_Guard::generation( false );
+        if ( '' === $generation ) { return self::result( 'busy' ); }
+        } finally { TZSEM_AI_Binding_Guard::release(); }
 
         try {
             $raw = self::transport( $request );
@@ -215,6 +223,10 @@ final class TZSEM_AI_Pairing {
         // The company always comes from the signed assertion, never from the request that started the pairing.
         // The transport may have outlived its lease. Never save an assertion after another owner request took it.
         if ( ! self::renew_lock() ) { return self::result( 'busy' ); }
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return self::result( 'busy' ); }
+        try {
+        $fresh = TZSEM_AI_Binding_Guard::generation( false );
+        if ( '' === $fresh || ! hash_equals( $generation, $fresh ) || ! hash_equals( $secret, TZSEM_Central_Tenant::provisioned_secret() ) || ! hash_equals( $endpoint, self::endpoint() ) || ! hash_equals( $site_id, self::current_site_id() ) ) { return self::result( 'busy' ); }
         $reassign = $switch_company || TZSEM_Central_Tenant::replaceable( $site_id, time() );
         $v = TZSEM_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time(), $reassign, $endpoint );
         $response_body = '';
@@ -238,6 +250,7 @@ final class TZSEM_AI_Pairing {
             return self::result( 'invalid_response', array( 'reason' => 'endpoint_rejected' ) );
         }
         TZSEM_AI_Connector::revoke_consent(); // a new pairing needs consent again
+        } finally { TZSEM_AI_Binding_Guard::release(); }
         // Read the site's plan from Central now, so the AI Services screen shows it at once. A failure here keeps the
         // pairing: the hourly check tries again, and until then the site stays on the free level.
         if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::refresh(); }

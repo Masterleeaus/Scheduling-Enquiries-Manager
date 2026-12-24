@@ -10,10 +10,16 @@ async function main() {
   const password = process.env.TZSEM_SETUP_PASS;
   assert(base && user && password, 'disposable WordPress fixture credentials are required');
   assert(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'loopback fixture required');
-  const browser = await chromium.launch({headless: true});
+  const offline = process.env.TZSEM_OFFLINE_BROWSER === '1';
+  const nonlocal = [];
+  const browser = await chromium.launch({headless: true, args: offline ? ['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run'] : []});
   try {
     // All three steps are ordinary HTML forms. A no-JS browser must be able to finish them.
     const context = await browser.newContext({javaScriptEnabled: false, viewport: {width: 320, height: 900}});
+    if (offline) context.on('request', request => {
+      const target = new URL(request.url());
+      if (['http:', 'https:'].includes(target.protocol) && target.origin !== new URL(base).origin) nonlocal.push(target.origin);
+    });
     const page = await context.newPage();
     await page.goto(base + '/wp-login.php');
     await page.locator('#user_login').fill(user);
@@ -62,6 +68,7 @@ async function main() {
     await Promise.all([page.waitForNavigation(), setup.getByRole('button', {name:'Save configuration'}).click()]);
     await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
     await verifyStage('Preview and launch');
+    if (offline) assert.deepEqual(nonlocal, [], 'no external browser requests');
     console.log('PASS all smart setup steps saved without JavaScript in disposable installed ZIP');
     await context.close();
   } finally {

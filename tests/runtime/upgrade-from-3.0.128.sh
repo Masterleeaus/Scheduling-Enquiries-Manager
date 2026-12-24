@@ -212,6 +212,19 @@ if [ "$E2E" = 1 ]; then
         fi
       fi
     fi
+    if [ "${TZSEM_FULL_FREE_ACCEPTANCE:-0}" = 1 ]; then
+      if [ -z "$CANDIDATE_ZIP_SHA" ] || [ -z "${NEW_PLUGIN_ZIP:-}" ]; then
+        say "FAIL [upgraded] full installed ZIP acceptance requires NEW_PLUGIN_ZIP"
+      else
+        CANDIDATE_ZIP="$NEW_PLUGIN_ZIP" CANDIDATE_ZIP_SHA="$CANDIDATE_ZIP_SHA" CANDIDATE_STAGE=upgraded \
+          WP_ROOT="$WORK/wp" WP_URL="$TZSEM_RT_URL" WP_CLI="$WP_CLI" \
+          TZSEM_FULL_STAGE_ROOT="$(realpath -e "$WORK/wp")" \
+          bash "$HERE/full-free-candidate-acceptance.sh" > "$WORK/full-free.out" 2>&1
+        rc=$?
+        tee -a "$LOG" < "$WORK/full-free.out"
+        if [ "$rc" -ne 0 ]; then say "FAIL [upgraded] full installed ZIP acceptance exited $rc"; fi
+      fi
+    fi
   fi
   if [ -n "$SERVER_PID" ]; then pkill -P "$SERVER_PID" 2>/dev/null; kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""; fi
 fi

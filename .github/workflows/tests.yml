@@ -3,8 +3,14 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, verify/free-installed-acceptance-20261224]
   workflow_dispatch:
+    inputs:
+      full_free_acceptance:
+        description: "Run expanded exact installed Free ZIP verification in disposable private fixtures"
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -508,7 +514,7 @@ jobs:
     # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
     name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: ${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && 90 || 35 }}
     needs: php-lint
     services:
       mariadb:
@@ -532,6 +538,31 @@ jobs:
         with:
           php-version: "8.3"
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Verify dedicated test-only acceptance source
+        if: ${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=04b078f1f0b69f241d2d6a2f7fe0387f633ded3d
+          test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASE" HEAD
+          test "$(git rev-parse "$BASE^{tree}")" = 8ef3533ce2c20bd3b7d3c595aac1fe7f2ae14af6
+          test -z "$(git status --porcelain --untracked-files=no)"
+          expected=$(printf '%s\n' \
+            $'M\t.github/workflows/tests.yml' \
+            $'M\ttests/runtime/clean-install-zip.sh' \
+            $'A\ttests/runtime/full-free-candidate-acceptance.sh' \
+            $'A\ttests/runtime/full-free-report-csv-browser.cjs' \
+            $'M\ttests/runtime/private-fresh-wp-candidate.py' \
+            $'M\ttests/runtime/screen-check.cjs' \
+            $'M\ttests/runtime/smart-setup-browser.cjs' \
+            $'M\ttests/runtime/upgrade-from-3.0.128.sh' | LC_ALL=C sort)
+          actual=$(git diff --name-status --no-renames "$BASE" HEAD | LC_ALL=C sort)
+          test "$actual" = "$expected"
+          plugin_tree=$(git rev-parse "$BASE:titan-zero-scheduling-enquiries-manager")
+          test "$plugin_tree" = "$(git rev-parse HEAD:titan-zero-scheduling-enquiries-manager)"
+          printf 'FREE_ACCEPTANCE_PRODUCTION_SOURCE=%s PLUGIN_TREE=%s TEST_SOURCE=%s\n' "$BASE" "$plugin_tree" "$GITHUB_SHA"
       - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
         run: |
           mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
@@ -543,15 +574,19 @@ jobs:
           npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
           PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
           chmod -R a+rX /tmp/tzsem-private-assets
-      - name: Run unchanged fresh and upgraded ZIP assertions inside private egress-denied scope
+      - name: Run fresh and upgraded ZIP assertions inside private egress-denied scope
         run: |
           ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
+          printf 'FREE_ACCEPTANCE_ZIP_SHA256=%s\n' "$SHA"
           OUTER_UTS="$(readlink /proc/self/ns/uts)"
+          OUTER_NET="$(readlink /proc/self/ns/net)"
           OUTER_HOSTNAME="$(hostname)"
           sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
             TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
+            TZSEM_OUTER_NET="$OUTER_NET" TZSEM_FULL_SOURCE_SHA="$GITHUB_SHA" \
+            TZSEM_FULL_FREE_ACCEPTANCE="${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && '1' || '0' }}" \
             CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
             PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
             /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"

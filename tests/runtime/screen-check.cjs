@@ -227,8 +227,18 @@ async function checkScreen(context, screen) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const offline = process.env.TZSEM_OFFLINE_BROWSER === '1';
+  const nonlocal = [];
+  if (offline && !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('loopback fixture required');
+  const watch = context => {
+    if (offline) context.on('request', request => {
+      const target = new URL(request.url());
+      if (['http:', 'https:'].includes(target.protocol) && target.origin !== new URL(base).origin) nonlocal.push(target.origin);
+    });
+  };
+  const browser = await chromium.launch(offline ? {args: ['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run']} : {});
   const context = await browser.newContext({ reducedMotion: 'reduce' });
+  watch(context);
   const page = await context.newPage();
   await login(page);
   const screens = [...(await adminScreens(page)), ...publicScreens()];
@@ -236,11 +246,13 @@ async function checkScreen(context, screen) {
   process.stdout.write(`Checking ${screens.length} screens at ${WIDTHS.join(', ')}px; keyboard at ${KEYBOARD_WIDTHS.join(', ')}px\n`);
   // Public pages are checked as a visitor, without the admin bar.
   const visitor = await browser.newContext({ reducedMotion: 'reduce' });
+  watch(visitor);
   for (const s of screens) {
     try { await checkScreen(s.public ? visitor : context, s); } catch (e) { note('check-error', s.name, 0, String(e.message || e).slice(0, 200)); }
   }
   await visitor.close();
   await browser.close();
+  if (offline && nonlocal.length) throw new Error('external browser requests attempted');
   fs.writeFileSync(path.join(outDir, 'screen-check.json'), JSON.stringify({ screens: screens.map(s => s.name), findings }, null, 1));
   const byKind = {};
   for (const f of findings) byKind[f.kind] = (byKind[f.kind] || 0) + 1;

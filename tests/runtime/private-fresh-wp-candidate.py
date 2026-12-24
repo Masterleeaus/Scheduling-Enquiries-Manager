@@ -153,6 +153,9 @@ def run_zip_gate(zip_path, wp_root, env):
         "[fresh] firewall counters (after_php_healthcheck)": "browser-php-health",
         "[fresh] firewall counters (after_browser)": "browser-finished",
     }
+    full_acceptance = env.get("TZSEM_FULL_FREE_ACCEPTANCE") == "1"
+    if full_acceptance:
+        marks[f"PASS [fresh] full required installed ZIP suite and original stage DB unchanged: {env['CANDIDATE_ZIP_SHA']}"] = "full-fresh"
     observed, observation_failed = set(), []
     with subprocess.Popen(
         ("bash", str(repo / "tests/runtime/clean-install-zip.sh"), str(zip_path), str(wp_root)),
@@ -173,7 +176,7 @@ def run_zip_gate(zip_path, wp_root, env):
         observer = threading.Thread(target=observe, daemon=True)
         observer.start()
         try:
-            exit_code = gate.wait(timeout=900)
+            exit_code = gate.wait(timeout=2400 if full_acceptance else 900)
         except subprocess.TimeoutExpired:
             os.killpg(gate.pid, signal.SIGTERM)
             try:
@@ -372,6 +375,17 @@ const { chromium } = require('playwright');
                     cli_adapter.write_text(cli_wrapper.replace("__FIXTURE_WPCLI__", shlex.quote(str(wp_cli))))
                     cli_adapter.chmod(0o755)
                     env = os.environ | {"WP_URL": wp_url, "WP_CLI": str(cli_adapter), "RUN_CANDIDATE_BROWSER_E2E": "1"}
+                    full_acceptance = env.get("TZSEM_FULL_FREE_ACCEPTANCE") == "1"
+                    if full_acceptance:
+                        if env.get("TZSEM_FULL_SOURCE_SHA") != command("git", "rev-parse", "HEAD"):
+                            raise RuntimeError("full Free fixture source pin mismatch")
+                        if os.readlink("/proc/self/ns/net") == env["TZSEM_OUTER_NET"]:
+                            raise RuntimeError("full Free fixture must use a private network namespace")
+                        full_defaults = pathlib.Path(tmp) / "full-free.cnf"
+                        fd = os.open(full_defaults, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                        with os.fdopen(fd, "w") as f:
+                            f.write("[client]\nprotocol=socket\nsocket=" + str(socket_path) + "\nuser=root\npassword=diagnostic-disposable-root\n")
+                        env["TZSEM_FULL_MYSQL_DEFAULTS"] = str(full_defaults)
                     exit_code = run_zip_gate(zip_path, wp_root, env)
                 finally:
                     wp_server.terminate()
@@ -440,7 +454,7 @@ exec __FRESH_CLI__ "$@"
             }
             upgrade_result = subprocess.run(
                 ("bash", str(repo / "tests/runtime/upgrade-from-3.0.128.sh")),
-                env=upgrade_env, timeout=900, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                env=upgrade_env, timeout=2400 if full_acceptance else 900, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             print(upgrade_result.stdout, end="", flush=True)
             assert upgrade_result.returncode == 0 and not any(
@@ -454,6 +468,10 @@ exec __FRESH_CLI__ "$@"
                 "PASS [upgraded] WordPress HTTP, Titan connector and OS egress attempts are zero",
             ):
                 assert marker in upgrade_result.stdout, marker
+            if full_acceptance:
+                marker = f"PASS [upgraded] full required installed ZIP suite and original stage DB unchanged: {env['CANDIDATE_ZIP_SHA']}"
+                if marker not in upgrade_result.stdout.splitlines():
+                    raise RuntimeError("full upgraded acceptance marker missing")
             snapshot("after-unchanged-upgrade-gate")
             for tool in ("iptables", "ip6tables"):
                 assert calibration_counts(tool) == ([0], [0]), tool

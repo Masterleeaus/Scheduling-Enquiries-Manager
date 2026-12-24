@@ -113,7 +113,7 @@ final class TZSEM_Quote_Request_Share {
 		if ( ! class_exists( 'TZSEM_Paid_AI_Workspace' ) || ! TZSEM_Paid_AI_Workspace::can_manage() ) {
 			wp_die( esc_html__( 'You are not allowed to change this setting.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
 		}
-		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
 			wp_die( esc_html__( 'Submit the quote sharing settings form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
 		}
 		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.

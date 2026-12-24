@@ -1,5 +1,7 @@
 # Contract v1 readiness (Free plugin side)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 Scope: issue #349, remaining work from #285. This note records what is proven on the plugin side of the hosted-service
 contract v1, what is not, and the evidence for each. It does not claim that the hosted service exists.
 
@@ -15,9 +17,9 @@ contract v1, what is not, and the evidence for each. It does not claim that the 
 | Local downgrade and local features | Done. Downgrade stops remote use and removes no local data | `tests/ai-services/run-contract-tests.php` |
 | Old v3.0.128 site: upgrade and downgrade with the contract code | Done. Base is the v3.0.128 release ZIP at `22dc106^` | `tests/runtime/upgrade-from-3.0.128.sh`: 31 passed, 0 failed |
 | Hosted outage, cancellation and chargeback | Tested against the local double only | `tests/contract/hosted-double-tests.php` |
-| Pairing with the hosted endpoint, entitlement fetch, admin connect and disconnect | Not done. Endpoint URL is not decided | Owner decision recorded: pairing uses a code shown by Supercharged and entered by the site owner. Endpoint still open |
+| Pairing with the hosted endpoint, entitlement fetch, admin connect and disconnect | Not done. Endpoint URL is not decided | Owner decision recorded: pairing uses a code shown by Titan Zero (then Supercharged) and entered by the site owner. Endpoint later decided as `https://titanzero.pro` (see `docs/CENTRAL-COMPANY-PAIRING.md`) |
 | Hosted-side downgrade data | Not done. Needs entitlement data from the hosted service | Local cache reset exists in `class-tzsem-ai-services.php` |
-| Hosted Assistant and Agent Team server side | Not in this repository | Not started here |
+| Paid hosted services, server side (Titan Zero) | Not in this repository | Owned by Titan Zero #1014/#477 |
 | End-to-end booking call through the live hosted service | Not done | Needs the hosted service |
 | Hosted sandbox tests (outage, cancellation, chargeback) | Not done | Needs the hosted sandbox |
 | WordPress and PHP matrix | Partly. Local run is PHP 8.3.6 and WordPress 7.1.4, single site. PHP 8.1, 8.2 and 8.4 are not run here (this container has PHP 8.3 only) | `.github/workflows/tests.yml` defines the runtime WordPress job on PHP 8.1, 8.2, 8.3 and 8.4 with latest WordPress, PHP 8.3 with WordPress 6.6 and MySQL 8.0, and the standalone harnesses on PHP 7.4, 8.1 and 8.3. No CI run for the contract route is recorded here yet |
@@ -39,3 +41,6 @@ contract v1, what is not, and the evidence for each. It does not claim that the 
 
 The contract is ready on the plugin side for the local, no-hosted path: booking keeps working when the hosted service is
 off, cancelled or unreachable. Hosted features must not be sold or switched on until the items above are done.
+
+## Current source disposition (24 December 2026)
+This earlier readiness table is historical, not current release certification. Current merged #673 explicitly quarantines all three signed remote quote/customer/photo reads, including direct helpers, irrespective of paid status, contract scope or legacy owner tick; owner-authorized local clearing is POST + nonce only. Local quote requests and private photos remain local. No hosted quote handoff activation from this record; #589 must independently prove current binding/purpose consent, withdrawal and reviewed native handoff. Current pairing/reply handling #551/#656 is source evidence only; exact installed/runtime and external service release gates remain #543/#632, with separate #584/native #707 paid pilot.

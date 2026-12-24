@@ -7,9 +7,8 @@
  * - Only entries with status "approved" are visible to the public answer path. Drafts are visible to managers only.
  * - Writes need a manager. The check is injected, so it is `manage_options` in WordPress and a closure in tests.
  * - Optional expected_version gives optimistic concurrency. A stale writer gets 'conflict' and nothing is written.
- *   Limitation: the check and the write are two separate option operations, so two requests that land in the same
- *   instant can still both pass. The conflict guard catches sequential stale edits, not a true race. Documented in
- *   the PR under "Decisions for review".
+ *   Production FAQ storage compares and writes under a connection-owned lock; injected storage without
+ *   a lock supports sequential checks only.
  * - No local cap on entry count. The 100-entry figure in #21/#42 is a hosted pilot sizing target only.
  * - Size caps (owner decision #330, approved 2026-11-22): every text value holds at most MAX_ANSWER characters
  *   (2000), and the stored entry's JSON payload is at most MAX_PAYLOAD_BYTES (8192) bytes. Oversized entries are
@@ -71,12 +70,18 @@ final class TZSEM_Knowledge_Store {
      * @return array<string,array>
      */
     public function entries( $include_drafts = false ) {
-        if ( $this->company < 1 ) { return array(); }
-        $all = $this->document()['entries'];
-        if ( $include_drafts && $this->allowed() ) { return $all; }
-        return array_filter( $all, static function ( $e ) {
-            return self::STATUS_APPROVED === $e['status'];
-        } );
+        return $this->snapshot( $include_drafts )['entries'];
+    }
+
+    /** A single document read: version and visible entries are from the same snapshot. */
+    public function snapshot( $include_drafts = false ) {
+        $doc = $this->document();
+        if ( ! $include_drafts || ! $this->allowed() ) {
+            $doc['entries'] = array_filter( $doc['entries'], static function ( $e ) {
+                return self::STATUS_APPROVED === $e['status'];
+            } );
+        }
+        return $doc;
     }
 
     /** Approved entries in one language. Language is an exact tag match such as 'en'. */
@@ -103,6 +108,7 @@ final class TZSEM_Knowledge_Store {
     /** Version check, validation and write of one entry. Runs under the lock taken by locked(). */
     private function write_entry( array $input, $expected_version ) {
         $doc = $this->document();
+        if ( $doc['version'] < 0 || PHP_INT_MAX === $doc['version'] ) { return self::fail( 'storage', 'The FAQ storage could not be verified. Reload and check the current answers.' ); }
         if ( null !== $expected_version && (int) $expected_version !== (int) $doc['version'] ) {
             return self::fail( 'conflict', 'The FAQ changed since you loaded it. Reload and try again.' );
         }
@@ -129,7 +135,7 @@ final class TZSEM_Knowledge_Store {
         $doc['version'] = (int) $doc['version'] + 1;
 
         if ( ! $this->storage->write( self::KEY, $this->company, $doc ) ) {
-            return self::fail( 'storage', 'The FAQ could not be saved.' );
+            return self::fail( 'storage', 'The FAQ storage could not be verified. Reload and check the current answers.' );
         }
         return array( 'ok' => true, 'code' => 'saved', 'id' => $id, 'version' => $doc['version'] );
     }
@@ -147,6 +153,7 @@ final class TZSEM_Knowledge_Store {
     /** Version check and removal of one entry. Runs under the lock taken by locked(). */
     private function remove_entry( $id, $expected_version ) {
         $doc = $this->document();
+        if ( $doc['version'] < 0 || PHP_INT_MAX === $doc['version'] ) { return self::fail( 'storage', 'The FAQ storage could not be verified. Reload and check the current answers.' ); }
         if ( null !== $expected_version && (int) $expected_version !== (int) $doc['version'] ) {
             return self::fail( 'conflict', 'The FAQ changed since you loaded it. Reload and try again.' );
         }
@@ -156,7 +163,7 @@ final class TZSEM_Knowledge_Store {
         unset( $doc['entries'][ $id ] );
         $doc['version'] = (int) $doc['version'] + 1;
         if ( ! $this->storage->write( self::KEY, $this->company, $doc ) ) {
-            return self::fail( 'storage', 'The FAQ could not be saved.' );
+            return self::fail( 'storage', 'The FAQ storage could not be verified. Reload and check the current answers.' );
         }
         return array( 'ok' => true, 'code' => 'deleted', 'version' => $doc['version'] );
     }
@@ -226,13 +233,15 @@ final class TZSEM_Knowledge_Store {
     private function locked( callable $work ) {
         $lock = $this->storage instanceof TZSEM_Tenant_Lock ? $this->storage : null;
         if ( null === $lock ) { return $work(); }
-        if ( ! $lock->acquire( self::KEY, $this->company ) ) {
-            return self::fail( 'busy', 'Another FAQ change is in progress. Reload and try again.' );
-        }
+        $acquired = false;
         try {
+            $acquired = $lock->acquire( self::KEY, $this->company );
+            if ( ! $acquired ) { return self::fail( 'busy', 'Another FAQ change is in progress. Reload and try again.' ); }
             return $work();
+        } catch ( RuntimeException $e ) {
+            return self::fail( 'storage', 'The FAQ storage could not be verified. Reload and check the current answers.' );
         } finally {
-            $lock->release( self::KEY, $this->company );
+            if ( $acquired ) { $lock->release( self::KEY, $this->company ); }
         }
     }
 
@@ -243,7 +252,8 @@ final class TZSEM_Knowledge_Store {
     /** @return array{version:int,entries:array} */
     private function document() {
         if ( $this->company < 1 ) { return array( 'version' => 0, 'entries' => array() ); }
-        $doc = $this->storage->read( self::KEY, $this->company, null );
+        try { $doc = $this->storage->read( self::KEY, $this->company, null ); }
+        catch ( RuntimeException $e ) { return array( 'version' => -1, 'entries' => array() ); }
         if ( ! is_array( $doc ) || ! isset( $doc['entries'] ) || ! is_array( $doc['entries'] ) ) {
             return array( 'version' => 0, 'entries' => array() );
         }

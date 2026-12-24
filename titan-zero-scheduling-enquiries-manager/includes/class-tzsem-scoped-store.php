@@ -16,6 +16,7 @@
  * to run again: it copies nothing that is already scoped.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
+require_once __DIR__ . '/class-tzsem-pack-mutation.php';
 
 final class TZSEM_Scoped_Store {
 
@@ -85,6 +86,8 @@ final class TZSEM_Scoped_Store {
     public static function update( $legacy, $value, $company = null ) {
         $company = null === $company ? self::company_id() : absint( $company );
         if ( $company < 1 ) { return false; }
+        if ( in_array( $legacy, TZSEM_Pack_Mutation::KEYS, true ) ) { return TZSEM_Pack_Mutation::absolute_update( $legacy, $value, $company ); }
+        if ( TZSEM_Pack_Mutation::CLAIM_KEY === $legacy ) { return false; }
         self::migrate_company( $company );
         return update_option( self::option_name( $legacy, $company ), $value, false );
     }
@@ -93,6 +96,8 @@ final class TZSEM_Scoped_Store {
     public static function delete( $legacy, $company = null ) {
         $company = null === $company ? self::company_id() : absint( $company );
         if ( $company < 1 ) { return false; }
+        if ( in_array( $legacy, TZSEM_Pack_Mutation::KEYS, true ) ) { return TZSEM_Pack_Mutation::absolute_delete( $legacy, $company ); }
+        if ( TZSEM_Pack_Mutation::CLAIM_KEY === $legacy ) { return false; }
         self::migrate_company( $company );
         return delete_option( self::option_name( $legacy, $company ) );
     }
@@ -146,6 +151,12 @@ final class TZSEM_Scoped_Store {
         $copied = array();
         $failed = false;
         foreach ( self::KEYS as $legacy ) {
+            if ( in_array( $legacy, TZSEM_Pack_Mutation::KEYS, true ) ) {
+                $pack_migrated = TZSEM_Pack_Mutation::migrate_key( $legacy, $company );
+                if ( false === $pack_migrated ) { $failed = true; }
+                if ( 'copied' === $pack_migrated ) { $copied[] = $legacy; }
+                continue;
+            }
             $legacy_value = get_option( $legacy, null );
             if ( null === $legacy_value ) { continue; }
             $scoped_name = self::option_name( $legacy, $company );

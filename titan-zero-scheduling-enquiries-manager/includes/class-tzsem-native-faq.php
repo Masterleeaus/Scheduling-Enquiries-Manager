@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzsem-local-business.php';
 require_once __DIR__ . '/class-tzsem-scoped-store.php';
 require_once __DIR__ . '/class-tzsem-tenant-storage.php';
+require_once __DIR__ . '/class-tzsem-faq-authoritative-storage.php';
 require_once __DIR__ . '/class-tzsem-knowledge-store.php';
 require_once __DIR__ . '/class-tzsem-business-facts.php';
 require_once __DIR__ . '/class-tzsem-answer-cache.php';
@@ -28,7 +29,7 @@ final class TZSEM_Native_FAQ {
     public static function search() {
         $company = (int) TZSEM_Local_Business::id();
         $storage = new TZSEM_Scoped_Storage();
-        return new TZSEM_FAQ_Search( new TZSEM_Knowledge_Store( $storage, $company ), new TZSEM_Business_Facts( $storage, $company ), new TZSEM_Answer_Cache(), $storage );
+        return new TZSEM_FAQ_Search( new TZSEM_Knowledge_Store( new TZSEM_FAQ_Authoritative_Storage(), $company ), new TZSEM_Business_Facts( $storage, $company ), new TZSEM_Answer_Cache(), $storage );
     }
 
     private static function can_manage() {
@@ -89,7 +90,11 @@ final class TZSEM_Native_FAQ {
         echo '<div class="wrap"><h1>' . esc_html__( 'FAQ search', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
         echo '<p>' . esc_html__( 'Exact and rules-based approved answers stay local. Optional semantic search sends approved question text and eligible unmatched questions to Titan Zero; answers remain your approved text. Do not include customer details.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         /* translators: 1: Number of approved English questions indexed; 2: total number of approved English questions. Both placeholders are integer counts. */
+        if ( false === ( $progress['available'] ?? true ) ) {
+            echo '<p>' . esc_html__( 'FAQ storage is unavailable. Reload and check the current answers before indexing.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        } else {
         echo '<p>' . esc_html( sprintf( __( '%1$d of %2$d approved English questions indexed.', 'titan-zero-scheduling-enquiries-manager' ), $progress['indexed'], $progress['approved'] ) ) . '</p>';
+        }
         if ( ! self::connected() ) {
             echo '<p>' . esc_html__( 'Connect Titan Zero and allow it to read your FAQ on the Intelligence screen first.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }

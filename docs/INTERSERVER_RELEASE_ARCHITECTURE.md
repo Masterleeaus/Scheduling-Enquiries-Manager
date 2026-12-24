@@ -24,7 +24,7 @@ GitHub releases provide tested plugin ZIP; WordPress.org can distribute updates 
 ## InterServer inventory to confirm
 - Actual DirectAdmin domain document root, account username and whether SSH/symlinks are permitted.
 - VPS IP/SSH host key, application runtime (systemd, Docker Compose or other), isolated service paths and ports.
-- Actual SaaS domain routing: `scheduledat.work`, `sortedat.work`, `skilledat.work`, `superchargedat.work`. Central's host name is unconfirmed.
+- Hosted destination for paired calls: `titanzero.pro` (the Titan Zero app). `titanzero.io` is the marketing site and never receives plugin PHP or pairing traffic. Legacy hosts `superchargedat.work` and `app.superchargedat.work` are historical allowlist compatibility evidence only; do not target them for new deployment or pairing. Titan Central is retired.
 - Database engine/owners, exact migration chain, backup restore point, proxy/TLS configuration, health endpoints and queue/job worker stop/start order.
 
 ## Rollback

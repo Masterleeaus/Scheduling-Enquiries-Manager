@@ -14,7 +14,7 @@ Local bookings, enquiries, calendars and Smart Tasks for service businesses. Opt
 
 Scheduling & Enquiries Manager gives reception staff a standalone WordPress booking workspace with local business context, customer records and service catalogue. Optional Titan Zero integrations extend those capabilities. No other plugin, quotes or invoices are needed for booking.
 
-Built for service businesses, including plumbers, cleaners, salons, tutors and clinics. Set services, durations, hours and staff/resource capacity; customers choose free booking slots.
+Built for cleaning businesses, including residential, office, bond and specialist cleaning. Set services, hours, durations and capacity; customers choose available slots.
 
 Main features
 
@@ -26,7 +26,7 @@ Main features
 
 * Email notifications, customer reminders, follow-ups and customer cancellation or rescheduling
 
-* Industry preset packs (vertical packs) when supplied by an optional source, with example services and reference answers. Review and edit every answer before installation. Price catalogue items are handed to Titan Zero Quotes. Custom packs can still be uploaded or registered.
+* Built-in catalogue of 23 cleaning-service presets, with example services and reference answers. Review and edit every answer and price before installation. Existing and custom presets remain available for compatible setups.
 
 * Optional separately configured local third-party SMS gateway integration (not a Titan Zero subscription feature)
 
@@ -38,7 +38,7 @@ Legacy modules are not listed in Add-ons for new installs. If already enabled, W
 
 This free GPL plugin has no paid upgrade or licence-key requirement. Admin reminders appear only on Scheduling & Enquiries Manager screens; the availability reminder can be dismissed for 30 days.
 
-Optional industry presets contain examples; review services, answers and prices before publishing. Local setup does not require Workspace.
+Built-in presets contain examples; review services, answers and prices before publishing. Local setup needs no Workspace.
 
 == Installation ==
 
@@ -86,7 +86,7 @@ No. They are examples. You can edit each price, and each answer, before the pres
 
 Local deterministic Smart Tasks and approved knowledge rules run on your own site: enquiry triage, urgency and spam signals, answers from your own approved FAQ and business details, and suggested replies for staff to review. They do not send anything to an outside service.
 
-Standalone Free is intended to make no requests to Titan Zero. Optional hosted processing requires an active paid service, explicit connection and consent; see release and provider disclosures below.
+Standalone Free uses no Titan-hosted customer-data processing, telemetry, remote licence checks or inference. Optional separately connected processing requires verified scope, explicit consent and applicable entitlement and budget; see the disclosures below.
 
 = Will my bookings be removed if I delete the plugin? =
 
@@ -116,7 +116,7 @@ Email support@titanzero.io. Please do not post exploit details publicly until a 
 
 Standalone rules, booking and enquiry tools need no Titan Zero account or hosted AI. Paid architecture: https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/issues/579. Separate activation tests are required; do not rely on unverified hosted capabilities.
 
-Titan Zero Assistant and Team are optional hosted subscriptions; both provide native business workflows and Customer Manager where available. Assistant reacts to requests; Team adds governed proactive assistance. Planned monthly AUD prices: Assistant A$79 and Agent Team A$199. Sales remain gated until separate activation tests and owner approval. AI is customer-funded only: supply and pay for your own provider key (BYOK); no AI calls or usage credits are included. Both plans require an owner-set monthly business AI budget and domain-specific request limits, enforced by Titan Zero. Local workflows remain available at budget exhaustion. Supported non-voice communications accounts are customer-owned and billed directly by their providers; no included communications usage. Phone, voice reception and missed-call automation are excluded from the Titan Zero subscription offer. Any legacy local third-party gateway integration is separate. Confirm current supported features before subscribing. Pairing, consent, expiry, downgrade and disconnect apply; no local feature is paid-locked. Hosted service availability must not affect standalone bookings.
+Optional Titan Zero hosted services use one company subscription across the paired WordPress site and native app. The planned business-size catalogue is Free — Smart Tasks, Solo Operator, Small Team, Large Team and Multi-Location / Multi-Site. Assistant and Team are the existing signed hosted capability levels, not separate subscriptions; specific paid features, checkout and segment mapping require separate verification and approval. No prices or included AI allowance are stated here. Managed or explicitly selected BYOK funding requires an owner-configured monthly company budget and request limits in Titan Zero. Local workflows remain usable without a subscription or at budget exhaustion. Optional non-voice communications are customer-funded and directly billed; phone, voice reception and missed-call automation are excluded from the Titan Zero subscription. Legacy local third-party gateway integrations are separate. Pairing, consent, entitlement, expiry, downgrade and disconnect apply; no local feature is paid-locked.
 
 Terms: https://titanzero.io/scheduling-enquiries-terms/
 Privacy: https://titanzero.io/privacy/
@@ -181,7 +181,7 @@ Services below are optional and administrator-configured. By default nothing goe
 
 7. Titan Zero hosted AI service (optional, off until paired and consented)
 
-   What it is: the Titan Zero hosted AI service (titanzero.pro), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The paid target uses a customer-owned provider account configured on Titan Zero; the plugin holds no model provider key and contacts no model provider itself.
+   What it is: the Titan Zero hosted AI service (titanzero.pro), run by the plugin author, used only after pairing (item 6) and after an administrator ticks at least one type of data. The target uses managed funding or an explicitly selected customer-owned provider account (BYOK) under the same owner-configured Titan Zero company budget. The plugin holds no model provider key and contacts no model provider itself. Paid availability requires separate verification.
 
    Sent: for each request, the site ID, the feature name, the consent given and the request, signed with this site's key. Existing connector code supports scoped FAQ and paid feature request envelopes. Paid-only admission and installed end-to-end verification are release requirements; no hosted FAQ fallback for standalone Free. Only consented data may be sent. Pattern screening can miss identifiers: do not enter personal or customer information. Text is capped at 2,000 characters, requests at 16 KB and paid requests at 30 per minute.
 

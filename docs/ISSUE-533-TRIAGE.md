@@ -1,5 +1,7 @@
 # Issue #533 triage
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 Date: 2026-12-13. Base: PR #535 (`claude/wporg-submission-ready`, which carries #534). Fixes: PR #538.
 Also read: PR #537 (Central pairing valid for 365 days). PR #536 is not used: it drops "Titan Zero" from the
 plugin name, and the confirmed name is "Titan Zero Scheduling & Enquiries Manager" (16 Nov).

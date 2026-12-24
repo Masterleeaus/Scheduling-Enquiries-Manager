@@ -1,5 +1,7 @@
 # Runtime readiness: diff, threat model, booking-safety report (issue #370)
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 > Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
 
 Recorded 2026-11-23 on branch `a19/issue-149-runtime-harness` (merged with main at `e352141`) and branch `b17/issue-370-runtime-matrix`.

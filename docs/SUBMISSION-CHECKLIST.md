@@ -1,5 +1,7 @@
 # WordPress.org submission checklist: Scheduling & Enquiries Manager
 
+> **Superseded product terms (23 December 2026):** this is a dated record. Product and plan names in it (for example Titan Central, Supercharged, Front Desk, or Assistant and Agent Team as plans) predate the current Titan Zero five-segment architecture. See [START_HERE.md](../START_HERE.md) for current terms.
+
 Plugin folder `titan-zero-scheduling-enquiries-manager/`, version 3.0.128 (header and Stable tag). Checked against `origin/main` at 40928a2 on 2026-11-17.
 
 This checklist does not claim WordPress.org review or approval. Nothing has been submitted. Status values: **Done** (checked, evidence given), **Partial**, **Open** (not done or not run), **Owner decision** (needs a human answer before work can continue). Paths are repo-relative.

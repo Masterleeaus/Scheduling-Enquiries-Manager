@@ -89,7 +89,7 @@ function tzsem_test_onboarding_a11y_i18n() {
 	tzsem_assert( (bool) preg_match( '/notice-error"><p>\' \. esc_html\( rawurldecode\( \$setup_error \) \)/', $src ), 'redirect error notice is escaped' );
 
 	// Every redirect error message is translated. A variable is allowed only when it is filled from a validator that
-	// returns translated text (missed-call settings_error() or apply_details()), checked below.
+	// returns translated text (missed-call settings_error() or apply_nonpack_details()), checked below.
 	preg_match_all( '/self::go\(\s*\d+\s*,\s*(.+?)\s*\);/', $src, $gm );
 	$untranslated = array();
 	foreach ( $gm[1] as $arg ) {
@@ -100,7 +100,7 @@ function tzsem_test_onboarding_a11y_i18n() {
 	preg_match_all( '/\$err\s*=\s*([A-Za-z_:]+)\(/', $src, $em );
 	$err_sources = array_values( array_unique( $em[1] ) );
 	sort( $err_sources );
-	tzsem_assert( array( 'TZSEM_MissedCall::settings_error', 'self::apply_details' ) === $err_sources, 'redirect $err comes only from translated validators | ' . implode( ', ', $err_sources ) );
+	tzsem_assert( array( 'TZSEM_MissedCall::settings_error', 'self::apply_nonpack_details' ) === $err_sources, 'redirect $err comes only from translated validators | ' . implode( ', ', $err_sources ) );
 
 	// The validators behind those messages return no bare English literal.
 	$mc_src   = (string) file_get_contents( $root . '/addons/messaging/missed-call.addon.php' );
@@ -110,6 +110,13 @@ function tzsem_test_onboarding_a11y_i18n() {
 		$mc_bare = $lit[1];
 	}
 	tzsem_assert( array() === $mc_bare, 'missed-call settings_error returns only translated messages | ' . implode( ' ; ', array_slice( $mc_bare, 0, 3 ) ) );
+	$details_found = (bool) preg_match( '/private static function apply_nonpack_details\(.*?\n        \}/s', $src, $dmatches );
+	$details_bare = array();
+	if ( $details_found ) {
+		preg_match_all( '/return\s+(\'[^\']+\'|"[^"]+")\s*;/', $dmatches[0], $detail_lit );
+		$details_bare = $detail_lit[1];
+	}
+	tzsem_assert( $details_found && array() === $details_bare, 'nonpack details validator returns only translated messages' );
 
 	/* ---- Localisation ---- */
 	// No English sentence sits bare between HTML tags; visible text goes through a translation function.

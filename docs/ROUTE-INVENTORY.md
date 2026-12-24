@@ -47,6 +47,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tzsem-connected-booking` | Connected booking | `tzsem` | `manage_options` |
 | `tzsem-customer-portal-manager` | Forms & portal | `tzsem` | `tz_sem_access` |
 | `tzsem-equipment` | Equipment & rooms | `tzsem` | `tz_sem_access` |
+| `tzsem-faq-answers` | FAQ answers | `tzsem` | `tz_sem_access` |
 | `tzsem-get-started` | Get started | `tzsem` | `manage_options` |
 | `tzsem-location-access` | Location access & policies | `tzsem` | `manage_options` |
 | `tzsem-locations` | Locations | `tzsem` | `tz_sem_access` |
@@ -103,6 +104,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | form | `tzsem_dismiss_notice` | yes | no | `TZSEM_Admin_Notices::handle_dismiss` |
 | form | `tzsem_enquiry_link_booking` | yes | no | `TZSEM_Enquiry_Outcomes::handle_link` |
 | form | `tzsem_enquiry_log_reply` | yes | no | `TZSEM_Enquiry_Outcomes::handle_log_reply` |
+| form | `tzsem_faq_answer` | yes | no | `TZSEM_FAQ_Answers_Admin::handle` |
 | form | `tzsem_handoff_request` | yes | yes | `TZSEM_Human_Handoff::handle_request` |
 | form | `tzsem_location_save` | yes | no | `TZSEM_Location_Admin::handle_save` |
 | form | `tzsem_location_status` | yes | no | `TZSEM_Location_Admin::handle_status` |

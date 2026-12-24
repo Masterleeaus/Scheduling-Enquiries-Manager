@@ -96,7 +96,7 @@ if( !class_exists( 'TZSEM_FollowUp' ) )
             global $wpdb;
             $id=(int)$booking_id;
             if($id<1){return;}
-            $company=(int)$wpdb->get_var($wpdb->prepare('SELECT company_id FROM %i WHERE id=%d',$wpdb->prefix.TZSEM_Tables::BOOKINGS,$id));
+            $company=(int)$wpdb->get_var($wpdb->prepare('SELECT company_id FROM %i WHERE id=%d',$wpdb->prefix.TZSEM_Tables::BOOKINGS,$id)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom table; live booking data must not be served from cache.
             if($company>0&&empty($wpdb->last_error)){TZSEM_Timed_Notices::refresh_booking(self::KEY,self::HOOK,'end',1,self::defaults(),$id,$company);}
         }
 

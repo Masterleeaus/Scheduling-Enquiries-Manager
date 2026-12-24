@@ -127,7 +127,7 @@ final class TZSEM_Client_Portal {
         // Cooperating page-cache plugins may use this flag; external caches must
         // also be configured to bypass the portal URL and this cookie.
         if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-            define( 'DONOTCACHEPAGE', true );
+            define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the standard constant page-cache plugins read; it must keep this name.
         }
         // Older WordPress versions replace anonymous cache-control in wp_die()
         // after these initial headers. Keep every subsequent core no-cache

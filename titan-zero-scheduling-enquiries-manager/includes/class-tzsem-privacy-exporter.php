@@ -60,7 +60,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Customer photos', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved only when a private non-webroot directory has been configured by the administrator. They are not sent to any outside service, unless an administrator on a paid plan shares quote requests with Titan Zero (see Outside services). Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. The export tool includes verified photo bytes as Base64 text, and reports an error if the private receipt is unavailable. The erase tool retains booking identity when photo cleanup cannot be verified.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved only when a private non-webroot directory has been configured by the administrator. They are not sent to Titan Zero by the quote request contract. Staff can review quote requests manually; local photos remain private. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. The export tool includes verified photo bytes as Base64 text, and reports an error if the private receipt is unavailable. The erase tool retains booking identity when photo cleanup cannot be verified.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-scheduling-enquiries-manager' ),
@@ -119,7 +119,7 @@ class TZSEM_Privacy_Exporter {
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
-				__( 'Titan Zero quote requests, only on a paid plan (Assistant or Agent Team) when an administrator ticks "Share quote requests and customer photos with Titan Zero" and the site holds a contract key. Signed requests from Titan Zero can then read the website enquiries (name, email address, phone number, preferred contact and the enquiry text; enquiries held as spam are left out), the answers on booking forms that carry customer photos, and those photos, so Titan Zero can prepare quotes, invoices and payment links. Titan Zero cannot change them. Removing the tick, or a move to Free, stops this at once. Standalone Free never shares them.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero quote request sharing is not available. Website enquiries, customer contact details, booking answers and private customer photos are not sent through the quote request contract. Staff can handle quote requests locally. Manual quotes may take longer.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(

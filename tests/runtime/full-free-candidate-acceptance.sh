@@ -100,6 +100,11 @@ for option in tzsem_private_uploads_dir tzsem_private_uploads_key upload_path up
   if wpcref option get "$option" >/dev/null 2>&1; then wpcref option delete "$option" >/dev/null; fi
 done
 wpcref option update home "$url" >/dev/null; wpcref option update siteurl "$url" >/dev/null
+# WordPress core admin avatars are an unrelated feature, not plugin egress.
+# Make the synthetic clone's core configuration explicit; keep request observation and the firewall unchanged.
+wpcref option update show_avatars 0 >/dev/null
+[[ "$(wpcref option get show_avatars)" = 0 ]]
+echo 'Fixture uses WordPress core avatars disabled (show_avatars=0); no external request suppression.'
 # Count attempts before fixture transport filters can short-circuit them. No
 # destinations or payloads are written, and no request is suppressed here.
 egress_log="$tmp/full-egress.log"; : > "$egress_log"

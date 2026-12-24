@@ -244,16 +244,33 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 if ( '' !== $err ) return $err;
             }
 
-            $biz = TZSEM_Scoped_Store::get( 'tz_sem_business_profile', array() );
-            if ( ! is_array( $biz ) ) $biz = array();
-            $biz['name']     = sanitize_text_field( (string) ( $d['business_name'] ?? ( $biz['name'] ?? '' ) ) );
-            $biz['services'] = implode( ', ', array_map( function ( $s ) { return $s['name']; }, $services ) );
-            $biz['area']     = sanitize_text_field( (string) ( $d['service_area'] ?? ( $biz['area'] ?? '' ) ) );
-            TZSEM_Scoped_Store::update( 'tz_sem_business_profile', $biz );
-            TZSEM_Scoped_Store::update( 'tz_sem_ai_services', $biz['services'] );
-            TZSEM_Scoped_Store::update( 'tz_sem_ai_service_area', $biz['area'] );
+            $result = TZSEM_Pack_Mutation::run( 'setup_details', '', static function ( $ctx ) use ( $d, $services ) {
+                return self::apply_pack_details( $ctx, $d, $services );
+            } );
+            if ( is_wp_error( $result ) ) { return $result->get_error_message(); }
+            return self::apply_nonpack_details( $d, $result, $inbound_secret );
+        }
 
-            TZSEM_Scoped_Store::update( TZSEM_Vertical_Packs::VARS_OPTION, self::pack_vars_from( $d ) );
+        /** Must execute only inside the company-wide pack mutation claim. */
+        private static function apply_pack_details( $ctx, array $d, array $services ) {
+            $biz = $ctx->read( 'tz_sem_business_profile', array() );
+            if ( ! is_array( $biz ) || ( isset( $biz['services'] ) && ! is_string( $biz['services'] ) ) ) { return TZSEM_Pack_Mutation::error(); }
+            $biz['name'] = sanitize_text_field( (string) ( $d['business_name'] ?? ( $biz['name'] ?? '' ) ) );
+            // A setup draft is not ownership evidence for removing another installed pack's or owner's saved services.
+            $existing = empty( $biz['services'] ) ? array() : array_map( 'trim', explode( ',', $biz['services'] ) );
+            $selected = array_map( function ( $s ) { return $s['name']; }, $services );
+            $biz['services'] = implode( ', ', array_values( array_unique( array_filter( array_merge( $existing, $selected ), 'strlen' ) ) ) );
+            $biz['area'] = sanitize_text_field( (string) ( $d['service_area'] ?? ( $biz['area'] ?? '' ) ) );
+            $ctx->write( 'tz_sem_business_profile', $biz );
+            $ctx->write( 'tz_sem_ai_services', $biz['services'] );
+            $ctx->write( TZSEM_Vertical_Packs::VARS_OPTION, self::pack_vars_from( $d, $ctx ) );
+            return $biz;
+        }
+
+        private static function apply_nonpack_details( array $d, array $biz, $inbound_secret ) {
+            $on = ! empty( $d['missed_call_on'] );
+            if ( $on ) { $settings = self::missed_call_settings( $d, $inbound_secret ); }
+            TZSEM_Scoped_Store::update( 'tz_sem_ai_service_area', $biz['area'] );
 
             // Opening hours: stored only when entered. A blank answer keeps the saved value and never invents hours.
             $hours = trim( (string) ( $d['opening_hours'] ?? '' ) );
@@ -272,14 +289,14 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
          * Pack variables from the details step. A blank submitted value keeps the stored value,
          * so an incomplete form never overwrites saved answers with empty strings.
          */
-        private static function pack_vars_from( array $d )
+        private static function pack_vars_from( array $d, $ctx )
         {
-            $stored = TZSEM_Scoped_Store::get( TZSEM_Vertical_Packs::VARS_OPTION, array() );
+            $stored = $ctx->read( TZSEM_Vertical_Packs::VARS_OPTION, array() );
             $stored = is_array( $stored ) ? $stored : array();
             $vars   = array();
             foreach ( array_keys( TZSEM_Vertical_Packs::default_vars() ) as $key ) {
-                $value        = sanitize_text_field( (string) ( $d[ $key ] ?? '' ) );
-                $vars[ $key ] = '' !== $value ? $value : (string) ( $stored[ $key ] ?? '' );
+                $value        = isset( $d[$key] ) && is_string( $d[$key] ) ? sanitize_text_field( $d[$key] ) : '';
+                $vars[ $key ] = '' !== $value ? $value : ( isset( $stored[$key] ) && is_string( $stored[$key] ) ? $stored[$key] : '' );
             }
             return $vars;
         }
@@ -691,17 +708,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                     $err = TZSEM_MissedCall::settings_error( self::missed_call_settings( $d, $secret ) );
                     if ( '' !== $err ) return self::go( 8, $err );
                 }
-                // Answer and price edits from step 4 go in before the pack installs.
-                $answers = $draft['answers'] ?? array();
-                if ( isset( $packs[ $draft['vertical'] ] ) && ! empty( $answers ) && ( $answers['vertical'] ?? '' ) === $draft['vertical'] ) {
-                    TZSEM_Vertical_Packs::save_edits( $draft['vertical'], (array) ( $answers['edits'] ?? array() ) );
-                }
-                // Pack details first, so the pack installs with this site's answers.
-                TZSEM_Scoped_Store::update( TZSEM_Vertical_Packs::VARS_OPTION, self::pack_vars_from( $d ) );
-                if ( isset( $packs[ $draft['vertical'] ] ) && class_exists( 'TZSEM_Vertical_Packs' ) ) {
-                    if ( TZSEM_Vertical_Packs::is_installed( $draft['vertical'] ) ) TZSEM_Vertical_Packs::uninstall_pack( $draft['vertical'] );
-                    TZSEM_Vertical_Packs::install_pack( $draft['vertical'] );
-                }
                 // Resolve the booking page now, so a page is only created when setup finishes.
                 if ( 'new' === ( $d['booking_choice'] ?? 'new' ) ) {
                     if ( empty( $d['booking_page_id'] ) ) {
@@ -713,7 +719,17 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                     }
                     $d['booking_url'] = TZSEM_Booking_Page::url_for( (int) $d['booking_page_id'] );
                 }
-                $err = self::apply_details( $d, $draft['services'], $secret );
+                // Save details and edits with the first installation under one company-wide claim.
+                $answers = $draft['answers'] ?? array();
+                $edits = isset( $packs[ $draft['vertical'] ] ) && ! empty( $answers ) && ( $answers['vertical'] ?? '' ) === $draft['vertical']
+                    ? (array) ( $answers['edits'] ?? array() ) : null;
+                $result = TZSEM_Vertical_Packs::prepare_install( $draft['vertical'], $edits, static function ( $ctx ) use ( $d, $draft ) {
+                    return self::apply_pack_details( $ctx, $d, $draft['services'] );
+                } );
+                if ( is_wp_error( $result ) || false === $result ) {
+                    return self::go( 8, is_wp_error( $result ) ? $result->get_error_message() : __( 'The pack could not be prepared.', 'titan-zero-scheduling-enquiries-manager' ) );
+                }
+                $err = self::apply_nonpack_details( $d, $result, $secret );
                 if ( '' !== $err ) return self::go( 8, $err );
 
                 // Enquiry tags: only the suggested tags the administrator left ticked are stored, in the per-site list.

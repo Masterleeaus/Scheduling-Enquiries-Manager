@@ -727,7 +727,18 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                     return self::apply_pack_details( $ctx, $d, $draft['services'] );
                 } );
                 if ( is_wp_error( $result ) || false === $result ) {
-                    return self::go( 8, is_wp_error( $result ) ? $result->get_error_message() : __( 'The pack could not be prepared.', 'titan-zero-scheduling-enquiries-manager' ) );
+                    // Redirect only trusted local translated text, not an arbitrary extension-provided error message.
+                    $code = is_wp_error( $result ) ? $result->get_error_code() : '';
+                    if ( 'pack_ownership_conflict' === $code ) {
+                        return self::go( 8, __( 'Pack ownership is ambiguous. Ask the site owner to review the saved pack, prompt and catalogue before changing it.', 'titan-zero-scheduling-enquiries-manager' ) );
+                    }
+                    if ( 'tzsem_pack_state_invalid' === $code ) {
+                        return self::go( 8, __( 'Stored pack settings have an invalid format. No pack changes were made. Ask the site owner to review the saved settings.', 'titan-zero-scheduling-enquiries-manager' ) );
+                    }
+                    if ( 'tzsem_pack_mutation_blocked' === $code ) {
+                        return self::go( 8, __( 'Pack changes are blocked or may be incomplete. Refresh and check the recovery notice before retrying.', 'titan-zero-scheduling-enquiries-manager' ) );
+                    }
+                    return self::go( 8, __( 'The pack could not be prepared. Check the saved pack and try again only if no recovery is required.', 'titan-zero-scheduling-enquiries-manager' ) );
                 }
                 $err = self::apply_nonpack_details( $d, $result, $secret );
                 if ( '' !== $err ) return self::go( 8, $err );

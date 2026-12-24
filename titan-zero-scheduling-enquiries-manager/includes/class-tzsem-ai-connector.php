@@ -27,6 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/class-tzsem-ai-services.php';
 
+require_once __DIR__ . '/class-tzsem-ai-binding-guard.php';
+
 final class TZSEM_AI_Connector {
     const CONTRACT         = 'tzsem-ai/1';
     const CONSENT_VERSION  = 'tzsem-ai-consent-1';
@@ -58,6 +60,14 @@ final class TZSEM_AI_Connector {
     // of sending a request (and reserving another local budget unit) for every visitor.
     const SERVER_HOLD_OPTION = 'tzsem_ai_server_hold';
     const SERVER_MONTH_TZ    = 'Australia/Melbourne'; // the hosted service counts calendar months here
+    // Issue #551: the last signed service_error reason (allowlisted, never the body), for the AI Services screen.
+    const LAST_ERROR_OPTION  = 'tzsem_ai_last_service_error';
+    // Issue #551: an unsigned HTTP 401 on the AI route is confirmed with one plan check before the pairing ends,
+    // at most once per PROBE_INTERVAL seconds. Titan Zero answers 401 on the AI route for a revoked or unknown site
+    // but also for a stale timestamp, a bad signature or a replayed nonce; its plan check keeps 401 for revocation
+    // only (400 stale, 409 replayed), so a clock or nonce fault never ends the pairing.
+    const PROBE_OPTION       = 'tzsem_ai_unauthorised_probe';
+    const PROBE_INTERVAL     = 300;
 
     // Entitlement names reported for this site (TZSEM_Central_Entitlements writes them from Central's plan level).
     // Shown on the status screen. The plan gate itself reads the cached entitlement through TZSEM_AI_Services.
@@ -135,6 +145,10 @@ final class TZSEM_AI_Connector {
         if ( ! is_array( $payload ) ) { return self::result( 'invalid_request' ); }
         if ( ! self::text_within_limit( $payload ) ) { return self::result( 'invalid_request' ); }
 
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return self::result( 'busy' ); }
+        try {
+        $generation = TZSEM_AI_Binding_Guard::generation();
+        if ( '' === $generation ) { return self::result( 'busy' ); }
         $cfg = self::config();
         if ( ! $cfg['enabled'] ) { return self::result( 'ai_disabled' ); }
         if ( ! $cfg['consent'] ) { return self::result( 'consent_required' ); }
@@ -208,6 +222,7 @@ final class TZSEM_AI_Connector {
             'timeout' => self::TIMEOUT,
         );
 
+        } finally { TZSEM_AI_Binding_Guard::release(); }
         $started = microtime( true );
         try {
             $raw = self::transport( $request );
@@ -218,23 +233,43 @@ final class TZSEM_AI_Connector {
         $latency = (int) round( ( microtime( true ) - $started ) * 1000 );
         $outcome = self::interpret( $raw, $cfg, $secret, $nonce );
 
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return self::result( 'busy' ); }
+        try {
+        $fresh = TZSEM_AI_Binding_Guard::generation();
+        if ( '' === $fresh || ! hash_equals( $generation, $fresh ) ) { return self::result( 'pairing_changed' ); }
+        $probe = ! empty( $outcome['unauthorised'] ) && self::claim_unauthorised_probe( TZSEM_AI_Binding_Guard::generation( false ) );
         // Nothing reached the model: give the reserved allowance back. The service refuses at its cap before any
         // model call, so a signed allowance_exhausted gives the unit back too, and holds further calls (#542).
-        if ( '' !== $budget && in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted', 'pairing_revoked' ), true ) ) {
+        // Issue #551: so does a 401, and a signed service_error whose reason says the service did no work.
+        $no_work = 'service_error' === $outcome['status'] && isset( $outcome['data']['reason'] )
+            && in_array( $outcome['data']['reason'], self::no_work_reasons(), true );
+        if ( '' !== $budget && ( $no_work || in_array( $outcome['status'], array( 'offline', 'invalid_response', 'allowance_exhausted', 'pairing_revoked' ), true ) ) ) {
             self::release( $budget );
+        }
+        if ( 'service_error' === $outcome['status'] && isset( $outcome['data']['reason'] ) ) {
+            update_option( self::LAST_ERROR_OPTION, array( 'reason' => $outcome['data']['reason'], 'feature' => (string) $feature, 'at' => time() ), false );
+        } elseif ( 'ok' === $outcome['status'] && false !== get_option( self::LAST_ERROR_OPTION, false ) ) {
+            delete_option( self::LAST_ERROR_OPTION );
         }
         if ( '' !== $budget && 'allowance_exhausted' === $outcome['status'] ) {
             $reason = isset( $outcome['data']['reason'] ) ? $outcome['data']['reason'] : '';
             update_option( self::SERVER_HOLD_OPTION, array( 'reason' => $reason, 'until' => self::server_hold_until( $reason ) ), false );
         }
-        self::record( $feature, $outcome['status'], $outcome['usage'], $latency );
-
         // The hosted service said, in a reply signed with this site's secret, that the site is no longer paired.
         // The pairing, secret, endpoint, consent and cached plan go at once, so nothing more is sent.
-        if ( 'pairing_revoked' === $outcome['status'] ) {
-            self::pairing_revoked();
+        // A 401 confirmed by the plan check has already ended it there (TZSEM_Central_Entitlements::refresh()).
+        if ( 'pairing_revoked' === $outcome['status'] && empty( $outcome['revoked'] ) ) {
+            if ( ! self::pairing_revoked() ) { return self::result( 'busy' ); }
         }
+        self::record( $feature, $outcome['status'], $outcome['usage'], $latency );
 
+        } finally { TZSEM_AI_Binding_Guard::release(); }
+        if ( $probe ) {
+            try {
+                $check = TZSEM_Central_Entitlements::refresh( time(), $generation );
+                if ( is_array( $check ) && 'unauthenticated' === ( $check['status'] ?? '' ) ) { return self::result( 'pairing_revoked' ); }
+            } catch ( Throwable $e ) { /* Network and stale binding failures leave local operation intact. */ }
+        }
         return self::result( $outcome['status'], $outcome['data'] );
     }
 
@@ -262,12 +297,42 @@ final class TZSEM_AI_Connector {
             'retention_days'  => self::retention_days(),
             'event_count'     => count( self::events() ),
             'server_hold'     => self::server_hold(),
+            'last_service_error' => self::last_service_error(),
         );
     }
 
     /**
+     * Signed service_error reasons the plugin keeps (issue #551). Any other reason, or none, is kept as
+     * service_error. unauthorised is the plugin's own name for an unsigned HTTP 401 that did not end the pairing.
+     */
+    public static function service_error_reasons() {
+        return array( 'plan_required', 'plan_unavailable', 'permission_denied', 'feature_unavailable', 'invalid_payload',
+            'service_unavailable', 'budget_exhausted', 'rate_limited', 'unauthorised', 'service_error' );
+    }
+
+    /**
+     * service_error reasons the hosted service gives before any model work (issue #551): the reserved monthly
+     * unit is given back. Titan Zero refuses these at admission (plan, feature, permission, payload) or, for
+     * unauthorised, before it reads the request at all.
+     */
+    public static function no_work_reasons() {
+        return array( 'plan_required', 'plan_unavailable', 'permission_denied', 'feature_unavailable', 'invalid_payload', 'unauthorised' );
+    }
+
+    /**
+     * The last service_error the hosted service gave, or null: array( 'reason' => string, 'feature' => string,
+     * 'at' => int ). The reason is one of service_error_reasons(); a successful call clears it.
+     */
+    public static function last_service_error() {
+        $e = get_option( self::LAST_ERROR_OPTION, null );
+        if ( ! is_array( $e ) || ! isset( $e['reason'] ) || ! in_array( $e['reason'], self::service_error_reasons(), true ) ) { return null; }
+        $feature = isset( $e['feature'] ) && is_string( $e['feature'] ) && isset( self::features()[ $e['feature'] ] ) ? $e['feature'] : '';
+        return array( 'reason' => (string) $e['reason'], 'feature' => $feature, 'at' => isset( $e['at'] ) ? (int) $e['at'] : 0 );
+    }
+
+    /**
      * Active hold set by the hosted service's monthly cap, or null. array( 'reason' => string, 'until' => int ).
-     * site_cap, company_cap and site_requests hold until the service's next month; service_cap for an hour (the
+     * site_cap, company_cap, budget_exhausted and site_requests hold until the service's next month; service_cap for an hour (the
      * service-wide ceiling can be raised); paused for 15 minutes; rate_limited for a minute; no reason for 15 minutes.
      */
     public static function server_hold() {
@@ -287,6 +352,7 @@ final class TZSEM_AI_Connector {
         switch ( $reason ) {
             case 'site_cap':
             case 'company_cap':
+            case 'budget_exhausted': // Titan Zero's company AI budget for the month is spent: the same wait as company_cap (#551)
             case 'site_requests':
                 try {
                     $tz   = new DateTimeZone( self::SERVER_MONTH_TZ );
@@ -325,11 +391,14 @@ final class TZSEM_AI_Connector {
 
     /** Sets event retention. Only an integer from 1 to RETENTION_MAX is accepted. */
     public static function set_retention_days( $days ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
         if ( ! is_int( $days ) || $days < 1 || $days > self::RETENTION_MAX ) { return false; }
         $opt = self::raw_option();
         $opt['retention_days'] = $days;
         update_option( self::OPTION, $opt, false );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Usage counters and budget use for one month (YYYY-MM, default current). */
@@ -455,10 +524,14 @@ final class TZSEM_AI_Connector {
 
     /** Turns AI on or off for the free plugin. AI is on until an administrator turns it off. */
     public static function set_enabled( $on ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         $opt = self::raw_option();
         $opt['enabled'] = (bool) $on;
         update_option( self::OPTION, $opt, false );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /**
@@ -480,6 +553,9 @@ final class TZSEM_AI_Connector {
     }
 
     public static function configure( $endpoint, $site_id, $secret ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         if ( ! self::accepts( $endpoint, $site_id, $secret ) ) { return false; }
         $opt = self::raw_option();
         $opt['endpoint'] = $endpoint;
@@ -487,12 +563,18 @@ final class TZSEM_AI_Connector {
         update_option( self::OPTION, $opt, false );
         update_option( self::SECRET_OPTION, $secret, false );
         delete_option( self::SERVER_HOLD_OPTION );
+        delete_option( self::LAST_ERROR_OPTION );
+        delete_option( self::PROBE_OPTION );
         self::audit( 'connect' );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Explicit opt-in for the listed scopes. Unknown scopes are dropped. */
     public static function grant_consent( array $scopes, $answer_box_fallback = false ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         $opt = self::raw_option();
         $opt['consent']         = true;
         $opt['consent_version'] = self::CONSENT_VERSION;
@@ -502,6 +584,7 @@ final class TZSEM_AI_Connector {
         update_option( self::OPTION, $opt, false );
         self::audit( 'consent_granted', array( 'scopes' => $opt['scopes'] ) );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Explicit, versioned consent and an admin opt-in are both required for public model fallback. */
@@ -512,23 +595,42 @@ final class TZSEM_AI_Connector {
             && true === ( $opt['answer_box_fallback'] ?? false );
     }
 
+    /** Owner downgrade preserves local records and releases no hosted authority on lock contention. */
+    public static function local_downgrade() {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
+            if ( self::status()['consent'] && ! self::revoke_consent() ) { return false; }
+            delete_option( TZSEM_AI_Services::OPTION );
+            return TZSEM_AI_Binding_Guard::no_plan();
+        } finally { TZSEM_AI_Binding_Guard::release(); }
+    }
+
     /** Immediate revocation. Requests stop at once, before any transport call. */
     public static function revoke_consent() {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         $opt = self::raw_option();
         $opt['consent'] = false;
         $opt['scopes']  = array();
         $opt['answer_box_fallback'] = false;
         update_option( self::OPTION, $opt, false );
+        if ( ! TZSEM_AI_Binding_Guard::consent_revoked() ) { return false; }
         self::audit( 'consent_revoked' );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Stores the tiers the hosted service reports for this site. Unknown tiers are dropped. */
     public static function set_entitlements( array $tiers ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
         $opt = self::raw_option();
         $opt['entitlements'] = self::clean_tiers( $tiers );
         update_option( self::OPTION, $opt, false );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /**
@@ -536,10 +638,15 @@ final class TZSEM_AI_Connector {
      * later pairing can choose a different company. Usage history is kept.
      */
     public static function disconnect() {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         self::clear_connection();
         if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::disconnect(); }
+        if ( ! TZSEM_AI_Binding_Guard::disconnected() ) { return false; }
         self::audit( 'disconnect' );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /**
@@ -549,10 +656,15 @@ final class TZSEM_AI_Connector {
      * The retention setting and the redacted event log stay, as on disconnect.
      */
     public static function pairing_revoked() {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
+        if ( ! TZSEM_AI_Binding_Guard::bump() ) { return false; }
         self::clear_connection();
         if ( class_exists( 'TZSEM_Central_Tenant' ) ) { TZSEM_Central_Tenant::revoke(); }
+        if ( ! TZSEM_AI_Binding_Guard::disconnected() ) { return false; }
         self::audit( 'revoked' );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Hosted turns allowed per site per minute for features without a monthly budget. Filter, 1 to RATE_MAX. */
@@ -581,11 +693,30 @@ final class TZSEM_AI_Connector {
         if ( class_exists( 'TZSEM_Central_Entitlements' ) ) { TZSEM_Central_Entitlements::forget(); }
         delete_option( self::SECRET_OPTION );
         delete_option( self::SERVER_HOLD_OPTION );
+        delete_option( self::LAST_ERROR_OPTION );
+        delete_option( self::PROBE_OPTION );
         $keep = array();
         $opt  = self::raw_option();
         if ( isset( $opt['retention_days'] ) ) { $keep['retention_days'] = $opt['retention_days']; }
         if ( isset( $opt['enabled'] ) ) { $keep['enabled'] = $opt['enabled']; }
         update_option( self::OPTION, $keep + array( 'consent' => false, 'scopes' => array(), 'endpoint' => '', 'site_id' => '', 'entitlements' => array() ), false );
+    }
+
+    /**
+     * Issue #551: after an unsigned 401 on the AI route, asks Titan Zero's plan check whether the site is still
+     * paired, at most once per PROBE_INTERVAL. The plan check answers 401 only for a revoked site or a secret it no
+     * longer accepts, and on that 401 TZSEM_Central_Entitlements::refresh() ends the pairing itself (through
+     * pairing_revoked()). Returns true only then. Offline, stale clock (400), replay (409), any other answer, or a
+     * check made too recently: false, and the pairing stays.
+     */
+    private static function claim_unauthorised_probe( $generation ) {
+        if ( '' === $generation || ! class_exists( 'TZSEM_Central_Entitlements' ) ) { return false; }
+        $last = TZSEM_AI_Binding_Guard::probe_timestamp( $generation );
+        $now = time();
+        if ( $last < 0 || ( $last > 0 && ( $last > $now || $now - $last < self::PROBE_INTERVAL ) ) ) { return false; }
+        update_option( self::PROBE_OPTION, array( 'generation' => $generation, 'at' => $now ), false );
+        return $now === TZSEM_AI_Binding_Guard::probe_timestamp( $generation );
+
     }
 
     /**
@@ -718,6 +849,11 @@ final class TZSEM_AI_Connector {
         $none = array( 'data' => array(), 'usage' => array() );
         if ( ! is_array( $raw ) || isset( $raw['error'] ) ) { return array( 'status' => 'offline' ) + $none; }
         $code = isset( $raw['status_code'] ) ? (int) $raw['status_code'] : 0;
+        // Issue #551: an unsigned 401 is held apart so dispatch() can confirm it with the plan check. A 400 or 409
+        // (or any other code) is a plain service_error and never touches the pairing.
+        if ( 401 === $code ) {
+            return array( 'status' => 'service_error', 'data' => array( 'reason' => 'unauthorised' ), 'usage' => array(), 'unauthorised' => true );
+        }
         if ( 200 !== $code ) { return array( 'status' => 'service_error' ) + $none; }
 
         $body = isset( $raw['body'] ) && is_string( $raw['body'] ) ? $raw['body'] : '';
@@ -754,14 +890,26 @@ final class TZSEM_AI_Connector {
             );
         }
         if ( 'allowance_exhausted' === $status ) {
-            $reasons = array( 'site_cap', 'company_cap', 'service_cap', 'site_requests', 'paused', 'rate_limited' );
+            $reasons = array( 'site_cap', 'company_cap', 'service_cap', 'site_requests', 'paused', 'rate_limited', 'budget_exhausted' );
             $reason  = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && in_array( $json['data']['reason'], $reasons, true ) ? $json['data']['reason'] : '';
             return array( 'status' => 'allowance_exhausted', 'data' => '' === $reason ? array() : array( 'reason' => $reason ), 'usage' => array() );
         }
         // Signed with this site's secret, for this site, echoing this request's nonce: the hosted service ended the pairing.
         if ( 'pairing_revoked' === $status ) { return array( 'status' => 'pairing_revoked' ) + $none; }
-        if ( 'service_error' === $status ) { return array( 'status' => 'service_error' ) + $none; }
+        if ( 'service_error' === $status ) {
+            // Issue #551: keep the reason (allowlisted, at most 40 characters) so the owner can see why; never the body.
+            $reason = isset( $json['data']['reason'] ) && is_string( $json['data']['reason'] ) && strlen( $json['data']['reason'] ) <= 40
+                ? self::key( $json['data']['reason'] ) : '';
+            if ( 'unauthorised' === $reason || ! in_array( $reason, self::service_error_reasons(), true ) ) { $reason = 'service_error'; }
+            return array( 'status' => 'service_error', 'data' => array( 'reason' => $reason ), 'usage' => array() );
+        }
         return array( 'status' => 'invalid_response' ) + $none;
+    }
+
+    /** sanitize_key() when WordPress is loaded; the same rule otherwise (pure-PHP test suites). */
+    private static function key( $value ) {
+        if ( function_exists( 'sanitize_key' ) ) { return sanitize_key( $value ); }
+        return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $value ) );
     }
 
     /** Atomic mutex on a unique option row. Returns false when another request holds it. */

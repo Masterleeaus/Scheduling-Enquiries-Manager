@@ -41,3 +41,6 @@ contract v1, what is not, and the evidence for each. It does not claim that the 
 
 The contract is ready on the plugin side for the local, no-hosted path: booking keeps working when the hosted service is
 off, cancelled or unreachable. Hosted features must not be sold or switched on until the items above are done.
+
+## Current source disposition (24 December 2026)
+This earlier readiness table is historical, not current release certification. Current merged #673 explicitly quarantines all three signed remote quote/customer/photo reads, including direct helpers, irrespective of paid status, contract scope or legacy owner tick; owner-authorized local clearing is POST + nonce only. Local quote requests and private photos remain local. No hosted quote handoff activation from this record; #589 must independently prove current binding/purpose consent, withdrawal and reviewed native handoff. Current pairing/reply handling #551/#656 is source evidence only; exact installed/runtime and external service release gates remain #543/#632, with separate #584/native #707 paid pilot.

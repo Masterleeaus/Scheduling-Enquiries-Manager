@@ -20,6 +20,8 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+require_once __DIR__ . '/class-tzsem-ai-binding-guard.php';
+
 final class TZSEM_Central_Tenant {
     const RECORD_VERSION  = 1;                       // stored record layout; unknown versions fail closed
     const CONTRACT        = 'central-pairing/1';     // PROVISIONAL, see file header
@@ -127,6 +129,8 @@ final class TZSEM_Central_Tenant {
      * unless $reassign is true. The site credential is replaced on every successful call (rotation).
      */
     public static function connect( $raw_body, array $headers, $site_id, $secret, $now, $reassign = false, $pairing_url = '' ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return self::fail( 'busy' ); }
+        try {
         // The transport supplies the actual successful pairing request URL. It is
         // not a field from the assertion and cannot grant additional operations.
         $origin = '' === $pairing_url ? '' : self::https_origin( $pairing_url );
@@ -164,6 +168,7 @@ final class TZSEM_Central_Tenant {
         self::remember_nonce( $headers, $now );
         self::audit( $action, $claims['company_uuid'], $now );
         return array( 'ok' => true, 'reason' => $action, 'company_uuid' => $claims['company_uuid'] );
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Normalize HTTPS host and effective port; userinfo and invalid URLs are refused. */
@@ -221,7 +226,10 @@ final class TZSEM_Central_Tenant {
      * revocation notice, so the screen starts again from "not paired".
      */
     public static function disconnect( $now = null ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
         return self::remove( 'disconnect', null === $now ? time() : (int) $now );
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /**
@@ -230,10 +238,13 @@ final class TZSEM_Central_Tenant {
      * owner what happened and offer to pair again. Only the reason and the time are kept: never a secret.
      */
     public static function revoke( $now = null ) {
+        if ( ! TZSEM_AI_Binding_Guard::acquire() ) { return false; }
+        try {
         $now = null === $now ? time() : (int) $now;
         self::remove( 'revoked', $now );
         update_option( self::ENDED_OPTION, array( 'reason' => 'revoked', 'at' => $now ), false );
         return true;
+        } finally { TZSEM_AI_Binding_Guard::release(); }
     }
 
     /** Why the last pairing ended without the owner (reason revoked, time), or null. */

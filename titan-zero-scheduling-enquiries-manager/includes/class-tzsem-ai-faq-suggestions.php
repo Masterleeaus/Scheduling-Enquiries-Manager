@@ -83,8 +83,8 @@ final class TZSEM_Ai_Faq_Suggestions {
 	public static function add_page() {
 		add_submenu_page(
 			'tzsem',
-			__( 'FAQ Suggestions', 'titan-zero-scheduling-enquiries-manager' ),
-			__( 'FAQ Suggestions', 'titan-zero-scheduling-enquiries-manager' ),
+			__( 'FAQ suggestions', 'titan-zero-scheduling-enquiries-manager' ),
+			__( 'FAQ suggestions', 'titan-zero-scheduling-enquiries-manager' ),
 			TZSEM_Ai_Knowledge_Builder::EDIT_CAP,
 			self::PAGE_SLUG,
 			array( __CLASS__, 'render_page' )
@@ -98,7 +98,7 @@ final class TZSEM_Ai_Faq_Suggestions {
 		}
 		$cid    = TZSEM_Scoped_Store::company_id();
 		$notice = isset( $_GET['tzsem_faq'] ) ? sanitize_key( wp_unslash( $_GET['tzsem_faq'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		echo '<div class="wrap"><h1>' . esc_html__( 'FAQ Suggestions', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
+		echo '<div class="wrap"><h1>' . esc_html__( 'FAQ suggestions', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Proposed answers come from question themes and your approved services and policies. Nothing is published until you approve it.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
 		if ( '' !== $notice ) {
 			echo '<div class="notice notice-info"><p>' . esc_html( 'Result: ' . $notice ) . '</p></div>';

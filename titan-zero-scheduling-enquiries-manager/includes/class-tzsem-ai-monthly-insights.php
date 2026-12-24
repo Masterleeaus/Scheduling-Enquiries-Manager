@@ -348,8 +348,8 @@ final class TZSEM_Ai_Monthly_Insights {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 				echo '<input type="hidden" name="action" value="tzsem_native_insight"><input type="hidden" name="month" value="' . esc_attr( $month ) . '">';
 				wp_nonce_field( 'tzsem_native_insight' );
-				echo '<p>' . esc_html__( 'Optional: send only grouped enquiry-source and call-outcome counts to Supercharged. No customer records are sent.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-				submit_button( __( 'Request Supercharged summary', 'titan-zero-scheduling-enquiries-manager' ), 'secondary' );
+				echo '<p>' . esc_html__( 'Optional: send only grouped enquiry-source and call-outcome counts to Titan Zero. No customer records are sent.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+				submit_button( __( 'Request Titan Zero summary', 'titan-zero-scheduling-enquiries-manager' ), 'secondary' );
 				echo '</form>';
 			}
 		}

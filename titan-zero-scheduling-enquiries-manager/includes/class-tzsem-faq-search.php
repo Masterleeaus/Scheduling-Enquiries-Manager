@@ -59,7 +59,7 @@ final class TZSEM_FAQ_Search {
     /**
      * @param array $options Optional: now (callable), can_manage (callable), site (int).
      */
-    public function __construct( TZSEM_Knowledge_Store $faq, TZSEM_Business_Facts $facts, TZSEM_Answer_Cache $cache, TZSEM_Tenant_Storage $storage, TZSEM_Embedding_Provider $provider = null, array $options = array() ) {
+    public function __construct( TZSEM_Knowledge_Store $faq, TZSEM_Business_Facts $facts, TZSEM_Answer_Cache $cache, TZSEM_Tenant_Storage $storage, ?TZSEM_Embedding_Provider $provider = null, array $options = array() ) {
         $this->faq      = $faq;
         $this->facts    = $facts;
         $this->cache    = $cache;

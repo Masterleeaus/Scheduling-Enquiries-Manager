@@ -1,5 +1,7 @@
 # Production-readiness assessment: remaining REST/AJAX review work (issue #340)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Parent issues: #340 (this), #151 (authorisation review, parent of this), #8 and #57 (source). Authorisation inventory and `.json`-only legacy restore: PR #317 (merge 4a5b87a).
 
 ## Scope of this change

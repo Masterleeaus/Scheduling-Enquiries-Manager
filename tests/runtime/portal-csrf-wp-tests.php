@@ -8,8 +8,11 @@
  * exits normally either way, so the CI step gates on FAIL lines and the files after this one still run. Not shipped.
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	echo "FAIL harness -- not running inside WordPress (use wp eval-file)\n";
+if ( ! defined( 'ABSPATH' ) || ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'DB_NAME' ) ||
+     ! preg_match( '/^(?:tzsem_rt_[A-Za-z0-9_]+|wp_fd_ci)$/D', DB_NAME ) || ! defined( 'DB_HOST' ) ||
+     ! preg_match( '/^(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?$/D', DB_HOST ) ||
+     ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( '127.0.0.1', 'localhost' ), true ) ) {
+	echo "FAIL harness -- disposable loopback WP-CLI required\n";
 	exit( 1 );
 }
 
@@ -63,7 +66,7 @@ add_filter( 'wp_die_ajax_handler', $pc_die, PHP_INT_MAX );
 add_filter( 'wp_redirect', $pc_redirect, PHP_INT_MIN, 2 );
 add_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
 
-$pc_saved = array( $_GET, $_POST, $_COOKIE, $_SERVER['REQUEST_METHOD'] ?? null );
+$pc_saved = array( $_GET, $_POST, $_COOKIE, $_SERVER['REQUEST_METHOD'] ?? null, $_SERVER['REMOTE_ADDR'] ?? null );
 
 /** Runs one handler with a simulated request; returns the stop it ended with, or null if it returned. */
 $pc_run = static function ( $method, $handler, array $get, array $post, array $cookie ) use ( $pc_portal ) {
@@ -163,7 +166,8 @@ TZSEM_Portal_Identity_Store::revoke( 'session', $pc_victim );
 
 /* ---- Sign-in request ---- */
 $pc_ip_key = TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::IP_THROTTLE_PREFIX, md5( '198.51.100.7' ) );
-delete_transient( $pc_ip_key );
+require_once WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-rate-limit.php';
+TZSEM_Rate_Limit::release( $pc_ip_key );
 $_SERVER['REMOTE_ADDR'] = '198.51.100.7';
 $pc_mail = 0;
 $stop = $pc_run( 'GET', 'handle_request', array( 'action' => TZSEM_Client_Portal::ACTION_REQUEST, 'email' => $pc_email ), array(), array() );
@@ -171,8 +175,8 @@ tzsem_pc_check( 'Q1 a sign-in request sent with GET is refused', $pc_is( $stop, 
 
 $stop = $pc_run( 'POST', 'handle_request', array(), array( 'action' => TZSEM_Client_Portal::ACTION_REQUEST, '_wpnonce' => 'forged', 'email' => $pc_email ), array() );
 tzsem_pc_check( 'Q2 a cross-site sign-in request with a forged nonce is refused', $pc_is( $stop, 'redirect', 'invalid' ) );
-tzsem_pc_check( 'Q2 a forged sign-in request sends no mail and does not use the address limit', 0 === $pc_mail && false === get_transient( $pc_ip_key ) );
-delete_transient( $pc_ip_key );
+tzsem_pc_check( 'Q2 a forged sign-in request sends no mail and does not use the address limit', 0 === $pc_mail && false === get_option( TZSEM_Rate_Limit::option_name( $pc_ip_key ), false ) );
+TZSEM_Rate_Limit::release( $pc_ip_key );
 
 /* ---- Restore ---- */
 remove_filter( 'wp_die_handler', $pc_die, PHP_INT_MAX );
@@ -182,6 +186,7 @@ remove_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
 list( $_GET, $_POST, $_COOKIE ) = $pc_saved;
 if ( null === $pc_saved[3] ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $pc_saved[3]; }
 
+if ( null === $pc_saved[4] ) { unset( $_SERVER['REMOTE_ADDR'] ); } else { $_SERVER['REMOTE_ADDR'] = $pc_saved[4]; }
 TZSEM_Portal_Identity_Store::erase_for( $pc_email );
 TZSEM_Portal_Identity_Store::erase_for( 'other-' . $pc_email );
 echo 'Summary (portal-csrf-wp): ' . $GLOBALS['tzsem_pc']['PASS'] . ' passed, ' . $GLOBALS['tzsem_pc']['FAIL'] . " failed\n";

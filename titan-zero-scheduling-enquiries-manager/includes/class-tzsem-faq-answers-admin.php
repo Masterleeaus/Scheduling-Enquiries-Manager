@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzsem-local-business.php';
 require_once __DIR__ . '/class-tzsem-scoped-store.php';
 require_once __DIR__ . '/class-tzsem-tenant-storage.php';
+require_once __DIR__ . '/class-tzsem-faq-authoritative-storage.php';
 require_once __DIR__ . '/class-tzsem-knowledge-store.php';
 
 final class TZSEM_FAQ_Answers_Admin {
@@ -28,7 +29,7 @@ final class TZSEM_FAQ_Answers_Admin {
 
 	/** The store for the current company. Writes are allowed for administrators with plugin access. */
 	public static function store() {
-		return new TZSEM_Knowledge_Store( new TZSEM_Scoped_Storage(), (int) TZSEM_Local_Business::id(), array( __CLASS__, 'can_manage' ) );
+		return new TZSEM_Knowledge_Store( new TZSEM_FAQ_Authoritative_Storage(), (int) TZSEM_Local_Business::id(), array( __CLASS__, 'can_manage' ) );
 	}
 
 	public static function can_manage() {
@@ -71,6 +72,7 @@ final class TZSEM_FAQ_Answers_Admin {
 		}
 		if ( 'approve' === $op || 'draft' === $op ) {
 			$snapshot = $store->snapshot( true );
+			if ( $snapshot['version'] < 0 ) { return array( 'ok' => false, 'code' => 'storage' ); }
 			if ( $snapshot['version'] !== $version ) { return array( 'ok' => false, 'code' => 'conflict' ); }
 			$all = $snapshot['entries'];
 			if ( '' === $id || ! isset( $all[ $id ] ) ) {
@@ -133,6 +135,7 @@ final class TZSEM_FAQ_Answers_Admin {
 		$map = array(
 			'saved'          => __( 'FAQ answer saved.', 'titan-zero-scheduling-enquiries-manager' ),
 			'deleted'        => __( 'FAQ answer deleted.', 'titan-zero-scheduling-enquiries-manager' ),
+			'error_storage' => __( 'FAQ storage could not be verified. Reload and check the current answers before trying again.', 'titan-zero-scheduling-enquiries-manager' ),
 			'error_conflict' => __( 'The FAQ answers changed since you opened this page. Nothing was saved. Check the list and try again.', 'titan-zero-scheduling-enquiries-manager' ),
 			'error_invalid'  => __( 'Nothing was saved. A question (up to 300 characters) and an answer (up to 2000 characters) are both needed.', 'titan-zero-scheduling-enquiries-manager' ),
 			'error_not_found' => __( 'That FAQ answer no longer exists.', 'titan-zero-scheduling-enquiries-manager' ),
@@ -178,6 +181,8 @@ final class TZSEM_FAQ_Answers_Admin {
 			$class = 0 === strpos( $code, 'error_' ) ? 'notice-error' : 'notice-success';
 			echo '<div class="notice ' . esc_attr( $class ) . '"><p>' . esc_html( $text ) . '</p></div>';
 		}
+
+		if ( $version < 0 ) { echo '<div class="notice notice-error"><p>' . esc_html( self::notice_text( 'error_storage' ) ) . '</p></div></div>'; return; }
 
 		if ( empty( $entries ) ) {
 			echo '<p><strong>' . esc_html__( 'No FAQ answers yet.', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p>';

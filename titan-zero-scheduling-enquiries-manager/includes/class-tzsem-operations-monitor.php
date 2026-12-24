@@ -5,12 +5,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZSEM_Operations_Monitor {
     const PAGE = 'tzsem-smart-task-health';
     public static function boot() {
-        add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+        // After the plugin's own menu exists (priority 11), so WordPress links the screen under it.
+        add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
+        // admin_menu, not admin_init: WordPress refuses an unknown tools.php page before admin_init runs.
+        add_action( 'admin_menu', array( __CLASS__, 'redirect_old_address' ), 1 );
         add_action( 'admin_post_tzsem_rearm_smart_tasks', array( __CLASS__, 'rearm' ) );
     }
+    /** The page used to be under Tools (tools.php?page=...). Old links and bookmarks now open it in the plugin menu. */
+    public static function redirect_old_address() {
+        global $pagenow;
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing value; the redirect changes nothing.
+        $page = isset( $_GET['page'] ) && is_scalar( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+        if ( 'tools.php' !== $pagenow || self::PAGE !== $page ) { return; }
+        wp_safe_redirect( admin_url( 'admin.php?page=' . self::PAGE ) );
+        exit;
+    }
     public static function menu() {
-        // Issue #558: in the plugin's own menu, next to the screens it reports on, not under Tools.
-        add_submenu_page( 'tzsem', __( 'Smart Tasks health', 'titan-zero-scheduling-enquiries-manager' ), __( 'Smart Tasks health', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+        // In the plugin's own menu with the other plugin screens (#558), not under Tools.
+        add_submenu_page( 'tzsem', __( 'Smart Tasks health', 'titan-zero-scheduling-enquiries-manager' ), __( 'Smart Tasks', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
     }
     /**
      * Health figures belong to the selected Workspace company, not the whole

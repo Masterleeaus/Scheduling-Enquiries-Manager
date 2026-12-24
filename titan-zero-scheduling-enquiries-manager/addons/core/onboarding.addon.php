@@ -291,6 +291,18 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             $d = TZSEM_Scoped_Store::get( self::DRAFT, array() );
             $draft = array_merge( array( 'vertical' => '', 'trades' => array(), 'candidates' => array(), 'services' => array(), 'details' => array() ), is_array( $d ) ? $d : array() );
             $draft['trades'] = array_values( array_filter( array_map( 'sanitize_key', (array) $draft['trades'] ), 'strlen' ) );
+            // A draft saved with an id from the older vertical list reads as its new id. An id that does not resolve is
+            // kept as saved, so nothing the owner picked is lost.
+            if ( class_exists( 'TZSEM_Builtin_Verticals' ) ) {
+                $resolve = function ( $id ) {
+                    $new = is_scalar( $id ) ? TZSEM_Builtin_Verticals::resolve( $id ) : '';
+                    return '' !== $new ? $new : $id;
+                };
+                if ( is_scalar( $draft['vertical'] ) && '' !== (string) $draft['vertical'] && 'other' !== $draft['vertical'] ) {
+                    $draft['vertical'] = $resolve( sanitize_key( (string) $draft['vertical'] ) );
+                }
+                $draft['trades'] = array_values( array_unique( array_map( $resolve, $draft['trades'] ) ) );
+            }
             // The company's saved selection (Workspace, or the local one when Workspace is absent) is the default pick.
             if ( '' === $draft['vertical'] && TZSEM_Vertical_Registry::available() ) {
                 $sel = TZSEM_Vertical_Registry::selection();
@@ -344,7 +356,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             }
             $extra = array();
             foreach ( $packs as $id => $p ) {
-                if ( isset( $listed[ (string) $id ] ) ) { continue; }
+                // A renamed pack is already listed under its new id, so its old id is not offered twice.
+                if ( isset( $listed[ (string) $id ] ) || ! empty( $p['alias_of'] ) ) { continue; }
                 $extra[] = array(
                     'id'      => (string) $id,
                     'name'    => (string) ( $p['name'] ?? $id ),

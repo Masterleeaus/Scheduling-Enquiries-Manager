@@ -21,8 +21,16 @@ class TZSEM_Access_List {
             return array();
         }
 
-        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Legacy stored value may be malformed; allowed_classes=false prevents object instantiation and a bad payload returns false.
-        $decoded = unserialize( $serialized, array( 'allowed_classes' => false, 'max_depth' => self::MAX_DEPTH ) );
+        // A legacy stored value may be damaged: unserialize() then raises a PHP notice (warning on 8.3+) and returns
+        // false, which is handled below, so that notice is not reported. allowed_classes=false prevents object instantiation.
+        set_error_handler( static function () { return true; } ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- scoped to this one call, restored below.
+        try {
+            $decoded = unserialize( $serialized, array( 'allowed_classes' => false, 'max_depth' => self::MAX_DEPTH ) );
+        } catch ( Throwable $error ) {
+            $decoded = false;
+        } finally {
+            restore_error_handler();
+        }
         if ( ! is_array( $decoded ) ) {
             return array();
         }

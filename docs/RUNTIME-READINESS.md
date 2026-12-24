@@ -1,5 +1,7 @@
 # Runtime readiness: diff, threat model, booking-safety report (issue #370)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Recorded 2026-11-23 on branch `a19/issue-149-runtime-harness` (merged with main at `e352141`) and branch `b17/issue-370-runtime-matrix`.
 Scope: the remaining items from #252 (which came from #149 and #173). This file is a record of what was measured and tested. It is not a
 WordPress.org review, a security audit, or a sign-off for production.

@@ -1,5 +1,5 @@
 {
-    "contract_version": "1.0.0",
+    "contract_version": "1.1.0",
     "operations": {
         "service.catalogue.list": [
             "read",
@@ -78,6 +78,24 @@
             "manage_options",
             "privacy_export",
             true
+        ],
+        "quote_request.list": [
+            "read",
+            "tz_sem_access",
+            "read_quote_requests",
+            false
+        ],
+        "quote_request.get": [
+            "read",
+            "tz_sem_access",
+            "read_quote_requests",
+            false
+        ],
+        "quote_request.photo.get": [
+            "read",
+            "tz_sem_access",
+            "read_quote_requests",
+            false
         ]
     },
     "signature_vector": {

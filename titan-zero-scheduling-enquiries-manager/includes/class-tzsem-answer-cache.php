@@ -45,7 +45,7 @@ final class TZSEM_Answer_Cache {
     /** @var callable(): int */
     private $now;
 
-    public function __construct( TZSEM_Cache_Backend $backend = null, $ttl = self::DEFAULT_TTL, $now = null ) {
+    public function __construct( ?TZSEM_Cache_Backend $backend = null, $ttl = self::DEFAULT_TTL, $now = null ) {
         $this->backend = $backend ? $backend : new TZSEM_Transient_Cache_Backend();
         $this->ttl     = max( 1, (int) $ttl );
         $this->now     = $now ? $now : static function () {

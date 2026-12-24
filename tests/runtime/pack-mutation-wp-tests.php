@@ -48,6 +48,8 @@ try {
     $set( 'tz_sem_ai_system_prompt', '<!-- pack:cleaning -->' . "\nOld prompt and owner text" );
     $set( 'tz_sem_pack_edits', array( 'cleaning' => array( 'kb'=>array( 0=>array( 'a'=>'old' ) ) ) ) );
     $check( 'canonical alias reflects raw installed identity', TZSEM_Vertical_Packs::is_installed( 'residential' ) );
+    $legacy_edits = array( 'kb'=>array( 0=>array( 'a'=>'old' ) ) );
+    $check( 'canonical alias reads unambiguous legacy edit without migrating stored ownership', $legacy_edits === TZSEM_Vertical_Packs::edits( 'residential' ) && $legacy_edits === TZSEM_Vertical_Packs::edits( 'cleaning' ) && array( 'cleaning'=>$legacy_edits ) === TZSEM_Vertical_Packs::edits() );
     $check( 'same alias install denied and no hook', is_wp_error( TZSEM_Vertical_Packs::install_pack( 'residential' ) ) && 0 === array_sum( $counts ) );
     $check( 'legacy uninstall refuses ambiguous prompt/catalogue ownership', false === TZSEM_Vertical_Packs::uninstall_pack( 'residential' ) && 0 === array_sum( $counts ) && isset( TZSEM_Vertical_Packs::installed()['cleaning'] ) );
     $check( 'explicit alias edit clear removes all equivalent edits', true === TZSEM_Vertical_Packs::save_edits( 'residential', array() ) && array() === TZSEM_Vertical_Packs::edits() );
@@ -55,6 +57,12 @@ try {
     $divergent = array( 'cleaning'=>array( 'kb'=>array( 0=>array( 'a'=>'old' ) ) ), 'residential'=>array( 'kb'=>array( 0=>array( 'a'=>'new' ) ) ) );
     $set( 'tz_sem_pack_edits', $divergent );
     $check( 'divergent legacy and canonical edits cannot be cleared by alias reset', is_wp_error( TZSEM_Vertical_Packs::save_edits( 'residential', array() ) ) && $divergent === TZSEM_Vertical_Packs::edits() && 0 === array_sum( $counts ) );
+    $set( 'tz_sem_installed_packs', array() );
+    $set( 'tz_sem_ai_system_prompt', '' );
+    $check( 'divergent aliases block first install without any dispatch or local change', is_wp_error( TZSEM_Vertical_Packs::install_pack( 'residential' ) ) && array() === TZSEM_Vertical_Packs::installed() && $divergent === TZSEM_Vertical_Packs::edits() && 0 === array_sum( $counts ) );
+    $called = false;
+    $wizard_conflict = TZSEM_Vertical_Packs::prepare_install( 'residential', null, static function () use ( &$called ) { $called = true; return array(); } );
+    $check( 'divergent aliases block wizard before details callback', is_wp_error( $wizard_conflict ) && ! $called && $divergent === TZSEM_Vertical_Packs::edits() && 0 === array_sum( $counts ) );
 
     $reset();
     $set( 'tz_sem_installed_packs', 'corrupt scalar' );

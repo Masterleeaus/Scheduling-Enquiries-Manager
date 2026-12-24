@@ -67,6 +67,12 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             return array_values( array_unique( array_merge( array( $canonical ), array_keys( $aliases, $canonical, true ) ) ) );
         }
 
+        /** Divergent saved edits for equivalent IDs must never be silently selected for a mutation. */
+        private static function equivalent_edits_conflict( $id, array $all ) {
+            $existing = array_intersect_key( $all, array_fill_keys( self::equivalents( $id ), true ) );
+            return count( array_unique( array_map( 'serialize', $existing ) ) ) > 1;
+        }
+
         private static function installed_owners( $id ) {
             return array_values( array_intersect( self::equivalents( $id ), array_keys( self::installed() ) ) );
         }
@@ -90,7 +96,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         /** Wizard prep and first installation are one claimed operation; no destructive reinstall. */
         public static function prepare_install( $id, $edits, callable $details ) {
             return self::mutate( 'setup_install', $id, static function () use ( $id, $edits, $details ) {
-                if ( self::collision( $id ) || count( self::installed_owners( $id ) ) > 1 ) { return self::collision_error(); }
+                if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, self::edits() ) || count( self::installed_owners( $id ) ) > 1 ) { return self::collision_error(); }
                 if ( null !== $edits ) {
                     $result = self::save_edits_claimed( $id, $edits );
                     if ( is_wp_error( $result ) || false === $result ) { return $result; }
@@ -386,7 +392,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             if ( null === $id ) return $all;
             if ( isset( $all[ $id ] ) && is_array( $all[ $id ] ) ) return $all[ $id ];
             // Preserve historical ownership on direct lookup; canonical and legacy IDs share a fallback only when unambiguous.
-            if ( self::collision( $id ) ) { return array(); }
+            if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, $all ) ) { return array(); }
             foreach ( self::equivalents( $id ) as $alias ) {
                 if ( isset( $all[$alias] ) && is_array( $all[$alias] ) ) { return $all[$alias]; }
             }
@@ -403,8 +409,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             $all = self::edits();
             $equivalent = self::equivalents( $id );
             $id = $equivalent[0];
-            $existing = array_intersect_key( $all, array_fill_keys( $equivalent, true ) );
-            if ( count( array_unique( array_map( 'serialize', $existing ) ) ) > 1 ) { return self::collision_error(); }
+            if ( self::equivalent_edits_conflict( $id, $all ) ) { return self::collision_error(); }
             if ( empty( $edits['kb'] ) && empty( $edits['catalog'] ) && empty( $edits['kb_removed'] ) && empty( $edits['kb_added'] ) ) {
                 foreach ( $equivalent as $key ) { unset( $all[$key] ); }
             } else {
@@ -532,7 +537,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         }
 
         private static function install_pack_claimed( $id, $seed_services = true ) {
-            if ( self::collision( $id ) ) { return self::collision_error(); }
+            if ( self::collision( $id ) || self::equivalent_edits_conflict( $id, self::edits() ) ) { return self::collision_error(); }
             if ( self::is_installed( $id ) ) { return new WP_Error( 'already_installed', __( 'An equivalent pack is already installed.', 'titan-zero-scheduling-enquiries-manager' ) ); }
             $packs = self::available();
             if ( ! isset( $packs[$id] ) ) { return new WP_Error( 'not_found', __( 'That pack could not be found. Refresh the page and try again.', 'titan-zero-scheduling-enquiries-manager' ) ); }

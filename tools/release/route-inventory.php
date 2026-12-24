@@ -23,7 +23,8 @@ $submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibi
 set_current_screen( 'dashboard' );
 // The plugin loads its add-ons only when one is on or an add-on screen is open. Load them as the Add-ons screen
 // does, so their screens and actions are listed too.
-if ( empty( $tzsem_addons_objs_list ) && class_exists( 'TZSEM_Addon_Loader' ) ) {
+// Load every add-on file even when some are already on, as the Add-ons screen does; require_once skips loaded ones.
+if ( class_exists( 'TZSEM_Addon_Loader' ) ) {
 	foreach ( TZSEM_Addon_Loader::files( WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/addons' ) as $tzsem_inv_file ) {
 		require_once $tzsem_inv_file;
 	}

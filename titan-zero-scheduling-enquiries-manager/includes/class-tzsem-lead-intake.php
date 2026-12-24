@@ -147,16 +147,34 @@ final class TZSEM_Lead_Intake {
         );
 
         $table = TZSEM_Tables::name( TZSEM_Tables::ENQUIRIES );
-        // Duplicate guard: a reloaded or re-posted form sends the same enquiry again. The same company, email and text
-        // inside 10 minutes is one enquiry. Without an email, name and enquiry text decide.
-        $dupe = $wpdb->get_var( $wpdb->prepare("SELECT id FROM %i WHERE company_id = %d AND email = %s AND name = %s AND enquiry = %s AND created >= %s LIMIT 1", $table, // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from TZSEM_Tables.
-            $company_id, $email, $name, $enquiry, gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - 600 )) );
-        // A duplicate is a success, not a failure: return the stored row so the caller shows the same confirmation. Nothing is stored twice.
-        if ( $dupe ) { return (int) $dupe; }
         self::ensure_consent_column( $table );
-        $ok    = $wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Scheduling & Enquiries Manager's own table; company_id set above.
-        if ( ! $ok ) { return 0; }
-        $new_id = (int) $wpdb->insert_id;
+        require_once __DIR__ . '/class-tzsem-capacity-lock.php';
+        // One local company intake writer at a time. This scope is separate from calendar locks,
+        // and is released before rule evaluation or optional local mail. No customer data in the lock name.
+        $lock = TZSEM_Capacity_Lock::acquire( $wpdb, $company_id, 5, 'enquiry-intake' );
+        if ( ! $lock ) { return 0; }
+        try {
+            // Only identical persisted input is a duplicate. Changed contact/source/campaign or a
+            // new consent decision must not be silently dropped. A replay of consent itself retains
+            // the original recorded date, rather than rewriting the evidence.
+            $duplicate = $wpdb->get_var( $wpdb->prepare(
+                'SELECT id FROM %i WHERE company_id = %d AND BINARY email = BINARY %s AND BINARY name = BINARY %s AND BINARY phone = BINARY %s AND BINARY preferred_contact = BINARY %s AND BINARY enquiry = BINARY %s AND campaign_id = %d AND BINARY campaign_title = BINARY %s AND BINARY source = BINARY %s AND (privacy_consent_utc IS NOT NULL) = %d AND created >= %s AND IS_USED_LOCK(%s) = CONNECTION_ID() ORDER BY id ASC LIMIT 1',
+                $table, $company_id, $row['email'], $row['name'], $row['phone'], $row['preferred_contact'], $row['enquiry'], $row['campaign_id'], $row['campaign_title'], $row['source'], null === $row['privacy_consent_utc'] ? 0 : 1, wp_date( 'Y-m-d H:i:s', time() - 600 ), $lock['name']
+            ) );
+            if ( ! empty( $wpdb->last_error ) ) { return 0; }
+            if ( $duplicate ) { return (int) $duplicate; }
+
+            // The INSERT itself checks lock ownership. If wpdb loses/reconnects its DB connection,
+            // it cannot issue a new uncoordinated write on the replacement connection.
+            $ok = $wpdb->query( $wpdb->prepare(
+                "INSERT INTO %i (company_id,name,email,phone,preferred_contact,enquiry,campaign_id,campaign_title,source,received_utc,privacy_consent_utc,status,created) SELECT %d,%s,%s,%s,%s,%s,%d,%s,%s,%s,NULLIF(%s,''),%s,%s WHERE IS_USED_LOCK(%s) = CONNECTION_ID()",
+                $table, $company_id, $row['name'], $row['email'], $row['phone'], $row['preferred_contact'], $row['enquiry'], $row['campaign_id'], $row['campaign_title'], $row['source'], $row['received_utc'], $row['privacy_consent_utc'] ?? '', $row['status'], $row['created'], $lock['name']
+            ) );
+            if ( 1 !== $ok || empty( $wpdb->insert_id ) ) { return 0; }
+            $new_id = (int) $wpdb->insert_id;
+        } finally {
+            TZSEM_Capacity_Lock::release( $wpdb, $lock );
+        }
         // Rules triage after the enquiry is saved. A triage failure never loses or changes the enquiry.
         if ( class_exists( 'TZSEM_Enquiry_Triage' ) ) {
             $ip_hash = isset( $payload['triage_ip_hash'] ) && is_string( $payload['triage_ip_hash'] ) ? $payload['triage_ip_hash'] : '';

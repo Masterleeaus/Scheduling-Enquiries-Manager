@@ -65,6 +65,16 @@ try {
     $a_apps = TZSEM_Stored_Data::decode_booking( $a_data )['apps'];
     $b_apps = TZSEM_Stored_Data::decode_booking( $b_data )['apps'];
     $check( 1 === TZSEM_Timed_Notices::schedule_booking( array( 'itemnumber' => $a, 'formid' => $own_form, 'apps' => $a_apps ), 'reminder', TZSEM_Reminder::HOOK, 'start', -1, $default, $company ) && 0 === TZSEM_Timed_Notices::schedule_booking( array( 'itemnumber' => $b, 'formid' => $foreign_form, 'apps' => $b_apps ), 'reminder', TZSEM_Reminder::HOOK, 'start', -1, $default, $other ), 'scheduling honors actual booking company selection' );
+    // Move real stored appointments to their legitimate due windows for direct legacy cron checks.
+    $make_due=static function($id,$kind)use($wpdb,$bookings){
+        $tz=wp_timezone();$point=(int)(floor(time()/60)*60)-60;
+        $start='reminder'===$kind?$point+2*HOUR_IN_SECONDS:$point-2*HOUR_IN_SECONDS-60;$end=$start+60;
+        $data=TZSEM_Stored_Data::decode_booking($wpdb->get_var($wpdb->prepare('SELECT posted_data FROM %i WHERE id=%d',$bookings,$id)));
+        $date=wp_date('Y-m-d',$start,$tz);$data['apps'][0]['date']=$date;
+        $data['apps'][0]['slot']=wp_date('H:i',$start,$tz).'/'.(wp_date('Y-m-d',$end,$tz)===$date?wp_date('H:i',$end,$tz):'24:00');
+        $wpdb->update($bookings,array('posted_data'=>serialize($data)),array('id'=>$id));
+    };
+    $make_due($a,'reminder');$make_due($b,'followup');
     $check( TZSEM_Timed_Notices::deliver( 'reminder', $a, 0, array( '' ), $default, $company ) && ! TZSEM_Timed_Notices::deliver( 'reminder', $b, 0, array( '' ), $default, $other ) && 1 === $mail, 'queued reminder allowed only for enabled company' );
     $active( $company, array() );
     $check( ! TZSEM_Timed_Notices::deliver( 'reminder', $a, 0, array( '' ), $default, $company ) && 1 === $mail, 'disable after scheduling suppresses queued mail' );
@@ -102,6 +112,7 @@ try {
         $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE task_key LIKE %s', TZSEM_Smart_Task_Outbox::table(), $wpdb->esc_like( 'booking:reminder:' . $id . ':' ) . '%' ) );
         $wpdb->delete( TZSEM_Smart_Task_Outbox::table(), array('company_id'=>$company,'task_key'=>'booking:cancelled:'.$id.':local-status') );
         $wpdb->delete( $bookings, array( 'id' => $id, 'data' => $tag ) );
+        TZSEM_Timed_Notice_Attempt::forget_deleted_booking($id);
     }
     foreach ( $forms_by_company as $c => $f ) { $wpdb->delete( $forms, array( 'id' => $f, 'company_id' => $c ) ); }
     foreach ( $options as $k => $v ) { if ( null === $v ) { delete_option( $k ); } else { update_option( $k, $v, false ); } }

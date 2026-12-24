@@ -147,6 +147,11 @@ jobs:
           mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
+          # Debug on, logged to a file and not printed, so every PHP notice, warning and fatal the plugin raises in
+          # any step below is collected without changing what the HTTP checks see (debugging pass, report step at the end).
+          php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
+          php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
+          php "$WP_CLI" --allow-root config set WP_DEBUG_DISPLAY false --raw
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
           # Fail fast if the site was installed under a different URL path: every cookie and link would then be wrong.
           test "$(php "$WP_CLI" --allow-root option get siteurl)" = "$WP_URL" || { echo "siteurl is not $WP_URL"; exit 1; }
@@ -252,6 +257,7 @@ jobs:
           # the step gates on both, and on the checks that must have run.
           rc=0
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
+          B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash portal-cache-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           TZSEM_PN_CONNECTED=1 B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash public-booking-name-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash knowledge-builder-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
           B="$WP_URL" bash monthly-insights-http-tests.sh 2>&1 | tee -a "$LOG" || rc=1
@@ -330,6 +336,8 @@ jobs:
           grep -q '^Summary (booking-uploads-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "booking-uploads-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #581: privacy export and erase against the installed tables must have run to their summary with no failure.
           grep -q '^Summary (local-privacy-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-privacy-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #589: quote requests for Titan Zero must have run to their summary with no failure.
+          grep -q '^Summary (quote-request-share-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "quote-request-share-wp-tests.php did not run to a clean summary"; exit 1; }
       - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
         run: |
           cd "$WP_DIR"
@@ -397,6 +405,9 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true
+      - name: PHP notices, warnings and fatals from the plugin (report-only)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, ${{ matrix.db_label }}"
 
   db-integration:
     name: DB integration (MariaDB 10.11, PHP 8.3)
@@ -472,7 +483,11 @@ jobs:
           WP_CLI: php ${{ runner.temp }}/wp-cli.phar
           # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
           TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
+          TZSEM_RT_DEBUG_LOG: ${{ runner.temp }}/wp-debug.log
         run: bash tests/runtime/run-wp-runtime.sh --multisite
+      - name: PHP notices, warnings and fatals from the plugin on the network (report-only)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
 
   clean-install-zip:
     # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
@@ -644,6 +659,7 @@ jobs:
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
           php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
+          php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="Screen check" --admin_user=$SCREEN_CHECK_USER --admin_password=$SCREEN_CHECK_PASS --admin_email=admin@example.test --skip-email
           ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
           mkdir -p "$(dirname "$ZIP")"
@@ -665,6 +681,9 @@ jobs:
           SCREEN_CHECK_URL="$WP_URL" SCREEN_CHECK_OUT="$GITHUB_WORKSPACE/screen-check" \
             NODE_PATH=/tmp/tzsem-screen/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers \
             node "$GITHUB_WORKSPACE/tests/runtime/screen-check.cjs" | tee "$GITHUB_WORKSPACE/screen-check.log"
+      - name: PHP notices, warnings and fatals from the plugin on every screen (report-only)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="screen check"
       - name: Upload screenshots and findings
         if: always()
         uses: actions/upload-artifact@v4

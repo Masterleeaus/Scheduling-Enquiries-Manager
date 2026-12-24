@@ -1,0 +1,173 @@
+{
+  "format": 3,
+  "id": "aquarium-maintenance",
+  "name": "Aquarium maintenance",
+  "icon": "🐠",
+  "tagline": "Plan aquarium visits around tank type, owner instructions, livestock and agreed maintenance tasks.",
+  "version": "1.0.0",
+  "category": "cleaning_services",
+  "source": "Titan Zero cleaning service catalogue (client/src/pages/CleaningTools.tsx line 41, commit b186f3dc44d495377844848176a6af0416a87fe4)",
+  "terminology": {
+    "customer": "customer",
+    "job": "job",
+    "site": "site",
+    "quote": "quote",
+    "staff": "cleaner",
+    "visit": "visit"
+  },
+  "service_types": [
+    "Aquarium Cleaning",
+    "Water Change",
+    "Filter Maintenance",
+    "Aquarium Health Check"
+  ],
+  "catalog": [],
+  "staff_skills": [
+    "aquarium cleaning",
+    "water change",
+    "filter maintenance",
+    "aquarium health check"
+  ],
+  "urgency_signals": {
+    "emergency": [
+      "fish dying",
+      "tank leaking"
+    ],
+    "urgent": [
+      "today",
+      "tomorrow",
+      "urgent",
+      "as soon as possible"
+    ],
+    "routine": [
+      "quote",
+      "booking",
+      "regular",
+      "weekly",
+      "fortnightly",
+      "monthly"
+    ]
+  },
+  "extra_prompt": "You are taking enquiries for a business that offers aquarium maintenance. Plan aquarium visits around tank type, owner instructions, livestock and agreed maintenance tasks. Ask about: tank type and size; owner care plan and livestock notes; equipment and maintenance tasks in scope. Follow the established care plan; do not introduce treatments, livestock or equipment changes without owner authority. Do not quote a price; say the business confirms the price before any work starts.",
+  "kb": [
+    {
+      "q": "How much does it cost?",
+      "a": "{price_note} The price depends on the aquariums and the agreed scope.",
+      "keywords": "cost,price,quote",
+      "priority": 9
+    },
+    {
+      "q": "What do you need from me for a quote?",
+      "a": "Please tell us: tank type and size; owner care plan and livestock notes; equipment and maintenance tasks in scope.",
+      "keywords": "quote,details,information",
+      "priority": 8
+    },
+    {
+      "q": "What is included?",
+      "a": "Our usual checklist: confirm the aquarium-specific care plan; complete only the agreed routine maintenance; keep livestock and equipment within the documented care method; record observations and escalate concerns to the owner. We confirm the exact scope with you before work starts.",
+      "keywords": "included,scope,checklist",
+      "priority": 7
+    },
+    {
+      "q": "How much notice do you need to cancel?",
+      "a": "{cancellation_notice}",
+      "keywords": "cancel,cancellation,reschedule",
+      "priority": 6
+    }
+  ],
+  "templates": {
+    "booking_confirmation": "Hi {customer}, your {job} with {business} is booked for {date}.",
+    "reminder": "Reminder: your {job} with {business} is on {date}.",
+    "quote_intro": "Here is your quote for the {job}.",
+    "invoice_note": "Thank you. Please keep this invoice for your records."
+  },
+  "workflow_defaults": {
+    "booking_minutes": 120,
+    "buffer_minutes": 15,
+    "quote_validity_days": 14,
+    "invoice_terms_days": 7,
+    "deposit_percent": 0,
+    "requires_site_visit": false
+  },
+  "required_information": [
+    {
+      "key": "customer_name",
+      "label": "Customer name",
+      "required": true
+    },
+    {
+      "key": "contact_phone",
+      "label": "Phone number",
+      "required": true
+    },
+    {
+      "key": "site_address",
+      "label": "Site address",
+      "required": true
+    },
+    {
+      "key": "preferred_time",
+      "label": "Preferred day or time",
+      "required": false
+    },
+    {
+      "key": "access_notes",
+      "label": "Access notes (gate, key, pets)",
+      "required": false
+    },
+    {
+      "key": "job_size",
+      "label": "Size of the job (aquariums)",
+      "required": false
+    },
+    {
+      "key": "scope_1",
+      "label": "Tank type and size",
+      "required": false
+    },
+    {
+      "key": "scope_2",
+      "label": "Owner care plan and livestock notes",
+      "required": false
+    },
+    {
+      "key": "scope_3",
+      "label": "Equipment and maintenance tasks in scope",
+      "required": false
+    }
+  ],
+  "automation_rules": [],
+  "compliance": {
+    "level": "general",
+    "guidance": "Follow the established care plan; do not introduce treatments, livestock or equipment changes without owner authority.",
+    "items": [
+      "Public liability certificate",
+      "Business insurance details"
+    ],
+    "reviewed": false
+  },
+  "resources": [
+    "vehicle",
+    "equipment kit"
+  ],
+  "reporting": [
+    "jobs completed",
+    "cancellations",
+    "repeat customers"
+  ],
+  "staff_record_types": [
+    "insurance",
+    "training",
+    "police check"
+  ],
+  "coverage": {
+    "crm": "applicable",
+    "service_catalog": "draft",
+    "staff_skills": "draft",
+    "scheduling": "draft",
+    "resources": "draft",
+    "compliance": "draft",
+    "automation": "draft",
+    "reporting": "draft"
+  }
+}

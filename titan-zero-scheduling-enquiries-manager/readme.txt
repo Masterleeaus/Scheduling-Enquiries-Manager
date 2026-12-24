@@ -68,6 +68,10 @@ No.
 
 No. They enter the email address they booked with, and we send them a sign-in link. The link works once and expires after 20 minutes. Signing in lasts 2 hours. Cancel and reschedule links expire after 14 days or sooner if the booking changes or closes.
 
+= Can the client portal be cached? =
+
+Exclude the portal page (and any other page containing its shortcode), requests carrying the `tz_sem_portal_session` cookie, and any URL containing the `tz_sem_portal_login` query parameter (including the home page) from page, reverse-proxy and CDN caches; purge previously cached portal pages. Configure all server, reverse-proxy and CDN access logs to omit or redact the sign-in token from the query string. The plugin sends private, no-store responses, but an upstream cache that serves a page before WordPress runs must be configured separately.
+
 = Does it send my customers' data anywhere? =
 
 Only to the services listed under External services below, and only when you turn them on and enter their details. Without those, bookings stay in your WordPress database.
@@ -189,15 +193,15 @@ Services below are optional and administrator-configured. By default nothing goe
 
 8. Titan Zero hosted service contract (optional, off unless an administrator stores a contract key)
 
-   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that the paid hosted services can call to read from this site. It answers nothing until an administrator stores a contract key (at least 32 bytes) and the data areas it may read. There is no screen for this in this version.
+   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that paid hosted services call to read this site. It answers nothing until an administrator stores a contract key and the data areas it may read.
 
-   Sent: only the allowed areas, for this site's own business: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Each request must be signed, fresh and used once. Requests to change bookings are refused.
+   Sent: only the allowed areas: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). On a paid plan with quote sharing ticked: website enquiries with contact details, and booking form answers with their photos. Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
-   How to stop it: delete the contract key or the allowed data areas.
+   How to stop it: delete the contract key or the allowed data areas, or untick quote sharing.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: letting the paid hosted services read your services, opening details and bookings.
+   Purpose: letting paid hosted services read this site's data.
 
 9. Titan Zero connected booking forms (optional, off unless explicitly configured)
 
@@ -217,7 +221,7 @@ Bookings, customer details and settings are stored in your WordPress database. T
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 
-The client portal keeps a one-time sign-in link and a 2-hour session in WordPress temporary storage, which expire on their own. The sign-in email goes through your site's own mail setup.
+The client portal keeps a one-time sign-in link and a 2-hour session in WordPress temporary storage, which expire on their own. The sign-in email goes through your site's own mail setup. See the client portal caching FAQ for required cache exclusions and sign-in query redaction.
 
 The IP address of each booking request is stored by default. To stop this, turn off "Store user's IP address?" under Settings, Booking rules.
 

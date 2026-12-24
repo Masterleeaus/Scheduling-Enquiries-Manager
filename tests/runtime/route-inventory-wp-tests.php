@@ -68,4 +68,32 @@ foreach ( (array) $submenu as $parent => $items ) {
 }
 tzsem_rinv_ok( 'no plugin screen is open to every signed-in user', array() === $tzsem_rinv_open, implode( ', ', $tzsem_rinv_open ) );
 
+// Menu completeness (#558): every plugin screen that has a menu entry is in the plugin's own menu, once each,
+// and screens added by other parts of the plugin sit right after the main screen they belong with.
+$tzsem_rinv_menu   = isset( $submenu['tzsem'] ) ? array_map( 'strval', array_column( (array) $submenu['tzsem'], 2 ) ) : array();
+$tzsem_rinv_dupes  = array_keys( array_filter( array_count_values( $tzsem_rinv_menu ), static function ( $n ) { return $n > 1; } ) );
+tzsem_rinv_ok( 'no screen is listed twice in the plugin menu', array() === $tzsem_rinv_dupes, implode( ', ', $tzsem_rinv_dupes ) );
+$tzsem_rinv_elsewhere = array();
+foreach ( (array) $submenu as $parent => $items ) {
+	if ( 'tzsem' === $parent || '' === (string) $parent ) { continue; }
+	foreach ( (array) $items as $item ) {
+		if ( isset( $item[2] ) && 1 === preg_match( '/^tz/i', (string) $item[2] ) ) { $tzsem_rinv_elsewhere[] = $parent . ' > ' . $item[2]; }
+	}
+}
+tzsem_rinv_ok( 'no plugin screen is listed under another WordPress menu', array() === $tzsem_rinv_elsewhere, implode( ', ', $tzsem_rinv_elsewhere ) );
+foreach ( array( 'tz_sem_support' => 'Help', 'tzsem-smart-task-health' => 'Smart Tasks' ) as $tzsem_rinv_slug => $tzsem_rinv_label ) {
+	tzsem_rinv_ok( $tzsem_rinv_label . ' is in the plugin menu', in_array( $tzsem_rinv_slug, $tzsem_rinv_menu, true ) );
+}
+$tzsem_rinv_misplaced = array();
+if ( class_exists( 'TZSEM_Admin_Menu' ) && method_exists( 'TZSEM_Admin_Menu', 'menu_groups' ) ) {
+	foreach ( TZSEM_Admin_Menu::menu_groups() as $tzsem_rinv_anchor => $tzsem_rinv_group ) {
+		$tzsem_rinv_at = array_search( $tzsem_rinv_anchor, $tzsem_rinv_menu, true );
+		if ( false === $tzsem_rinv_at ) { continue; }
+		$tzsem_rinv_present = array_values( array_intersect( $tzsem_rinv_group, $tzsem_rinv_menu ) );
+		$tzsem_rinv_after   = array_slice( $tzsem_rinv_menu, $tzsem_rinv_at + 1, count( $tzsem_rinv_present ) );
+		if ( $tzsem_rinv_after !== $tzsem_rinv_present ) { $tzsem_rinv_misplaced[] = $tzsem_rinv_anchor; }
+	}
+}
+tzsem_rinv_ok( 'grouped screens follow the main screen they belong with', array() === $tzsem_rinv_misplaced, implode( ', ', $tzsem_rinv_misplaced ) );
+
 echo esc_html( sprintf( 'Summary (route-inventory-wp): %d passed, %d failed', $GLOBALS['tzsem_rinv']['PASS'], $GLOBALS['tzsem_rinv']['FAIL'] ) ) . "\n";

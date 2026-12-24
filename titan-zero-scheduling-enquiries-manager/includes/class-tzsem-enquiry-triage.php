@@ -200,6 +200,13 @@ final class TZSEM_Enquiry_Triage {
         if ( ! $decision['send'] ) { return false; }
         $to = sanitize_email( (string) get_option( 'admin_email', '' ) );
         if ( '' === $to || ! is_email( $to ) ) { return false; }
+        // Reserve the attempt before handing off to mail. A successful or uncertain handoff
+        // must not let another concurrent enquiry repeat the attempt inside this window.
+        // The accepted legacy timestamp remains a guard across upgrades.
+        require_once __DIR__ . '/class-tzsem-rate-limit.php';
+        if ( ! TZSEM_Rate_Limit::allow( 'urgent-enquiry-alert|' . (int) $company_id, 1, TZSEM_Enquiry_Triage_Rules::ALERT_WINDOW ) ) {
+            return false;
+        }
         $subject = __( 'Urgent enquiry received', 'titan-zero-scheduling-enquiries-manager' );
         $body    = sprintf(
             /* translators: 1: enquiry id, 2: comma separated reasons. */

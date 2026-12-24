@@ -51,9 +51,32 @@ final class TZSEM_Admin_Menu {
         );
     }
 
+    /**
+     * Screens added by other parts of the plugin, placed after the primary destination they belong with (#558).
+     * Without this they were listed after Settings in whatever order they registered.
+     */
+    public static function menu_groups() {
+        return array(
+            self::PARENT                    => array( 'tzsem-get-started' ),
+            self::BOOKINGS                  => array( 'tzsem-local-waitlist' ),
+            'tzsem-customer-portal-manager' => array( 'tzsem-connected-booking' ),
+            'tzsem-ai-services'             => array( 'tzsem-paid-ai-workspace', 'tzsem-agent-receipts', 'tzsem-native-faq', 'tzsem-ai-gaps', 'tzsem-ai-faq-review', 'tzsem-ai-summaries', 'tzsem-ai-languages', 'tzsem-monthly-insights' ),
+            'tzsem-booking-report'          => array( 'tzsem-smart-task-health', 'tzsem-staff-access' ),
+            self::SETTINGS                  => array( self::HELP ),
+        );
+    }
+
     /** Standalone Scheduling & Enquiries Manager navigation order. */
     public static function main_menu_order() {
-        $tzsem_order = array_merge( array_column( self::primary_navigation(), 'page' ), array( self::EMAILS, self::PREVIEW, self::SETUP, self::PACKS ) );
+        $groups      = self::menu_groups();
+        $tzsem_order = array();
+        foreach ( array_column( self::primary_navigation(), 'page' ) as $page ) {
+            $tzsem_order[] = $page;
+            if ( isset( $groups[ $page ] ) ) {
+                foreach ( $groups[ $page ] as $extra ) { $tzsem_order[] = $extra; }
+            }
+        }
+        $tzsem_order = array_merge( $tzsem_order, array( self::EMAILS, self::PREVIEW, self::SETUP, self::PACKS ) );
         $tzsem_order = apply_filters( 'tzsem_admin_menu_order', $tzsem_order );
         return $tzsem_order;
     }
@@ -168,7 +191,8 @@ final class TZSEM_Admin_Menu {
         add_submenu_page( self::PARENT, __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::ADDONS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::ADDONS ) );
         add_submenu_page( self::PARENT, __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::SETTINGS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::SETTINGS ) );
 
-        add_submenu_page( '', __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::HELP, array( 'TZSEM_Admin_Menu', 'route_scheduling' ) );
+        // Help is in the menu (#558), last, after Settings.
+        add_submenu_page( self::PARENT, __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), __( 'Help', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::HELP, array( 'TZSEM_Admin_Menu', 'route_scheduling' ) );
         add_submenu_page( self::PARENT, __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ), __( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', 'tzsem-customer-portal-manager', self::ui_wrap( array( __CLASS__, 'customer_portal_builder' ), 'tzsem-customer-portal-manager' ) );
     }
     /** Old admin.php?page= slugs (from plugin links and older bookmarks) mapped to the current slug. */
@@ -599,8 +623,8 @@ final class TZSEM_Admin_Menu {
         foreach ( array(
             self::ENQUIRIES => __( 'Review enquiries', 'titan-zero-scheduling-enquiries-manager' ),
             self::SERVICES => __( 'Manage services', 'titan-zero-scheduling-enquiries-manager' ),
-            'tzsem-customer-portal-manager' => __( 'Booking portal', 'titan-zero-scheduling-enquiries-manager' ),
-            'tzsem-ai-services' => __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-customer-portal-manager' => __( 'Forms & portal', 'titan-zero-scheduling-enquiries-manager' ),
+            'tzsem-ai-services' => __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
         ) as $page => $label ) {
             $url = menu_page_url( $page, false );
             if ( is_string( $url ) && '' !== $url ) {

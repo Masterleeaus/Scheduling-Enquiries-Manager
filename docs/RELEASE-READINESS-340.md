@@ -1,5 +1,7 @@
 # Release readiness and threat notes (issue #340, from #151 and #8)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Status date: 2026-11-23. Scope: the REST, AJAX and callback entry points, the downgrade path, and the outage behaviour of the SMS gateway and outbound webhooks. This file records evidence. It does not claim WordPress.org approval, and it does not replace the owner decisions in `docs/SUBMISSION-CHECKLIST.md`.
 
 ## 1. Verdict

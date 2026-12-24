@@ -1,5 +1,7 @@
 # Production-readiness assessment: remaining work from #151 (issue #340)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Scope: the three unchecked items in #340, which carry forward #151 (authorisation inventory, PR #317 merge 4a5b87a)
 and #57/#8 (REST/AJAX authorisation review). Recorded 2026-11-23 on branch `issue-340-remaining-151`, PHP 8.3.6.
 

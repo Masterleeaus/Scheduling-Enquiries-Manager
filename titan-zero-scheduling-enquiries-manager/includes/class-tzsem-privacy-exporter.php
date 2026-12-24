@@ -68,7 +68,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Client portal', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'When a client asks for a sign-in link, their email address is stored with the one-time link for 20 minutes and with their session for 2 hours. A cookie named tz_sem_portal_session holds the session token. After these times the records stop working, and WordPress removes them during its routine cleanup.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'When a client asks for a sign-in link, their email address is stored in a short-lived local database record with the one-time link for 20 minutes and with their session for 2 hours. A cookie named tz_sem_portal_session holds the session token; only its hash is stored in the database. After these times the records stop working, and the plugin removes them during routine cleanup. Sign-in links and sessions issued by older versions must be requested again; any old cache-only records expire in their original time windows.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Missed-call texts, text replies and reminders', 'titan-zero-scheduling-enquiries-manager' ),
@@ -527,25 +527,42 @@ class TZSEM_Privacy_Exporter {
 		// Client-portal sign-in links and sessions store a serialized array whose 'email' entry is the address. Their keys are hashed,
 		// so candidates are found by the quoted address inside the serialized text, then each one is decoded and compared exactly.
 		$portal = 0;
+		if ( class_exists( 'TZSEM_Portal_Identity_Store' ) ) {
+			$portal = TZSEM_Portal_Identity_Store::erase_for( $email_address );
+			if ( false === $portal ) { return self::erase_unavailable( $removed ); }
+		}
+		// Legacy database transients are not authoritative anymore. Remove their exact rows
+		// directly even when WordPress is using an external object cache.
 		foreach ( array( 'tz_sem_portal_link_', 'tz_sem_portal_session_' ) as $prefix ) {
 			$rows = $wpdb->get_results( $wpdb->prepare(
-				"SELECT option_name, option_value FROM %i WHERE option_name LIKE %s AND option_value LIKE %s",
+				"SELECT option_name, option_value FROM %i WHERE option_name LIKE %s AND (LOWER(option_value) LIKE %s OR LOWER(option_value) = %s)",
 				$wpdb->options,
 				$wpdb->esc_like( '_transient_' . $prefix ) . '%',
-				'%' . $wpdb->esc_like( '"' . $email_address . '"' ) . '%'
+				'%' . $wpdb->esc_like( '"' . $email_address . '"' ) . '%',
+				$email_address
 			) );
 			if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
 				return self::erase_unavailable( $removed );
 			}
 			foreach ( $rows as $row ) {
-				$identity_row = TZSEM_Stored_Data::decode( isset( $row->option_value ) ? $row->option_value : null );
-				if ( null === $identity_row || ! isset( $identity_row['email'] ) || ! is_string( $identity_row['email'] ) ||
-					strtolower( trim( $identity_row['email'] ) ) !== $email_address ) {
-					continue;
+				$raw = isset( $row->option_value ) && is_string( $row->option_value ) ? $row->option_value : '';
+				$identity_row = TZSEM_Stored_Data::decode( $raw );
+				// Very old portal sessions held the email string itself. They cannot authenticate,
+				// but their exact persisted address is still subject to erasure.
+				$legacy_email = null !== $identity_row && isset( $identity_row['email'] ) && is_string( $identity_row['email'] ) ? $identity_row['email'] : $raw;
+				if ( strtolower( trim( $legacy_email ) ) !== $email_address ) { continue; }
+				$name = (string) $row->option_name;
+				$transient = substr( $name, strlen( '_transient_' ) );
+				$timeout = '_transient_timeout_' . $transient;
+				$gone = $wpdb->delete( $wpdb->options, array( 'option_name' => $name ), array( '%s' ) );
+				if ( false === $gone || ! empty( $wpdb->last_error ) ) { return self::erase_unavailable( $removed ); }
+				if ( false === $wpdb->delete( $wpdb->options, array( 'option_name' => $timeout ), array( '%s' ) ) || ! empty( $wpdb->last_error ) ) { return self::erase_unavailable( $removed ); }
+				if ( function_exists( 'wp_cache_delete' ) ) {
+					wp_cache_delete( $transient, 'transient' );
+					wp_cache_delete( $name, 'options' );
+					wp_cache_delete( $timeout, 'options' );
 				}
-				if ( delete_transient( substr( (string) $row->option_name, strlen( '_transient_' ) ) ) ) {
-					++$portal;
-				}
+				$portal += (int) $gone;
 			}
 		}
 		if ( $portal > 0 ) {

@@ -614,6 +614,8 @@ jobs:
           echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
           echo "Plugin Check ERROR rows (shown so the run log names them):"
           grep ',ERROR,' "$REPORT" || true
+          echo "Plugin Check WARNING rows (shown so the run log names them):"
+          grep ',WARNING,' "$REPORT" || true
           cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"
       - name: Upload Plugin Check report
         if: always()

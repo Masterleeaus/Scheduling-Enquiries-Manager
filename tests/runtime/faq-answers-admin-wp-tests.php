@@ -105,15 +105,16 @@ $fqa_saved_method = $_SERVER['REQUEST_METHOD'] ?? null;
 $fqa_saved_post = $_POST; $fqa_saved_get = $_GET; $fqa_saved_request = $_REQUEST;
 $fqa_valid = array( 'op' => 'delete', 'id' => $fqa_id, 'version' => (string) $fqa_store->version(), '_wpnonce' => wp_create_nonce( TZSEM_FAQ_Answers_Admin::ACTION ) );
 $fqa_bad_cases = array();
-foreach ( array( 'GET', 'P<b></b>OST', ' POST ', 'post', array( 'POST' ) ) as $method ) { $fqa_bad_cases[] = array( $method, $fqa_valid, array(), 405 ); }
+foreach ( array( 'GET', 'P<b></b>OST', ' POST ', 'post', "POST\n", array( 'POST' ) ) as $method ) { $fqa_bad_cases[] = array( $method, $fqa_valid, array(), 405 ); }
 $fqa_query_nonce = $fqa_valid; unset( $fqa_query_nonce['_wpnonce'] );
 $fqa_bad_cases[] = array( 'POST', $fqa_query_nonce, array( '_wpnonce' => $fqa_valid['_wpnonce'] ), 403 );
 $fqa_missing_version = $fqa_valid; unset( $fqa_missing_version['version'] );
 $fqa_bad_cases[] = array( 'POST', $fqa_missing_version, array(), 400 );
-foreach ( array( '', ' 1', '01', '-1', array( '1' ), (string) PHP_INT_MAX . '0' ) as $v ) {
+foreach ( array( '', ' 1', '01', '-1', '+1', "1\n", '1e0', array( '1' ), (string) PHP_INT_MAX . '0' ) as $v ) {
 	$fqa_bad = $fqa_valid; $fqa_bad['version'] = $v; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
 }
 foreach ( array( 'del!ete', 'DELETE' ) as $op ) { $fqa_bad = $fqa_valid; $fqa_bad['op'] = $op; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 ); }
+$fqa_bad = $fqa_valid; $fqa_bad['id'] .= "\n"; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
 $fqa_bad = $fqa_valid; $fqa_bad['id'] .= '!'; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
 $fqa_bad = $fqa_valid; $fqa_bad['id'] = array( $fqa_id ); $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
 foreach ( $fqa_bad_cases as $case ) {

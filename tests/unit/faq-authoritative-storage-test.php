@@ -66,7 +66,13 @@ $wpdb->raw = serialize( array( 'version' => 4, 'entries' => array() ) );
 check( ! $a->write( $k, 91, $d2 ), 'raw CAS reject' );
 check( 4 === $b->read( $k, 91, null )['version'], 'CAS preserved row' );
 $a->release( $k, 91 ); check( $b->acquire( $k, 91 ), 'release allows next' ); $b->release( $k, 91 );
+$previous_handler = static function () { return true; };
+set_error_handler( $previous_handler );
 $wpdb->raw = 'a:2:{garbage}'; fails( function () use ( $a, $k ) { $a->read( $k, 91, null ); }, 'corrupt accepted' );
+$observed_handler = set_error_handler( static function () { return true; } );
+restore_error_handler();
+restore_error_handler();
+if ( $observed_handler !== $previous_handler ) { throw new RuntimeException( 'decode did not restore the original error handler' ); }
 $wpdb->raw = serialize( $d1 ); $wpdb->failRead = true; fails( function () use ( $a, $k ) { $a->read( $k, 91, null ); }, 'database failure became absent' );
 check( ! $wpdb->suppressed, 'error display not restored after failure' ); $wpdb->failRead = false;
 $wpdb->acquired = '0'; check( ! $a->acquire( $k, 92 ), 'busy' ); $wpdb->acquired = '1';

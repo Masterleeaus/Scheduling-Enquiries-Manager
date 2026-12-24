@@ -295,7 +295,20 @@ final class TZSEM_Pack_Mutation {
         if ( ! in_array( $hook, array( 'tzsem_pack_catalog_items', 'tzsem_pack_catalog_items_removed', 'tzsem_vertical_pack_installed', 'tzsem_vertical_pack_uninstalled' ), true ) ) { throw new RuntimeException( 'pack_invalid_hook' ); }
         $this->verify();
         $this->effect = true;
-        do_action( $hook, ...$args );
+        switch ( $hook ) {
+            case 'tzsem_pack_catalog_items':
+                do_action( 'tzsem_pack_catalog_items', ...$args );
+                break;
+            case 'tzsem_pack_catalog_items_removed':
+                do_action( 'tzsem_pack_catalog_items_removed', ...$args );
+                break;
+            case 'tzsem_vertical_pack_installed':
+                do_action( 'tzsem_vertical_pack_installed', ...$args );
+                break;
+            case 'tzsem_vertical_pack_uninstalled':
+                do_action( 'tzsem_vertical_pack_uninstalled', ...$args );
+                break;
+        }
         $this->verify();
     }
     private static function clear_exact( $company, $lock, $claim ) {
@@ -317,7 +330,8 @@ final class TZSEM_Pack_Mutation {
     }
     /** The calling controller must also enforce request size/rate and a company-authorized owner. */
     public static function reconcile( $fingerprint, $nonce, $confirmed ) {
-        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || true !== $confirmed || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ||
+        $method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false;
+        if ( 'POST' !== $method || true !== $confirmed || ! current_user_can( 'manage_options' ) || ! current_user_can( 'tz_sem_access' ) ||
             ! is_string( $fingerprint ) || ! preg_match( '/^[a-f0-9]{64}$/D', $fingerprint ) ||
             ! is_string( $nonce ) || ! wp_verify_nonce( $nonce, 'pack_reconcile_' . $fingerprint ) ) { return self::error(); }
         $company = TZSEM_Scoped_Store::company_id();

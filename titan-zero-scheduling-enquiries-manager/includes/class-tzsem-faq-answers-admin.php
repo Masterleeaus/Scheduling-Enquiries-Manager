@@ -106,19 +106,19 @@ final class TZSEM_FAQ_Answers_Admin {
 		if ( 'POST' !== $method ) { wp_die( esc_html__( 'Submit the FAQ form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) ); }
 		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
 		if ( ! wp_verify_nonce( $nonce, self::ACTION ) ) { wp_die( esc_html__( 'This FAQ form expired.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
-		$raw_version = isset( $_POST['version'] ) && is_string( $_POST['version'] ) ? wp_unslash( $_POST['version'] ) : '';
+		$raw_version = isset( $_POST['version'] ) && is_string( $_POST['version'] ) ? filter_var( wp_unslash( $_POST['version'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:0|[1-9][0-9]*)\z/' ) ) ) : false;
 		$version = filter_var( $raw_version, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 0 ) ) );
 		if ( false === $version || (string) $version !== $raw_version ) { wp_die( esc_html__( 'Reload the FAQ page before saving.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
 		$op = isset( $_POST['op'] ) && is_string( $_POST['op'] ) ? filter_var( wp_unslash( $_POST['op'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:save|approve|draft|delete)\z/' ) ) ) : false;
 		if ( ! $op ) { wp_die( esc_html__( 'Unknown FAQ change.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
-		$id = isset( $_POST['id'] ) ? ( is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : null ) : '';
+		$id = isset( $_POST['id'] ) ? ( is_string( $_POST['id'] ) ? filter_var( wp_unslash( $_POST['id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:[a-z0-9_]{3,64})?\z/' ) ) ) : false ) : '';
 		if ( ! is_string( $id ) || ( '' !== $id && ! preg_match( '/\A[a-z0-9_]{3,64}\z/', $id ) ) ) { wp_die( esc_html__( 'Invalid FAQ answer.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
 		$input   = array(
 			'id'       => $id,
 			'question' => isset( $_POST['question'] ) && is_string( $_POST['question'] ) ? sanitize_text_field( wp_unslash( $_POST['question'] ) ) : '',
 			'answer'   => isset( $_POST['answer'] ) && is_string( $_POST['answer'] ) ? sanitize_textarea_field( wp_unslash( $_POST['answer'] ) ) : '',
-			'keywords' => isset( $_POST['keywords'] ) && is_string( $_POST['keywords'] ) ? self::keywords_from( wp_unslash( $_POST['keywords'] ) ) : array(),
-			'status'   => isset( $_POST['status'] ) && is_string( $_POST['status'] ) && 'approved' === wp_unslash( $_POST['status'] ) ? 'approved' : 'draft',
+			'keywords' => isset( $_POST['keywords'] ) && is_string( $_POST['keywords'] ) ? self::keywords_from( sanitize_text_field( wp_unslash( $_POST['keywords'] ) ) ) : array(),
+			'status'   => isset( $_POST['status'] ) && is_string( $_POST['status'] ) && 'approved' === filter_var( wp_unslash( $_POST['status'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\Aapproved\z/' ) ) ) ? 'approved' : 'draft',
 		);
 		$result = self::apply( self::store(), $op, $input, $version );
 		if ( ! empty( $result['ok'] ) && class_exists( 'TZSEM_AI_Answer_Box' ) && method_exists( 'TZSEM_AI_Answer_Box', 'invalidate' ) ) {

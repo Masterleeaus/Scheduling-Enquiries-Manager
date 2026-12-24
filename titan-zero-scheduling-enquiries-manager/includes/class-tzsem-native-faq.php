@@ -89,11 +89,11 @@ final class TZSEM_Native_FAQ {
         $progress = self::search()->index_progress();
         echo '<div class="wrap"><h1>' . esc_html__( 'FAQ search', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
         echo '<p>' . esc_html__( 'Exact and rules-based approved answers stay local. Optional semantic search sends approved question text and eligible unmatched questions to Titan Zero; answers remain your approved text. Do not include customer details.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-        /* translators: 1: Number of approved English questions indexed; 2: total number of approved English questions. Both placeholders are integer counts. */
         if ( false === ( $progress['available'] ?? true ) ) {
             echo '<p>' . esc_html__( 'FAQ storage is unavailable. Reload and check the current answers before indexing.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         } else {
-        echo '<p>' . esc_html( sprintf( __( '%1$d of %2$d approved English questions indexed.', 'titan-zero-scheduling-enquiries-manager' ), $progress['indexed'], $progress['approved'] ) ) . '</p>';
+            /* translators: 1: Number of approved English questions indexed; 2: Total number of approved English questions. */
+            echo '<p>' . esc_html( sprintf( __( '%1$d of %2$d approved English questions indexed.', 'titan-zero-scheduling-enquiries-manager' ), $progress['indexed'], $progress['approved'] ) ) . '</p>';
         }
         if ( ! self::connected() ) {
             echo '<p>' . esc_html__( 'Connect Titan Zero and allow it to read your FAQ on the Intelligence screen first.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';

@@ -44,6 +44,7 @@ final class TZSEM_FAQ_Authoritative_Storage implements TZSEM_Tenant_Storage, TZS
 
     private static function decode( $raw ) {
         if ( ! is_serialized( $raw ) ) { throw new RuntimeException( 'FAQ document invalid' ); }
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Convert only decode warnings/notices to a generic failure; never disclose stored data, and restore the prior handler in finally.
         set_error_handler( static function () { throw new RuntimeException( 'FAQ document invalid' ); }, E_WARNING | E_NOTICE );
         try {
             // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- existing WordPress option encoding; never instantiate objects.
@@ -93,8 +94,8 @@ final class TZSEM_FAQ_Authoritative_Storage implements TZSEM_Tenant_Storage, TZS
         global $wpdb;
         if ( ! is_object( $wpdb ) || empty( $wpdb->options ) ) { throw new RuntimeException( 'FAQ storage unavailable' ); }
         try {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a version check must bypass the options cache.
             $row = self::query_quietly( static function () use ( $wpdb, $name, $h ) {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Authoritative read must bypass the options cache and verify current DB-session lock ownership.
                 return null === $h ? $wpdb->get_row( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, $name ) ) : $wpdb->get_row( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s AND CONNECTION_ID()=%d AND IS_USED_LOCK(%s)=CONNECTION_ID()', $wpdb->options, $name, $h['conn'], $h['lock'] ) );
             } );
             if ( ! empty( $wpdb->last_error ) ) { throw new RuntimeException( 'FAQ read failed' ); }

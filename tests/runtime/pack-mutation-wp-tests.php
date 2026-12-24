@@ -166,8 +166,10 @@ try {
     $fingerprint = $status['fingerprint'];
     $nonce = wp_create_nonce( 'pack_reconcile_' . $fingerprint );
     $method = $_SERVER['REQUEST_METHOD'] ?? null;
-    $_SERVER['REQUEST_METHOD'] = 'GET';
-    $check( 'GET recovery rejected', is_wp_error( TZSEM_Pack_Mutation::reconcile( $fingerprint, $nonce, true ) ) );
+    foreach ( array( 'GET', 'post', ' POST ', "POST\n", array( 'POST' ), 'P<b></b>OST' ) as $bad_method ) {
+        $_SERVER['REQUEST_METHOD'] = $bad_method;
+        $check( 'malformed recovery method preserves exact claim and has no effects', is_wp_error( TZSEM_Pack_Mutation::reconcile( $fingerprint, $nonce, true ) ) && $status === TZSEM_Pack_Mutation::recovery_status() && 0 === array_sum( $counts ) );
+    }
     $_SERVER['REQUEST_METHOD'] = 'POST';
     $check( 'forged nonce recovery rejected', is_wp_error( TZSEM_Pack_Mutation::reconcile( $fingerprint, 'invalid', true ) ) );
     $check( 'unchecked recovery rejected', is_wp_error( TZSEM_Pack_Mutation::reconcile( $fingerprint, $nonce, false ) ) );

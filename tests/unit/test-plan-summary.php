@@ -30,8 +30,9 @@ function tzsem_test_plan_summary() {
 	// Free: plan name, what is included, how to get a paid plan. No paid-only rows.
 	$r = $by( $S::rows( null, $free, array(), false, $now ) );
 	tzsem_assert_same( 'Free', $r['plan']['value'], 'Free shows the Free plan' );
+	tzsem_assert_same( 'Signed capability', $r['plan']['label'], 'summary distinguishes capability from billing segments' );
 	tzsem_assert( isset( $r['included'] ) && false !== strpos( $r['included']['value'], 'Local records and receipts are separate from hosted AI metering' ), 'Free distinguishes local records from hosted AI metering' );
-	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Connect this site below' ), 'an unpaired Free site is told how to connect' );
+	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'Connect this site only when you are ready to use verified hosted access' ) && false !== strpos( $r['paid_plans']['value'], 'not separate subscriptions' ), 'an unpaired Free site is told how to connect without a billing claim' );
 	tzsem_assert( ! isset( $r['usage'] ) && ! isset( $r['key_mode'] ) && ! isset( $r['renews'] ) && ! isset( $r['addons'] ), 'Free shows no usage, key mode, renewal or add-on rows' );
 	$r = $by( $S::rows( null, $free, array(), true, $now ) );
 	tzsem_assert( false !== strpos( $r['paid_plans']['value'], 'once Titan Zero confirms it' ), 'a paired Free site waits for Titan Zero to confirm a paid plan' );

@@ -113,15 +113,51 @@ check( 'free level without usage model says no hosted usage', false !== strpos( 
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
 check( 'page renders usage requirements and owner budget policy', false !== strpos( $html, 'Usage requirements' ) && false !== strpos( $html, 'owner-set monthly company AI budget' ) );
-check( 'free owner sees contextual plan comparison and optional canonical link', false !== strpos( $html, 'href="#tzsem-hosted-levels"' ) && false !== strpos( $html, 'id="tzsem-hosted-levels"' ) && false !== strpos( $html, 'Open Titan Zero to check service availability' ) && false === strpos( $html, 'Subscribe now' ) );
+check( 'free owner sees contextual plan comparison and optional canonical link', false !== strpos( $html, 'href="#tzsem-hosted-levels"' ) && false !== strpos( $html, 'id="tzsem-hosted-levels"' ) && 1 === substr_count( $html, 'Open Titan Zero to review plans and availability' ) && false === strpos( $html, 'Subscribe now' ) );
 $GLOBALS['tz_denied_caps'] = array( 'manage_options' );
 $staff_html = render_page();
-check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Compare optional Assistant and Team plans' ) && false === strpos( $staff_html, 'Open Titan Zero to check service availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
+check( 'local staff can read Intelligence but see no plan upsell or hosted link', false === strpos( $staff_html, 'Review hosted capability levels' ) && false === strpos( $staff_html, 'Open Titan Zero to review plans and availability' ) && false !== strpos( $staff_html, 'Smart Tasks' ) );
 check( 'new plan confirmation and billing summary is owner-only', false === strpos( $staff_html, 'tzsem-plan-summary' ) && false !== strpos( $html, 'tzsem-plan-summary' ) );
 unset( $GLOBALS['tz_denied_caps'] );
 check( 'page does not offer SMS or voice pass-through', false === strpos( $html, 'SMS and voice are passed through at disclosed provider cost' ) );
-check( 'page shows approved target pricing without activating billing', false !== strpos( $html, 'Planned subscription pricing (AUD)' ) && false === strpos( $html, 'A$99' ) && false !== strpos( $html, 'A$79' ) && false === strpos( $html, 'A$249' ) && false !== strpos( $html, 'A$199' ) && false !== strpos( $html, 'Billing is not yet activated' ) );
-check( 'page does not advertise unapproved included AI allowances', false === strpos( $html, 'A$20 included' ) && false === strpos( $html, 'A$50 included' ) && false !== strpos( $html, 'No AI calls or usage credits are included' ) && false === strpos( $html, 'Managed AI / month' ) );
+check( 'owner sees target business segments but no numeric price or checkout', false !== strpos( $html, 'Titan Zero business segments (target catalogue)' ) && false !== strpos( $html, 'Solo Operator' ) && false !== strpos( $html, 'Small Team' ) && false !== strpos( $html, 'Large Team' ) && false !== strpos( $html, 'Multi-Location / Multi-Site' ) && false !== strpos( $html, 'Free — Smart Tasks' ) && false !== strpos( $html, 'One company subscription' ) && false !== strpos( $html, 'Prices and checkout are not approved or activated here' ) && false === strpos( $html, 'Planned subscription pricing (AUD)' ) && false === strpos( $html, 'BYOK / month' ) && false === strpos( $html, 'Managed AI / month' ) && 0 === preg_match( '/A\$(?:20|29|50|79|99|199|249)\b/', $html ) );
+check( 'page shows owner budget policy without included AI allowances', false !== strpos( $html, 'Managed funding is intended only when approved and configured' ) && false !== strpos( $html, 'BYOK) requires explicit selection' ) && false !== strpos( $html, 'owner-set monthly company AI budget' ) && false !== strpos( $html, 'approved internal ceiling' ) && false !== strpos( $html, 'No AI calls or usage credits are included' ) );
+check( 'staff see no target catalogue', false === strpos( $staff_html, 'Titan Zero business segments (target catalogue)' ) );
+$fresh = array( 'reason' => 'no_entitlement', 'assistant' => false, 'agent_team' => false );
+$unpaired = array( 'state' => 'not_paired', 'ended_at' => 0 );
+$unchecked = array( 'status' => '' );
+check( 'fresh owner only may review canonical plans', $P::show_plan_information( true, $fresh, $unpaired, $unchecked, array() ) );
+check( 'staff never sees discovery link', ! $P::show_plan_information( false, $fresh, $unpaired, $unchecked, array() ) );
+check( 'prior owner disconnect history is not a new lead', ! $P::show_plan_information( true, $fresh, $unpaired, $unchecked, array( array( 'action' => 'disconnect' ) ) ) );
+check( 'unknown pairing history is not a new lead', ! $P::show_plan_information( true, $fresh, $unpaired, $unchecked, 'invalid' ) );
+foreach ( array( 'active', 'no_known_entitlement', 'paused_agents', 'grace', 'grace_inactive', 'cache_expired', 'revoked', 'cancelled', 'over_budget', 'budget_exhausted', 'failed_payment', 'invalid_company', 'company_mismatch', 'unsupported_schema', 'unknown_state' ) as $reason ) {
+    $test_resolved = $fresh; $test_resolved['reason'] = $reason;
+    check( 'no plan upsell for ' . $reason, ! $P::show_plan_information( true, $test_resolved, $unpaired, $unchecked, array() ) );
+}
+foreach ( array( 'active', 'expired', 'site_changed', 'no_hosted', 'broken', 'revoked' ) as $state ) {
+    $test_health = $unpaired; $test_health['state'] = $state;
+    check( 'no discovery link for pairing ' . $state, ! $P::show_plan_information( true, $fresh, $test_health, $unchecked, array() ) );
+}
+check( 'prior pairing end is not a new lead', ! $P::show_plan_information( true, $fresh, array( 'state' => 'not_paired', 'ended_at' => 100 ), $unchecked, array() ) );
+foreach ( array( 'ok', 'offline', 'unauthenticated', 'unsigned_paid_refused', 'plan_failed', 'not_paired' ) as $status ) {
+    check( 'historical plan check not upsell ' . $status, ! $P::show_plan_information( true, $fresh, $unpaired, array( 'status' => $status ), array() ) );
+}
+
+$cta_options = $GLOBALS['tz_opts'];
+$GLOBALS['tz_opts'][ TZSEM_Central_Tenant::AUDIT_OPTION ] = array( array( 'action' => 'disconnect', 'company_uuid' => '00000000-0000-4000-8000-000000000001', 'at' => time() ) );
+check( 'actual owner disconnect history suppresses discovery', false === strpos( render_page(), 'Open Titan Zero to review plans and availability' ) );
+$GLOBALS['tz_opts'] = $cta_options;
+$GLOBALS['tz_opts'][ TZSEM_Central_Tenant::ENDED_OPTION ] = array( 'reason' => 'revoked', 'at' => time() );
+check( 'actual revoked prior pairing render does not upsell', false === strpos( render_page(), 'Open Titan Zero to review plans and availability' ) );
+$GLOBALS['tz_opts'] = $cta_options;
+foreach ( array( 'paused_agents', 'grace', 'revoked', 'over_budget', 'failed_payment' ) as $state ) {
+    $GLOBALS['tz_opts'][ TZSEM_AI_Services::OPTION ] = array( 'schema_version' => 1, 'company_id' => 1, 'state' => $state, 'entitlements' => array( 'assistant' ), 'expires_at' => time() + 60 );
+    check( 'actual render not upsell for ' . $state, false === strpos( render_page(), 'Open Titan Zero to review plans and availability' ) );
+    $GLOBALS['tz_opts'] = $cta_options;
+}
+$GLOBALS['tz_opts'][ TZSEM_AI_Services::OPTION ] = array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'assistant' ), 'expires_at' => time() - 1 );
+check( 'actual stale render does not upsell', false === strpos( render_page(), 'Open Titan Zero to review plans and availability' ) );
+$GLOBALS['tz_opts'] = $cta_options;
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
 check( 'intelligence omits an unregistered menu link', false === strpos( $html, 'FAQ gaps</a>' ) );

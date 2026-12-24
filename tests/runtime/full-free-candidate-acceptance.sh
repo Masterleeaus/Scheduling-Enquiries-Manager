@@ -155,7 +155,14 @@ for _ in $(seq 1 30); do curl -fsS -o /dev/null "$url/" && break; sleep 1; done
 kill -0 "$server"; curl -fsS -o /dev/null "$url/"
 report_egress fixture-ready
 run_checked(){ local name=$1 summary=$2; shift 2; local log="$tmp/$name.log"; "$@" 2>&1 | tee "$log"; if grep -q '^FAIL ' "$log"; then return 1; fi; grep -q "^Summary ($summary): [1-9][0-9]* passed, 0 failed" "$log"; printf '%s\t%s\t%s\n' "$CANDIDATE_STAGE" "$name" "$(sha256sum "$log" | cut -d' ' -f1)"; }
-for item in "${wp_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1; report_egress "${item%%:*}"; done
+for item in "${wp_cases[@]}"; do
+  if [[ "${item%%:*}" = portal-csrf-wp-tests.php ]]; then
+    TZSEM_FULL_PORTAL_FIXTURE="$id" run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
+  else
+    run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
+  fi
+  report_egress "${item%%:*}"
+done
 for item in "${http_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" env B="$url" WP_ROOT="$clone" WP_CLI="$WP_CLI" bash "$here/${item%%:*}"; report_egress "${item%%:*}"; done
 wpc eval-file "$here/free-local-ops-egress-check.php" > "$tmp/free-local-ops-egress.log" 2>&1; cat "$tmp/free-local-ops-egress.log"
 if grep -q '^FAIL ' "$tmp/free-local-ops-egress.log"; then exit 1; fi

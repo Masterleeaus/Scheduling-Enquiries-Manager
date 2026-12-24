@@ -566,6 +566,7 @@ jobs:
             $'M\ttests/runtime/clean-install-zip.sh' \
             $'A\ttests/runtime/full-free-candidate-acceptance.sh' \
             $'A\ttests/runtime/full-free-report-csv-browser.cjs' \
+            $'M\ttests/runtime/portal-csrf-wp-tests.php' \
             $'M\ttests/runtime/private-fresh-wp-candidate.py' \
             $'M\ttests/runtime/screen-check.cjs' \
             $'M\ttests/runtime/smart-setup-browser.cjs' \

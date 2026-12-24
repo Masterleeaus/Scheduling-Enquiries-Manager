@@ -29,6 +29,28 @@ take the current one from the clean-install job of the run being released.
 
 On exact portal-security candidate `66b42e23` (merged as `eff5aef`) [Tests 51553256764](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51553256764), both the clean-install and Plugin Check jobs recorded `dfd57551dbe700091ec88842e90adf606b031c3c4c2837c989d107f025d6f73b`; this is also historical evidence once the provenance changes alter the plugin. Rebuild and re-pin exact final expanded acceptance.
 
+The subsequent exact serializer/provenance candidate `3683fcdb` merged as `c0826f89` without a file difference.
+Its [Tests run 51559033015](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51559033015)
+clean-install job and [Smart setup browser run 51559033000](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51559033000)
+both recorded ZIP SHA-256 `ad93887be82d7b1bee78697dbc96b3b2d127466dc6efa21acf3c33a26b0d5e78`.
+This too is historical once the disclosure/build normalization candidate changes plugin files.
+
+The #683 follow-up normalizes UTC inside the shared ZIP builder. The final verified Free package
+from repository main `8ff33bf4734b13c65b2e83940f77ca86b6d68a80` is SHA-256
+`c821dafb3ea3ef58e92b489fcd4383860427a85a3ccd0bc5675ab2266693f2f1` (828 members).
+The separate test-only head `caa16cc34501a016a5c843c9106494feb42c74ae` differs by nine test/CI paths,
+not packaged plugin files. [Tests 51564687778](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778)
+passed 22/22; the [cross-timezone/wrapper check](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317101),
+[Plugin Check](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317031)
+and [expanded fresh/upgraded installed ZIP acceptance](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317156)
+all identify the same archive. UTC and Australia/Melbourne caller builds and the documented wrapper matched;
+Plugin Check reported 0 errors/0 warnings. The separate [installed connected Free diagnostic #477](https://github.com/Masterleeaus/Titan-Zero/actions/runs/51571337490/job/159390532096)
+then rebuilt and installed the same exact ZIP against native repository main `5390aac563831475b65c6ecffa83a4ef0a3989b3`;
+its test-only head `095ca37d235abca730406ca70eb9ba0bf2b7d579` passed the signed Free connected booking,
+lost-response recovery and post-disconnect local workflows. This is disposable repository-level standalone and
+connected Free evidence, not native-wide release, live deployment, paid sales or WordPress.org approval.
+Rebuild and re-pin if either relevant source changes. See the readiness appendix.
+
 ## Verification steps
 
 1. **Reproducibility.** Build twice into two empty directories and compare the archive
@@ -37,10 +59,13 @@ On exact portal-security candidate `66b42e23` (merged as `eff5aef`) [Tests 51553
    time, rebuild, and compare the hash again. Expected: identical SHA-256, because mtimes
    are normalised.
 3. **Archive integrity.** `unzip -t <zip>` must report `No errors detected`.
-4. **Dev-file scan.** List entries and confirm none of the following are present:
-   `tests/`, `scripts/`, `docs/`, `.git*`, `.github/`, `.editorconfig`, `composer.*`,
-   `phpunit.xml*`, `phpcs.xml*`, `*.md`, `*.sh`, `*.yml`, `*.map`, `*.bak`, `*.log`, `*.zip`,
-   `node_modules/`, `dist/`.
+4. **Dev-file scan.** Use `scripts/package-excludes.txt` and the reproducible-build
+   regression as the authoritative exclusion checks. Reject repository-level tests, CI,
+   scripts and docs, development dependency directories, maps/backups/logs and nested archives.
+   Do not remove intentional shipped source/build inputs in `js/src/`: readable source,
+   `README.md`, the locked package metadata and the deterministic build script are needed to
+   explain and reproduce the public bundle. These are not executed by WordPress; build-tool
+   dependencies such as `node_modules/` are excluded. Keep licensing and provenance notices.
 5. **Folder name.** Every entry must sit under a single top-level folder equal to the
    slug `titan-zero-scheduling-enquiries-manager`.
 6. **Install-from-ZIP header.** Extract `titan-zero-scheduling-enquiries-manager/titan-zero-scheduling-enquiries-manager.php`
@@ -62,20 +87,18 @@ On exact portal-security candidate `66b42e23` (merged as `eff5aef`) [Tests 51553
 | Main header and `readme.txt` stable tag | Both `3.0.128`; Text Domain matches slug |
 | `php -l` on extracted PHP | 266 files, 0 failures |
 
-## Known packaging findings (not changed in this step)
+## Intentional packaging contents
 
-- `js/src/package.json`, `js/src/package-lock.json` and `js/src/build-tzsemform-public.js`
-  ship inside the ZIP. They are JavaScript build inputs, not runtime code. Adding them to
-  `scripts/package-excludes.txt` would remove them, but that changes the release contents
-  and needs an owner decision. Until then, the dev-file scan (step 4) flags these three.
-- `changelog.txt`, `UPSTREAM.txt`, `INHERITED-FILE-CHANGES.txt` and `THIRD-PARTY-NOTICES.txt`
-  are shipped in the plugin folder. They are provenance and licence notices, so they are
-  kept by default. The owner should confirm.
+- `js/src/package.json`, `js/src/package-lock.json`, `js/src/build-tzsemform-public.js`,
+  `js/src/README.md` and readable public bundle source intentionally ship to support source
+  review and reproducible rebuilding. They do not load build-tool dependencies at runtime.
+- `LICENSE.txt`, `changelog.txt`, `UPSTREAM.txt`, `INHERITED-FILE-CHANGES.txt` and
+  `THIRD-PARTY-NOTICES.txt` are intentional release contents, not stray development files.
+  The earlier packaging finding about these files is superseded by this explicit distinction.
 
 ## Before a release
 
-- Bump the version in `titan-zero-scheduling-enquiries-manager.php` (`Version:` and `TZSEM_VERSION`) and in
-  `readme.txt` (`Stable tag`), and add a changelog entry. These are owner decisions and are
-  not made by the build.
+- Confirm the intended release version, `Version:`, `TZSEM_VERSION`, `Stable tag`
+  and changelog agree. A version change is a release decision, not an automatic build step.
 - Rebuild and repeat steps 1 to 7 on the release commit.
 - Record the archive SHA-256 in the release notes.

@@ -195,9 +195,9 @@ Services below are optional and administrator-configured. By default nothing goe
 
    What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that paid hosted services call to read this site. It answers nothing until an administrator stores a contract key and the data areas it may read.
 
-   Sent: only the allowed areas: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). On a paid plan with quote sharing ticked: website enquiries with contact details, and booking form answers with their photos. Each request must be signed, fresh and used once. Requests to change bookings are refused.
+   Sent: only the allowed areas: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Quote requests, enquiry contact details, booking answers and customer photos are not shared by this contract. Staff can review quote requests locally. Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
-   How to stop it: delete the contract key or the allowed data areas, or untick quote sharing.
+   How to stop it: delete the contract key or the allowed data areas. Legacy quote sharing settings can be cleared on the AI Services screen.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 

@@ -2,9 +2,8 @@
 /**
  * Quote requests for Titan Zero on an installed site (issue #589, plugin side).
  *   wp eval-file tests/runtime/quote-request-share-wp-tests.php --user=1
- * Proves that Free and unticked sites expose nothing, that the tick is for paid plans and administrators only, that a
- * ticked paid site with a contract key answers the three read-only operations for its own business alone, through the
- * real signed REST route, and that a move to Free or removing the tick stops it at once. No outside request is made.
+ * Proves that Free and unticked sites expose nothing, that every tier and even a forced legacy paid tick expose nothing through the three reserved operations,
+ * that direct helpers fail closed, and that only an authorized owner can clear legacy state. No outside request is made.
  * Output: PASS/FAIL lines and a summary; exits normally so the CI step gates on the log.
  */
 
@@ -125,7 +124,7 @@ $qr_paid_payload = array( 'schema_version' => 1, 'company_id' => $qr_company, 'e
 update_option( TZSEM_Service_Contract_REST::KEY_OPTION, $qr_key, false );
 tzsem_qr_check( 'F1 on Free the status is off and not paid', false === $qr_S::status()['paid'] && false === $qr_S::allowed() );
 tzsem_qr_check( 'F2 on Free every operation is refused', $qr_all_refused() );
-tzsem_qr_check( 'F3 on Free the tick is refused and nothing is saved', 'quote_share_paid_only' === $qr_S::save( true, 1 ) && null === get_option( TZSEM_Quote_Request_Share::OPTION, null ) && ! in_array( TZSEM_Quote_Request_Share::SCOPE, (array) get_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, array() ), true ) );
+tzsem_qr_check( 'F3 on Free the tick is refused and nothing is saved', 'quote_share_quarantined' === $qr_S::save( true, 1 ) && null === get_option( TZSEM_Quote_Request_Share::OPTION, null ) && ! in_array( TZSEM_Quote_Request_Share::SCOPE, (array) get_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, array() ), true ) );
 // Even a tick and scope written straight into the database do not open it on Free.
 update_option( TZSEM_Quote_Request_Share::OPTION, array( 'on' => true, 'company' => $qr_company, 'by' => 1, 'at' => time() ), false );
 update_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, array( TZSEM_Quote_Request_Share::SCOPE ), false );
@@ -141,7 +140,8 @@ tzsem_qr_check( 'U1 on a paid plan it is still off until an administrator ticks 
 $qr_r = $qr_rest( 'quote_request.list', array(), $qr_key );
 tzsem_qr_check( 'U2 the signed route refuses an unticked site (scope missing)', 403 === $qr_r['status'] && 'scope_missing' === $qr_r['code'], $qr_r['status'] . ' ' . $qr_r['code'] );
 
-/* ---- The tick: administrators only, with a nonce ---- */
+/* ---- Legacy setting: owner only, POST-only and with a nonce ---- */
+$_SERVER['REQUEST_METHOD'] = 'POST';
 add_filter( 'wp_die_handler', static function () {
 	return static function ( $message, $title = '', $args = array() ) {
 		throw new RuntimeException( 'wp_die:' . ( is_array( $args ) && isset( $args['response'] ) ? (int) $args['response'] : 0 ) );
@@ -178,72 +178,43 @@ if ( ! is_wp_error( $qr_sub ) ) {
 	wp_delete_user( (int) $qr_sub );
 }
 
-/* ---- Paid, ticked, but no contract key ---- */
-delete_option( TZSEM_Service_Contract_REST::KEY_OPTION );
-tzsem_qr_check( 'K1 an administrator\'s tick on a paid plan is saved and grants the scope', 'quote_share_on' === $qr_S::save( true, 1 ) && true === $qr_S::ticked() && true === $qr_S::scope_granted() );
-tzsem_qr_check( 'K2 without a contract key it still exposes nothing', false === $qr_S::status()['key'] && $qr_all_refused() );
-update_option( TZSEM_Service_Contract_REST::KEY_OPTION, $qr_key, false );
-
-/* ---- Allowed: the three operations ---- */
-tzsem_qr_check( 'T0 paid, ticked, keyed and scoped: allowed', true === $qr_S::allowed() );
-$qr_list = $qr_S::contract_list( $qr_env( array() ) );
-$qr_seen = array();
-foreach ( is_array( $qr_list ) ? $qr_list['requests'] : array() as $qr_item ) {
-	$qr_seen[ $qr_item['kind'] . ':' . $qr_item['id'] ] = $qr_item;
+/* ---- Paid and forcibly ticked: all remote reads remain quarantined ---- */
+tzsem_qr_check( 'K1 paid enable is rejected without changing scope or tick', 'quote_share_quarantined' === $qr_S::save( true, 1 ) && ! $qr_S::ticked() && ! $qr_S::scope_granted() );
+update_option( TZSEM_Quote_Request_Share::OPTION, array( 'on' => true, 'company' => $qr_company, 'by' => 1 ), false );
+update_option( TZSEM_Service_Contract_REST::SCOPES_OPTION, array( TZSEM_Quote_Request_Share::SCOPE ), false );
+foreach ( array( 'list_requests' => array(), 'get_request' => array( 'kind' => 'enquiry', 'id' => $qr_enq ), 'get_photo' => array( 'booking_id' => $qr_booking, 'photo_id' => $qr_photo ) ) as $qr_helper => $qr_args ) {
+	tzsem_qr_check( 'direct helper ' . $qr_helper . ' denied', 'quote_requests_not_shared' === $qr_code( $qr_S::$qr_helper( $qr_args ) ) );
 }
-tzsem_qr_check( 'T1 the list has the enquiry and the booking with a photo', isset( $qr_seen[ 'enquiry:' . $qr_enq ], $qr_seen[ 'booking:' . $qr_booking ] ) && 1 === $qr_seen[ 'booking:' . $qr_booking ]['photos'] );
-tzsem_qr_check( 'T2 the list leaves out the enquiry held as spam and the other business\'s enquiry', ! isset( $qr_seen[ 'enquiry:' . $qr_spam ] ) && ! isset( $qr_seen[ 'enquiry:' . $qr_foreign ] ) );
-tzsem_qr_check( 'T3 a bad since or limit is refused', 'since_invalid' === $qr_code( $qr_S::contract_list( $qr_env( array( 'since' => 'yesterday' ) ) ) ) &&
-	'since_out_of_range' === $qr_code( $qr_S::contract_list( $qr_env( array( 'since' => gmdate( 'Y-m-d H:i:s', time() - 200 * DAY_IN_SECONDS ) ) ) ) ) &&
-	'limit_invalid' === $qr_code( $qr_S::contract_list( $qr_env( array( 'limit' => 500 ) ) ) ) );
-
-$qr_g = $qr_S::contract_get( $qr_env( array( 'kind' => 'enquiry', 'id' => $qr_enq ) ) );
-tzsem_qr_check( 'G1 an enquiry comes with the contact details and the message', is_array( $qr_g ) && 'Quinn Quote' === $qr_g['contact']['name'] && 'quote-' . $qr_run . '@example.test' === $qr_g['contact']['email'] && false !== strpos( $qr_g['message'], 'bond clean' ) );
-$qr_g = $qr_S::contract_get( $qr_env( array( 'kind' => 'booking', 'id' => $qr_booking ) ) );
-$qr_labels = array();
-foreach ( is_array( $qr_g ) ? $qr_g['answers'] : array() as $qr_a ) {
-	$qr_labels[ $qr_a['label'] ] = $qr_a['value'];
+tzsem_qr_check( 'T0 even forced paid, ticked, keyed and scoped is denied', $qr_S::paid() && $qr_S::ticked() && $qr_S::key_present() && $qr_S::scope_granted() && ! $qr_S::allowed() && $qr_all_refused() );
+foreach ( array( 'quote_request.list' => array(), 'quote_request.get' => array( 'kind' => 'enquiry', 'id' => $qr_enq ), 'quote_request.photo.get' => array( 'booking_id' => $qr_booking, 'photo_id' => $qr_photo ) ) as $qr_op => $qr_payload ) {
+	$qr_r = $qr_rest( $qr_op, $qr_payload, $qr_key );
+	tzsem_qr_check( 'signed ' . $qr_op . ' refuses without data', 403 === $qr_r['status'] && 'quote_requests_not_shared' === $qr_r['code'] && ! isset( $qr_r['data']['result'] ) );
 }
-tzsem_qr_check( 'G2 a booking comes with the form\'s answers by label and its photo list', is_array( $qr_g ) && '1 Test Street' === ( $qr_labels['Address'] ?? '' ) && 'Oven and windows ' . $qr_run === ( $qr_labels['What needs doing'] ?? '' ) &&
-	1 === count( $qr_g['photos'] ) && $qr_photo === $qr_g['photos'][0]['id'] && 'image/png' === $qr_g['photos'][0]['mime'] );
-tzsem_qr_check( 'G3 the photo field and values the form does not define are left out of the answers', ! isset( $qr_labels['Photos'] ) && false === strpos( wp_json_encode( $qr_g['answers'] ?? array() ), 'not on the form' ) );
-tzsem_qr_check( 'G4 another business\'s enquiry and a spam-held enquiry are not found', 'quote_request_not_found' === $qr_code( $qr_S::contract_get( $qr_env( array( 'kind' => 'enquiry', 'id' => $qr_foreign ) ) ) ) &&
-	'quote_request_not_found' === $qr_code( $qr_S::contract_get( $qr_env( array( 'kind' => 'enquiry', 'id' => $qr_spam ) ) ) ) );
-tzsem_qr_check( 'G5 a bad kind or id is refused', 'payload_invalid' === $qr_code( $qr_S::contract_get( $qr_env( array( 'kind' => 'invoice', 'id' => 1 ) ) ) ) && 'payload_invalid' === $qr_code( $qr_S::contract_get( $qr_env( array( 'kind' => 'enquiry', 'id' => '1' ) ) ) ) );
-
-$qr_p = $qr_S::contract_photo( $qr_env( array( 'booking_id' => $qr_booking, 'photo_id' => $qr_photo ) ) );
-tzsem_qr_check( 'P1 the photo comes back byte for byte, with its type, size and SHA-256', is_array( $qr_p ) && $qr_png === base64_decode( $qr_p['content_base64'] ) && hash( 'sha256', $qr_png ) === $qr_p['sha256'] && strlen( $qr_png ) === $qr_p['size'] && 'image/png' === $qr_p['mime'] );
-tzsem_qr_check( 'P2 a photo id the booking does not list, or a malformed one, is refused', 'photo_not_found' === $qr_code( $qr_S::contract_photo( $qr_env( array( 'booking_id' => $qr_booking, 'photo_id' => str_repeat( 'a', 32 ) ) ) ) ) &&
-	'payload_invalid' === $qr_code( $qr_S::contract_photo( $qr_env( array( 'booking_id' => $qr_booking, 'photo_id' => '../../wp-config' ) ) ) ) );
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test: move the booking to another business.
-$wpdb->update( $qr_bk_t, array( 'company_id' => $qr_company + 1000 ), array( 'id' => $qr_booking ) );
-tzsem_qr_check( 'P3 a booking of another business is not found, nor are its photos (IDOR)', 'photo_not_found' === $qr_code( $qr_S::contract_photo( $qr_env( array( 'booking_id' => $qr_booking, 'photo_id' => $qr_photo ) ) ) ) &&
-	'quote_request_not_found' === $qr_code( $qr_S::contract_get( $qr_env( array( 'kind' => 'booking', 'id' => $qr_booking ) ) ) ) );
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test: put it back.
-$wpdb->update( $qr_bk_t, array( 'company_id' => $qr_company ), array( 'id' => $qr_booking ) );
-
-/* ---- Through the real signed route ---- */
-$qr_r = $qr_rest( 'quote_request.get', array( 'kind' => 'enquiry', 'id' => $qr_enq ), $qr_key );
-tzsem_qr_check( 'H1 a signed request on the real route reads the enquiry', 200 === $qr_r['status'] && 'Quinn Quote' === ( $qr_r['data']['result']['contact']['name'] ?? '' ), (string) $qr_r['status'] );
-$qr_r = $qr_rest( 'quote_request.get', array( 'kind' => 'enquiry', 'id' => $qr_enq ), str_repeat( 'b', 64 ) );
-tzsem_qr_check( 'H2 a request signed with the wrong key is refused (401)', 401 === $qr_r['status'], (string) $qr_r['status'] );
-
-/* ---- Stopping ---- */
-update_option( TZSEM_AI_Services::OPTION, array_merge( $qr_paid_payload, array( 'state' => 'cancelled' ) ), false );
-tzsem_qr_check( 'D1 after a move to Free it stops at once, though the tick is still stored', true === $qr_S::ticked() && $qr_all_refused() );
-update_option( TZSEM_AI_Services::OPTION, $qr_paid_payload, false );
-tzsem_qr_check( 'O1 removing the tick takes the scope away and stops it', 'quote_share_off' === $qr_S::save( false, 1 ) && false === $qr_S::ticked() && false === $qr_S::scope_granted() && $qr_all_refused() );
-
-/* ---- The panel ---- */
+$qr_r = $qr_rest( 'quote_request.list', array(), 'wrong-key' );
+tzsem_qr_check( 'wrong signature still refused', 401 === $qr_r['status'] );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_POST = array( '_wpnonce' => wp_create_nonce( TZSEM_Quote_Request_Share::NONCE ) );
+$_REQUEST = $_POST;
+$qr_die = '';
+try { $qr_S::handle_save(); } catch ( RuntimeException $e ) { $qr_die = $e->getMessage(); }
+tzsem_qr_check( 'owner GET cannot clear legacy state', 'wp_die:405' === $qr_die && $qr_S::ticked() );
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST = array();
+$qr_die = '';
+try { $qr_S::handle_save(); } catch ( RuntimeException $e ) { $qr_die = $e->getMessage(); }
+tzsem_qr_check( 'query-only nonce cannot clear legacy state', 'wp_die:403' === $qr_die && $qr_S::ticked() );
+$_REQUEST = array();
 ob_start();
 $qr_S::render_panel();
 $qr_html = (string) ob_get_clean();
-tzsem_qr_check( 'R1 an administrator on a paid plan sees the tick box, unticked', false !== strpos( $qr_html, 'name="share_quote_requests"' ) && false === strpos( $qr_html, 'checked' ) );
+tzsem_qr_check( 'no enable checkbox even on paid, forced tick', false === strpos( $qr_html, 'name="share_quote_requests"' ) && false !== strpos( $qr_html, 'nothing is shared' ) );
+$qr_S::save( false, 1 );
+tzsem_qr_check( 'explicit removal clears legacy scope and tick', ! $qr_S::ticked() && ! $qr_S::scope_granted() && $qr_all_refused() );
 delete_option( TZSEM_AI_Services::OPTION );
 ob_start();
 $qr_S::render_panel();
 $qr_html = (string) ob_get_clean();
-tzsem_qr_check( 'R2 on Free the panel has no tick box and says nothing is shared', false === strpos( $qr_html, 'share_quote_requests' ) && false !== strpos( $qr_html, 'nothing is shared' ) );
+tzsem_qr_check( 'Free panel never enables sharing', false === strpos( $qr_html, 'name="share_quote_requests"' ) && false !== strpos( $qr_html, 'nothing is shared' ) );
 
 tzsem_qr_check( 'N1 no outside request was made', array() === $qr_outside, implode( ', ', $qr_outside ) );
 

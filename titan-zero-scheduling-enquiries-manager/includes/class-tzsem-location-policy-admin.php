@@ -29,7 +29,7 @@ final class TZSEM_Location_Policy_Admin {
 		self::guard();
 		$company = self::company();
 		if ( '0' === $company ) { self::back( 'no_business' ); }
-		$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
+		$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? filter_var( wp_unslash( $_POST['mode'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:enable|disable)\z/' ) ) ) : '';
 		if ( ! in_array( $mode, array( 'enable', 'disable' ), true ) ) { self::back( 'unknown_mode' ); }
 		// Preserve exact IDs for validation; never sanitize invalid values into
 		// another valid ID or silently drop a malformed value from a bulk request.
@@ -45,7 +45,7 @@ final class TZSEM_Location_Policy_Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			wp_die( esc_html__( 'You do not have permission to change location policy.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
 		}
-		if ( 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
+		if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
 			wp_die( esc_html__( 'Submit the location policy form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
 		}
 		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';

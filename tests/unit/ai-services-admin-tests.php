@@ -328,8 +328,8 @@ foreach ( $protected_handlers as $handler ) {
 }
 unset( $GLOBALS['tz_denied_caps'] );
 foreach ( $protected_handlers as $handler ) {
-    foreach ( array( 'GET', 'query-only', 'array-nonce', 'bad-nonce' ) as $state ) {
-        $_SERVER['REQUEST_METHOD'] = 'GET' === $state ? 'GET' : 'POST';
+    foreach ( array( 'GET', 'P<b></b>OST', ' POST ', 'post', 'query-only', 'array-nonce', 'bad-nonce' ) as $state ) {
+        $_SERVER['REQUEST_METHOD'] = in_array( $state, array( 'GET', 'P<b></b>OST', ' POST ', 'post' ), true ) ? $state : 'POST';
         $_GET = array( '_wpnonce' => 'fixture-nonce' );
         $_POST = array( 'pairing_code' => $hs_code, 'scopes' => array( $allowed[0] ), 'retention_days' => '5' );
         if ( 'query-only' !== $state ) { $_POST['_wpnonce'] = 'array-nonce' === $state ? array( 'fixture-nonce' ) : ( 'bad-nonce' === $state ? 'bad' : 'fixture-nonce' ); }
@@ -399,6 +399,10 @@ check( 'staff valid nonce cannot check plan', 'wp_die' === run_handler( array( $
 unset( $GLOBALS['tz_denied_caps'] );
 $_SERVER['REQUEST_METHOD'] = 'GET';
 check( 'owner valid nonce GET cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+foreach ( array( 'P<b></b>OST', ' POST ', 'post', array( 'POST' ) ) as $method ) {
+    $_SERVER['REQUEST_METHOD'] = $method;
+    check( 'owner malformed method cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
+}
 $_SERVER['REQUEST_METHOD'] = 'POST'; $_GET = array( '_wpnonce' => 'fixture-nonce' ); $_POST = array();
 check( 'owner query-only nonce cannot check plan', 'wp_die' === run_handler( array( $P, 'handle_check_plan' ) ) );
 $_GET = array(); $_POST = array( '_wpnonce' => array( 'fixture-nonce' ) );

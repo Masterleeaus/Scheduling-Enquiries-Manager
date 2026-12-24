@@ -21,17 +21,19 @@ async function main() {
     });
     return c;
   };
-  const login = async (ctx, name) => {
+  const login = async (ctx, name, returnPath) => {
     const page = await ctx.newPage();
-    await page.goto(base+'/wp-login.php');
+    await page.goto(base+'/wp-login.php?redirect_to='+encodeURIComponent(base+returnPath));
     await page.locator('#user_login').fill(name);
     await page.locator('#user_pass').fill(password);
     await Promise.all([page.waitForNavigation(), page.locator('#wp-submit').click()]);
+    const destination=new URL(base+returnPath), actual=new URL(page.url());
+    assert.equal(actual.origin,origin.origin);assert.equal(actual.pathname,destination.pathname);assert.equal(actual.search,destination.search,'login stays on the requested local fixture route');
     return page;
   };
   try {
     const owner = await context();
-    const page = await login(owner, admin);
+    const page = await login(owner, admin, '/wp-admin/admin.php?page=tzsem-booking-report');
     const date = new Date().toISOString().slice(0,10);
     const route = '/wp-admin/admin.php?page=tzsem-booking-report&from='+date+'&to='+date;
     await page.goto(base+route);
@@ -51,7 +53,7 @@ async function main() {
     assert.equal((await owner.request.get(invalid.href,{maxRedirects:0})).status(),403,'missing nonce refused');
     await owner.close();
     const staff = await context();
-    await login(staff,reader);
+    await login(staff,reader,'/wp-admin/profile.php');
     assert.equal((await staff.request.get(href.href,{maxRedirects:0})).status(),403,'unauthorized reader refused');
     await staff.close();
     assert.deepEqual(nonlocal,[],'no external browser requests');

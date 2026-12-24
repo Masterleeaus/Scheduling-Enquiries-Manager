@@ -38,6 +38,7 @@ wpcref(){ wpc --skip-plugins --skip-themes "$@"; }
 dump_args=(--add-drop-table --skip-comments --skip-dump-date --order-by-primary --single-transaction --skip-lock-tables)
 finish(){
   rc=$?; trap - EXIT
+  if [[ "$rc" != 0 && -n "${egress_log:-}" && -f "$egress_log" ]] && declare -F report_egress >/dev/null; then report_egress failure || true; fi
   if [[ -n "$server" ]]; then pkill -P "$server" 2>/dev/null || true; kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
   if [[ "$created" = 1 ]]; then sql -e "DROP DATABASE IF EXISTS \`$db\`;" || rc=1; fi
   if [[ "$user_created" = 1 ]]; then sql -e "DROP USER IF EXISTS '$dbuser'@'localhost';" || rc=1; fi
@@ -122,7 +123,17 @@ $tzsem_full_count = static function ($bucket) use ($tzsem_full_log) {
 add_filter('http_request_args', static function ($args, $url) use ($tzsem_full_count) {
     $host = parse_url($url, PHP_URL_HOST);
     if (!is_string($host) || !in_array(strtolower($host), array('localhost', '127.0.0.1', '[::1]'), true)) {
-        $tzsem_full_count('wordpress-external');
+        // Only fixed categories, never raw URL/host/path/query/arguments or customer data.
+        $h = strtolower((string) $host);
+        $target = in_array($h, array('api.wordpress.org','wordpress.org','downloads.wordpress.org'), true) ? 'wporg' : (in_array($h, array('secure.gravatar.com','gravatar.com'), true) ? 'gravatar' : (in_array($h, array('titanzero.io','titanzero.pro'), true) ? 'titan' : 'other'));
+        $caller = 'core-other';
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 32) as $frame) {
+            $file = $frame['file'] ?? ''; $name = $frame['function'] ?? '';
+            if (false !== strpos($file, '/plugins/titan-zero-scheduling-enquiries-manager/')) { $caller = 'plugin'; break; }
+            if (in_array($name, array('wp_ajax_dashboard_widgets','wp_dashboard_primary','wp_dashboard_cached_rss_widget','fetch_feed'), true)) { $caller = 'core-dashboard'; }
+            elseif ('core-other' === $caller && in_array($name, array('wp_version_check','wp_update_plugins','wp_update_themes','_maybe_update_core','_maybe_update_plugins','_maybe_update_themes'), true)) { $caller = 'core-update'; }
+        }
+        $tzsem_full_count('wordpress-external:' . $target . ':' . $caller);
     }
     return $args;
 }, PHP_INT_MIN, 2);
@@ -132,6 +143,7 @@ add_filter('tzsem_ai_connector_transport', static function ($pre) use ($tzsem_fu
 }, PHP_INT_MIN, 1);
 PHP
 sed -i "s|__TZSEM_FULL_EGRESS_LOG__|$egress_log|" "$observer"
+report_egress(){ printf 'FULL_EGRESS_PHASE %s %s rows=%s\n' "$CANDIDATE_STAGE" "$1" "$(wc -l < "$egress_log")"; LC_ALL=C sort "$egress_log" | uniq -c; }
 wpc plugin is-active "$slug"
 wpc eval 'if (!defined("TZSEM_FULL_EGRESS_OBSERVER_ACTIVE") || !TZSEM_FULL_EGRESS_OBSERVER_ACTIVE) { throw new RuntimeException("Missing egress observer"); }'
 admin="tzsem-full-$id"; pass=$(openssl rand -hex 16)
@@ -141,18 +153,22 @@ worker_id=$(wpc user create "tzsem-reader-$id" "tzsem-reader-$id@example.test" -
 PHP_CLI_SERVER_WORKERS=4 php -S "127.0.0.1:$port" -t "$clone" > "$tmp/server.log" 2>&1 & server=$!
 for _ in $(seq 1 30); do curl -fsS -o /dev/null "$url/" && break; sleep 1; done
 kill -0 "$server"; curl -fsS -o /dev/null "$url/"
+report_egress fixture-ready
 run_checked(){ local name=$1 summary=$2; shift 2; local log="$tmp/$name.log"; "$@" 2>&1 | tee "$log"; if grep -q '^FAIL ' "$log"; then return 1; fi; grep -q "^Summary ($summary): [1-9][0-9]* passed, 0 failed" "$log"; printf '%s\t%s\t%s\n' "$CANDIDATE_STAGE" "$name" "$(sha256sum "$log" | cut -d' ' -f1)"; }
-for item in "${wp_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1; done
-for item in "${http_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" env B="$url" WP_ROOT="$clone" WP_CLI="$WP_CLI" bash "$here/${item%%:*}"; done
+for item in "${wp_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1; report_egress "${item%%:*}"; done
+for item in "${http_cases[@]}"; do run_checked "${item%%:*}" "${item#*:}" env B="$url" WP_ROOT="$clone" WP_CLI="$WP_CLI" bash "$here/${item%%:*}"; report_egress "${item%%:*}"; done
 wpc eval-file "$here/free-local-ops-egress-check.php" > "$tmp/free-local-ops-egress.log" 2>&1; cat "$tmp/free-local-ops-egress.log"
 if grep -q '^FAIL ' "$tmp/free-local-ops-egress.log"; then exit 1; fi
 grep -q '^PASS free-local-egress: no WordPress HTTP attempt' "$tmp/free-local-ops-egress.log"
 grep -q '^PASS free-local-egress: no hosted AI, pairing, plan check or suite-owner transport attempt' "$tmp/free-local-ops-egress.log"
+report_egress local-smart-privacy
 TZSEM_OFFLINE_BROWSER=1 WP_URL="$url" TZSEM_SETUP_ADMIN="$admin" TZSEM_SETUP_PASS="$pass" TZSEM_REPORT_READER="tzsem-reader-$id" node "$here/full-free-report-csv-browser.cjs"
+report_egress report-browser
 # Reset only the isolated clone company's wizard so both stages exercise all
 # steps. Use the production company-scoped option API, not obsolete global keys.
 wpc eval 'if (!class_exists("TZSEM_Scoped_Store") || TZSEM_Scoped_Store::company_id() < 1) { throw new RuntimeException("Missing fixture company"); } foreach (array("tz_sem_setup_draft", "tz_sem_setup_done", "tzsem_quick_setup_v1") as $key) { TZSEM_Scoped_Store::delete($key); if (null !== TZSEM_Scoped_Store::get($key, null)) { throw new RuntimeException("Fixture wizard reset failed"); } }' --user="$admin_id"
 TZSEM_OFFLINE_BROWSER=1 WP_URL="$url" TZSEM_SETUP_ADMIN="$admin" TZSEM_SETUP_PASS="$pass" node "$here/smart-setup-browser.cjs"
+report_egress setup-browser
 public_pages=''
 for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_callback_form tzsem_ai_answer_box; do
   page=$(wpc post create --post_type=page --post_status=publish --post_title="$sc" --post_content="[$sc]" --porcelain)
@@ -160,10 +176,12 @@ for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_call
   if [[ "$sc" = tz_sem_booking_page ]]; then wpc option update tz_sem_booking_page_id "$page" >/dev/null; fi
 done
 TZSEM_OFFLINE_BROWSER=1 SCREEN_CHECK_URL="$url" SCREEN_CHECK_USER="$admin" SCREEN_CHECK_PASS="$pass" SCREEN_CHECK_PUBLIC="$public_pages" SCREEN_CHECK_OUT="$tmp/screen" node "$here/screen-check.cjs" | tee "$tmp/screen.log"
+report_egress all-screen-browser
 unset pass
 grep -Eq '^Summary \(screen-check\): [1-9][0-9]* screens, 0 findings ' "$tmp/screen.log"
 node -e 'const fs=require("node:fs"),r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if (!Array.isArray(r.screens)||!r.screens.length||!Array.isArray(r.findings)||r.findings.length) process.exit(1); console.log("Verified screen report: "+JSON.stringify(r));' "$tmp/screen/screen-check.json"
 php "$here/debug-log-report.php" "$tmp/wp-debug.log" --fail-on=warning --label="full Free $CANDIDATE_STAGE"
+report_egress final
 [[ -f "$egress_log" && -r "$egress_log" && ! -s "$egress_log" ]] || { echo "FAIL [$CANDIDATE_STAGE] external WordPress or Titan transport attempted"; exit 1; }
 echo "PASS [$CANDIDATE_STAGE] full clone external WordPress and Titan transport attempts zero"
 diff -r "$tmp/archive/$slug" "$clone/wp-content/plugins/$slug"

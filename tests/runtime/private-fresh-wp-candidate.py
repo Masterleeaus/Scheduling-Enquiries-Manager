@@ -194,7 +194,7 @@ def run_zip_gate(zip_path, wp_root, env):
 
 counts = {"UDP": 0, "TCP": 0}
 counter_lock = threading.Lock()
-categories = {"fixture": 0, "runner": 0, "loopback": 0, "other": 0}
+categories = {"fixture": 0, "runner": 0, "loopback": 0, "wporg": 0, "gravatar": 0, "titan": 0, "other": 0}
 
 
 def dns_category(packet):
@@ -219,6 +219,9 @@ def dns_category(packet):
         return "runner"
     if name in (b"localhost", b"1.0.0.127.in-addr.arpa"):
         return "loopback"
+    for domain, bucket in ((b"wordpress.org", "wporg"), (b"gravatar.com", "gravatar"), (b"titanzero.io", "titan"), (b"titanzero.pro", "titan")):
+        if name == domain or name.endswith(b"." + domain):
+            return bucket
     return "other"
 
 

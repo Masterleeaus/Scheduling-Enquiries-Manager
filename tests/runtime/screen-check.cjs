@@ -34,11 +34,12 @@ function note(kind, screen, width, detail) {
 function slug(s) { return s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60); }
 
 async function login(page) {
-  await page.goto(`${base}/wp-login.php`);
+  await page.goto(`${base}/wp-login.php`+(process.env.TZSEM_OFFLINE_BROWSER==='1'?'?redirect_to='+encodeURIComponent(base+'/wp-admin/admin.php?page=tzsem'):''));
   await page.fill('#user_login', user);
   await page.fill('#user_pass', pass);
   await Promise.all([page.waitForNavigation(), page.click('#wp-submit')]);
   if (!page.url().includes('/wp-admin')) throw new Error('admin login failed');
+  if (process.env.TZSEM_OFFLINE_BROWSER==='1') { const actual=new URL(page.url()), expected=new URL(base+'/wp-admin/admin.php?page=tzsem'); if (actual.origin!==expected.origin || actual.pathname!==expected.pathname || actual.search!==expected.search) throw new Error('offline login did not land on the local plugin route'); }
 }
 
 async function adminScreens(page) {

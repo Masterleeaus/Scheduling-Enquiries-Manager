@@ -21,10 +21,11 @@ async function main() {
       if (['http:', 'https:'].includes(target.protocol) && target.origin !== new URL(base).origin) nonlocal.push(target.origin);
     });
     const page = await context.newPage();
-    await page.goto(base + '/wp-login.php');
+    await page.goto(base + '/wp-login.php' + (offline ? '?redirect_to='+encodeURIComponent(base+'/wp-admin/admin.php?page=tzsem-setup&step=quick') : ''));
     await page.locator('#user_login').fill(user);
     await page.locator('#user_pass').fill(password);
     await Promise.all([page.waitForURL('**/wp-admin/**'), page.locator('#wp-submit').click()]);
+    if (offline) { const actual=new URL(page.url()), expected=new URL(base+'/wp-admin/admin.php?page=tzsem-setup&step=quick'); assert.equal(actual.origin,expected.origin);assert.equal(actual.pathname,expected.pathname);assert.equal(actual.search,expected.search); }
     await page.goto(base + '/wp-admin/admin.php?page=tzsem-setup&step=quick');
     const setup = page.locator('.tzsem-quick-setup');
     async function verifyStage(label) {

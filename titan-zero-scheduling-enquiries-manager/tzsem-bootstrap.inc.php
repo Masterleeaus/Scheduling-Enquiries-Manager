@@ -18,7 +18,6 @@ require_once dirname( __FILE__ ) . '/includes/class-tzsem-form-access.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-vertical-registry.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-page.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-builtin-verticals.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-automation.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-status-api.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-rest-api.php';
 TZSEM_REST_API::register();

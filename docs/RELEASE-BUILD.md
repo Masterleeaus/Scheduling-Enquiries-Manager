@@ -35,7 +35,7 @@ clean-install job and [Smart setup browser run 51559033000](https://github.com/M
 both recorded ZIP SHA-256 `ad93887be82d7b1bee78697dbc96b3b2d127466dc6efa21acf3c33a26b0d5e78`.
 This too is historical once the disclosure/build normalization candidate changes plugin files.
 
-The #683 follow-up normalizes UTC inside the shared ZIP builder. The final verified Free package
+The #683 follow-up normalizes UTC inside the shared ZIP builder. The previously verified Free package
 from repository main `8ff33bf4734b13c65b2e83940f77ca86b6d68a80` is SHA-256
 `c821dafb3ea3ef58e92b489fcd4383860427a85a3ccd0bc5675ab2266693f2f1` (828 members).
 The separate test-only head `caa16cc34501a016a5c843c9106494feb42c74ae` differs by nine test/CI paths,
@@ -49,7 +49,27 @@ then rebuilt and installed the same exact ZIP against native repository main `53
 its test-only head `095ca37d235abca730406ca70eb9ba0bf2b7d579` passed the signed Free connected booking,
 lost-response recovery and post-disconnect local workflows. This is disposable repository-level standalone and
 connected Free evidence, not native-wide release, live deployment, paid sales or WordPress.org approval.
-Rebuild and re-pin if either relevant source changes. See the readiness appendix.
+This connected result is historical for the c821 archive. Rebuild and re-pin if either relevant source changes.
+
+### Current standalone and connected Free package (updated operator readme)
+
+Repository source `1e5cfc5fe1f4757bf82b1143de090b76dec7397e`, exact plugin tree `2f02a16ec717e832b59e0f1af58539d3d26d5243`, ZIP SHA-256
+`8cf0ab5882f2890af5b283a00218593470ea0d2ff51279270fffcc773622375b`. The packaged readme clarifies tested controlled 3.0.128 migration,
+not an automatic cross-slug update, and links the private photo-storage operator prerequisites. It does not
+change the plugin version, runtime or the approved consent/paid disclosures. The exact test-only head
+`7e4060ac9a2235de66d74fb4feb64b6854b2574c` preserves that plugin tree and adds the actual local Answer Box browser check.
+[Tests 51576921048](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048)
+passed 22/22; the [fresh and upgraded expanded job 159410599326](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048/job/159410599326)
+and [Plugin Check job 159410599343](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048/job/159410599343)
+printed the same exact ZIP; Plugin Check reported 0 errors/0 warnings. Both cloned installations passed with 20 measured
+phases reporting zero external attempts each, 47 screens/0 findings each, actual local Answer Box and no-JavaScript setup,
+zero PHP diagnostics, unchanged source databases and 478/0/0 upgrade/rollback checks. See the readiness appendix.
+The prior cross-timezone builder proof remains historical evidence for the unchanged normalization mechanism;
+the [current installed connected Free diagnostic #477](https://github.com/Masterleeaus/Titan-Zero/actions/runs/51581508237/job/159424423341) rebuilt and installed the same exact ZIP
+against native repository main `f6d98dbd49071e4dc023415ce85201f564310590` and diagnostic `9f6747cd43bc58873eabd0a63ffe9d98288f9354`. It passed actual signed Free pairing,
+reviewed mapping, lost-response recovery and post-disconnect local workflows. These were the current source refs when verified.
+The measured PHP/browser fixture used scoped loopback OS controls and the native Node writer a loopback fetch guard.
+No release, production deployment, paid activation or WordPress.org approval is claimed.
 
 ## Verification steps
 

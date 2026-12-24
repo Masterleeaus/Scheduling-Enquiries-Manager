@@ -59,6 +59,13 @@ for attempt in 1 2 3; do
 done
 [ "$core_ready" = true ] || fail "wp core download failed after 3 attempts"
 $WP_CLI --allow-root --path="$WP_ROOT" config create --dbname="$DB_NAME" --dbuser="$DB_USER" --dbpass="$DB_PASS" --dbhost=$DB_HOST --skip-check --quiet || fail "config create failed"
+if [ -n "${TZSEM_RT_DEBUG_LOG:-}" ]; then
+  # CI debugging pass: log every PHP notice, warning and fatal to this file without printing it, so the HTTP checks
+  # see the same output; tests/runtime/debug-log-report.php lists the plugin's own entries afterwards.
+  $WP_CLI --allow-root --path="$WP_ROOT" config set WP_DEBUG true --raw --quiet || fail "could not set WP_DEBUG"
+  $WP_CLI --allow-root --path="$WP_ROOT" config set WP_DEBUG_LOG "'$TZSEM_RT_DEBUG_LOG'" --raw --quiet || fail "could not set WP_DEBUG_LOG"
+  $WP_CLI --allow-root --path="$WP_ROOT" config set WP_DEBUG_DISPLAY false --raw --quiet || fail "could not set WP_DEBUG_DISPLAY"
+fi
 $WP_CLI --allow-root --path="$WP_ROOT" core install --url="$URL" --title="Runtime test site" --admin_user=rtadmin \
   --admin_password="$ADMIN_PASS" --admin_email=rt-admin@example.test --skip-email --quiet || fail "core install failed"
 # Pin the site URL to the server root. Left as installed, the stored siteurl can carry the docroot path, and the

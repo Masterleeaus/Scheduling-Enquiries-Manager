@@ -145,6 +145,7 @@ t_ok( in_array( 'tzsem_booking_action_dispatch_v1', $GLOBALS['t_unsched'], true 
 t_ok( in_array( 'tzsem_customer_event_company_cursor_v1', $GLOBALS['t_deleted_opts'], true ), 'no opt-in: worker cursor option removed' );
 $transient_sql = implode( "\n", $wpdb->queries );
 t_ok( false !== strpos( $transient_sql, '\\_transient\\_' ) && false !== strpos( $transient_sql, 'timeout' ), 'no opt-in: transient and timeout rows are deleted' );
+t_ok( false !== strpos( $transient_sql, 'tzsem\\_portal\\_identity\\_v2\\_%' ), 'no opt-in: short-lived portal identities removed by dedicated prefix' );
 t_ok( false !== strpos( $transient_sql, "tzsem\\_" ) && false !== strpos( $transient_sql, "tzsem-" ), 'transient sweep includes tzsem_ and tzsem- prefixes' );
 t_ok( ! file_exists( $tmp . '/titan-zero-scheduling-enquiries-manager/tzsem-booking_12_3.ics' ), 'invitation file in plugin folder is removed' );
 t_ok( file_exists( $tmp . '/titan-zero-scheduling-enquiries-manager/keep-me.txt' ), 'other file in plugin folder is kept' );

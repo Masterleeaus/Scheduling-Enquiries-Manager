@@ -68,6 +68,9 @@ final class TZSEM_Uninstaller {
         'tz_sem_ai_api_key',
         'tz_sem_ai_local_key',
         'tzsem_ai_budget_lock',
+        'tzsem_ai_binding_epoch',
+        'tzsem_ai_unauthorised_probe',
+        'tzsem_ai_last_service_error',
         'tz_sem_migration_lock_v1',
         'tz_sem_setup_draft',
     );
@@ -154,6 +157,8 @@ final class TZSEM_Uninstaller {
         // Always: scheduled events, transients, generated files.
         require_once __DIR__ . '/class-tzsem-connected-booking-recovery.php';
         TZSEM_Connected_Booking_Recovery::purge_all();
+        require_once __DIR__ . '/class-tzsem-portal-identity-store.php';
+        TZSEM_Portal_Identity_Store::purge_all();
         self::clear_scheduled_events();
         self::delete_transients( $wpdb );
         delete_option( self::CURSOR_OPTION );

@@ -125,7 +125,7 @@ if('offer'===$mode || 'cancel_new'===$mode){
     // Real portal identity resolution, with synthetic authentication scoped to this fixture's company.
     wp_set_current_user(0);
     $token=wp_generate_password(40,false,false);
-    set_transient(TZSEM_Client_Portal::token_key(TZSEM_Client_Portal::SESSION_PREFIX,$token),array('email'=>$email,'company_id'=>$company),TZSEM_Client_Portal::SESSION_TTL);
+    TZSEM_Portal_Identity_Store::create('session',$token,array('email'=>$email,'company_id'=>$company),TZSEM_Client_Portal::SESSION_TTL);
     $_COOKIE[TZSEM_Client_Portal::COOKIE]=$token;
     if('portal'===$mode){
         $html=(new TZSEM_Client_Portal())->portal_shortcode(array());

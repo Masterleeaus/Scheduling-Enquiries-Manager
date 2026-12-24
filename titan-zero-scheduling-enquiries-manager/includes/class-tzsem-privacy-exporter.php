@@ -60,7 +60,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Customer photos', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved only when a private non-webroot directory has been configured by the administrator. They are not sent to any outside service, unless an administrator on a paid plan shares quote requests with Titan Zero (see Outside services). Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. The export tool includes verified photo bytes as Base64 text, and reports an error if the private receipt is unavailable. The erase tool retains booking identity when photo cleanup cannot be verified.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'If a booking or quote form has a photo field, the photos a customer adds (JPEG, PNG or WebP, up to 5 MB each) are saved only when a private non-webroot directory has been configured by the administrator. They are not sent to Titan Zero by the quote request contract. Staff can review quote requests manually; local photos remain private. Staff who can manage bookings open them from the booking list. Photos can include details such as the place they were taken, which the file itself records. The export tool includes verified photo bytes as Base64 text, and reports an error if the private receipt is unavailable. The erase tool retains booking identity when photo cleanup cannot be verified.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Enquiries, customers and staff contacts', 'titan-zero-scheduling-enquiries-manager' ),
@@ -68,7 +68,7 @@ class TZSEM_Privacy_Exporter {
 			),
 			array(
 				__( 'Client portal', 'titan-zero-scheduling-enquiries-manager' ),
-				__( 'When a client asks for a sign-in link, their email address is stored with the one-time link for 20 minutes and with their session for 2 hours. A cookie named tz_sem_portal_session holds the session token. After these times the records stop working, and WordPress removes them during its routine cleanup.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'When a client asks for a sign-in link, their email address is stored in a short-lived local database record with the one-time link for 20 minutes and with their session for 2 hours. A cookie named tz_sem_portal_session holds the session token; only its hash is stored in the database. After these times the records stop working, and the plugin removes them during routine cleanup. Sign-in links and sessions issued by older versions must be requested again; any old cache-only records expire in their original time windows.', 'titan-zero-scheduling-enquiries-manager' ),
 			),
 			array(
 				__( 'Missed-call texts, text replies and reminders', 'titan-zero-scheduling-enquiries-manager' ),
@@ -119,7 +119,7 @@ class TZSEM_Privacy_Exporter {
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
-				__( 'Titan Zero quote requests, only on a paid plan (Assistant or Agent Team) when an administrator ticks "Share quote requests and customer photos with Titan Zero" and the site holds a contract key. Signed requests from Titan Zero can then read the website enquiries (name, email address, phone number, preferred contact and the enquiry text; enquiries held as spam are left out), the answers on booking forms that carry customer photos, and those photos, so Titan Zero can prepare quotes, invoices and payment links. Titan Zero cannot change them. Removing the tick, or a move to Free, stops this at once. Standalone Free never shares them.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero quote request sharing is not available. Website enquiries, customer contact details, booking answers and private customer photos are not sent through the quote request contract. Staff can handle quote requests locally. Manual quotes may take longer.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
@@ -527,25 +527,42 @@ class TZSEM_Privacy_Exporter {
 		// Client-portal sign-in links and sessions store a serialized array whose 'email' entry is the address. Their keys are hashed,
 		// so candidates are found by the quoted address inside the serialized text, then each one is decoded and compared exactly.
 		$portal = 0;
+		if ( class_exists( 'TZSEM_Portal_Identity_Store' ) ) {
+			$portal = TZSEM_Portal_Identity_Store::erase_for( $email_address );
+			if ( false === $portal ) { return self::erase_unavailable( $removed ); }
+		}
+		// Legacy database transients are not authoritative anymore. Remove their exact rows
+		// directly even when WordPress is using an external object cache.
 		foreach ( array( 'tz_sem_portal_link_', 'tz_sem_portal_session_' ) as $prefix ) {
 			$rows = $wpdb->get_results( $wpdb->prepare(
-				"SELECT option_name, option_value FROM %i WHERE option_name LIKE %s AND option_value LIKE %s",
+				"SELECT option_name, option_value FROM %i WHERE option_name LIKE %s AND (LOWER(option_value) LIKE %s OR LOWER(option_value) = %s)",
 				$wpdb->options,
 				$wpdb->esc_like( '_transient_' . $prefix ) . '%',
-				'%' . $wpdb->esc_like( '"' . $email_address . '"' ) . '%'
+				'%' . $wpdb->esc_like( '"' . $email_address . '"' ) . '%',
+				$email_address
 			) );
 			if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
 				return self::erase_unavailable( $removed );
 			}
 			foreach ( $rows as $row ) {
-				$identity_row = TZSEM_Stored_Data::decode( isset( $row->option_value ) ? $row->option_value : null );
-				if ( null === $identity_row || ! isset( $identity_row['email'] ) || ! is_string( $identity_row['email'] ) ||
-					strtolower( trim( $identity_row['email'] ) ) !== $email_address ) {
-					continue;
+				$raw = isset( $row->option_value ) && is_string( $row->option_value ) ? $row->option_value : '';
+				$identity_row = TZSEM_Stored_Data::decode( $raw );
+				// Very old portal sessions held the email string itself. They cannot authenticate,
+				// but their exact persisted address is still subject to erasure.
+				$legacy_email = null !== $identity_row && isset( $identity_row['email'] ) && is_string( $identity_row['email'] ) ? $identity_row['email'] : $raw;
+				if ( strtolower( trim( $legacy_email ) ) !== $email_address ) { continue; }
+				$name = (string) $row->option_name;
+				$transient = substr( $name, strlen( '_transient_' ) );
+				$timeout = '_transient_timeout_' . $transient;
+				$gone = $wpdb->delete( $wpdb->options, array( 'option_name' => $name ), array( '%s' ) );
+				if ( false === $gone || ! empty( $wpdb->last_error ) ) { return self::erase_unavailable( $removed ); }
+				if ( false === $wpdb->delete( $wpdb->options, array( 'option_name' => $timeout ), array( '%s' ) ) || ! empty( $wpdb->last_error ) ) { return self::erase_unavailable( $removed ); }
+				if ( function_exists( 'wp_cache_delete' ) ) {
+					wp_cache_delete( $transient, 'transient' );
+					wp_cache_delete( $name, 'options' );
+					wp_cache_delete( $timeout, 'options' );
 				}
-				if ( delete_transient( substr( (string) $row->option_name, strlen( '_transient_' ) ) ) ) {
-					++$portal;
-				}
+				$portal += (int) $gone;
 			}
 		}
 		if ( $portal > 0 ) {

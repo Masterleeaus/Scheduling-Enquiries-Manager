@@ -313,7 +313,7 @@ function tzsem_hour_autoptimize_filter_js_exclude($excluded)
                      "jquery.ui.datepicker-th.js,".
                      "jquery.ui.datepicker-uk.js,".
                      "jquery.ui.datepicker-vi.js,".
-                     "jquery.validate.min.js,jQuery.stringify.js,jquery.validate.js";
+                     "jquery.validate.min.js,tzsem-form-json.js,jquery.validate.js";
 }
 
 
@@ -377,7 +377,7 @@ function tzsem_hour_litespeed_cache_optimize_js_excludes($tzsem_options)
                      "jquery.ui.datepicker-th.js\n".
                      "jquery.ui.datepicker-uk.js\n".
                      "jquery.ui.datepicker-vi.js\n".
-                     "jquery.validate.min.js\njQuery.stringify.js\njquery.validate.js\njquery.js\n".$tzsem_options;
+                     "jquery.validate.min.js\ntzsem-form-json.js\njquery.validate.js\njquery.js\n".$tzsem_options;
 }
 
 add_filter('option_sbp_settings', 'tzsem_hour_sbp_fix_conflict' );

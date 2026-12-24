@@ -56,6 +56,50 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/setup-browser" --no-save --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/setup-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify form-model serializer and reproducible public assets
+        run: |
+          set -euo pipefail
+          node --test tests/unit/form-model-json.test.cjs
+          npm ci --prefix titan-zero-scheduling-enquiries-manager/js/src --ignore-scripts --no-audit --no-fund
+          npm --prefix titan-zero-scheduling-enquiries-manager/js/src run check:public
+      - name: Exercise both offline form-builder loader paths
+        run: |
+          set -euo pipefail
+          WP="$RUNNER_TEMP/wordpress"
+          ASSETS="$RUNNER_TEMP/form-builder-assets"
+          mkdir -p "$ASSETS"
+          # Resolve WordPress core's actual registered dependencies, including any
+          # aliases and transitive UI modules; use only those local files.
+          php "$RUNNER_TEMP/wp-cli.phar" --path="$WP" --skip-plugins --skip-themes eval '
+            $scripts = wp_scripts();
+            if (!$scripts->all_deps(array("jquery", "jquery-ui-core", "jquery-ui-sortable", "jquery-ui-tabs", "jquery-ui-draggable", "jquery-ui-droppable", "jquery-ui-button", "jquery-ui-datepicker"))) { exit(1); }
+            foreach ($scripts->to_do as $handle) {
+                $src = $scripts->registered[$handle]->src;
+                if (!$src) { continue; }
+                $path = wp_parse_url($src, PHP_URL_PATH);
+                if (!is_string($path) || !preg_match("~^/wp-includes/js/jquery/(?:ui/)?[a-zA-Z0-9._-]+[.]js$~D", $path)) { exit(1); }
+                echo $path . PHP_EOL;
+            }
+          ' > "$ASSETS/core-assets.txt"
+          : > "$ASSETS/jquery.js"
+          : > "$ASSETS/jquery-ui.js"
+          while IFS= read -r asset; do
+            test -s "$WP$asset"
+            case "$asset" in
+              /wp-includes/js/jquery/ui/*) target="$ASSETS/jquery-ui.js" ;;
+              /wp-includes/js/jquery/*) target="$ASSETS/jquery.js" ;;
+              *) exit 1 ;;
+            esac
+            cat "$WP$asset" >> "$target"
+            printf '\n;\n' >> "$target"
+          done < "$ASSETS/core-assets.txt"
+          test -s "$ASSETS/jquery.js"
+          test -s "$ASSETS/jquery-ui.js"
+          NODE_PATH="$RUNNER_TEMP/setup-browser/node_modules" \
+            TZSEM_BROWSER_STRICT=1 \
+            TZSEM_JQUERY_JS="$ASSETS/jquery.js" \
+            TZSEM_JQUERY_UI_JS="$ASSETS/jquery-ui.js" \
+            node tests/runtime/form-model-builder-browser.cjs
       - name: Exercise all setup stages using the real admin UI
         run: |
           set -euo pipefail

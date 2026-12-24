@@ -243,7 +243,7 @@ Bundled third-party scripts and their source:
 
 * jQuery Validation 1.22.1 (MIT), with local changes listed in THIRD-PARTY-NOTICES.txt: https://github.com/jquery-validation/jquery-validation (js/jquery.validate.js)
 
-* jQuery.stringify helper (js/jQuery.stringify.js): inherited from the upstream 1.5.98 package, GPLv2, by CodePeople (https://wordpress.org/plugins/appointment-hour-booking/). See THIRD-PARTY-NOTICES.txt.
+* Form data is projected to a plain data model by js/tzsem-form-json.js and encoded with native JSON.stringify. The historical inherited serializer was retired; see THIRD-PARTY-NOTICES.txt for provenance.
 
 * Calendar (tzsem-calendar/js/jquery.calendar.js) and form builder (js/tzsemform-admin.js): inherited from the upstream 1.5.98 package. These two files are shipped in readable form. See UPSTREAM.txt for the package hash.
 

@@ -58,7 +58,10 @@ $easyFormQuery(document).ready(function() {
     f.fBuild.loadData("form_structure", "templates");
 
     $easyFormQuery("#saveForm").click(function() {
-        f.fBuild.saveData("form_structure");
+        return f.fBuild.saveData("form_structure");
+    });
+    $easyFormQuery("#form_structure").closest("form").on("submit", function(event) {
+        if (!f.fBuild.saveData("form_structure")) { event.preventDefault(); return false; }
     });
 
     $easyFormQuery(".itemForm").click(function() {

@@ -1,32 +1,5 @@
-tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQuery, tzsemformjQuery((function() {
-    var e;
-    (e = tzsemformjQuery).extend({
-        stringifyXX: function(t) {
-            var i = function(e) {
-                    var t = /[\\\"\x00-\x1f\x7f-\x9f\u00ad\u0600-\u0604\u070f\u17b4\u17b5\u200c-\u200f\u2028-\u202f\u2060-\u206f\ufeff\ufff0-\uffff]/g,
-                        i = {
-                            "\b": "\\b",
-                            "\t": "\\t",
-                            "\n": "\\n",
-                            "\f": "\\f",
-                            "\r": "\\r",
-                            '"': '\\"',
-                            "\\": "\\\\"
-                        };
-                    return t.lastIndex = 0, t.test(e) ? e.replace(t, (function(e) {
-                        var t = i[e];
-                        return "string" == typeof t ? t : "\\u" + ("0000" + e.charCodeAt(0).toString(16)).slice(-4)
-                    })) : e
-                },
-                a = typeof t;
-            if ("object" != a || null === t) return "string" == a && (t = '"' + t + '"'), String(t);
-            var s, o, l = [],
-                n = t && t.constructor == Array;
-            for (s in t) "function" != (a = typeof(o = t[s])) && ("string" == a ? o = '"' + i(o) + '"' : "object" == a && null !== o && (o = e.stringifyXX(o)), l.push((n ? "" : '"' + s + '":') + String(o)));
-            return (n ? "[" : "{") + String(l) + (n ? "]" : "}")
-        }
-    })
-})), $tzsemformloadedflag = !0, tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQuery, tzsemformjQuery((function() {
+/* Changed for Scheduling & Enquiries Manager from Appointment Hour Booking 1.5.98 (GPLv2). Changes: THIRD-PARTY-NOTICES.txt section 7; independent form-model JSON projection, 2026-12-24. */
+$tzsemformloadedflag = !0, tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQuery, tzsemformjQuery((function() {
     (function($) {
         $.tzsemform = $.tzsemform || {}, $.tzsemform.objName = "tzsemformjQuery", $.tzsemform.typeList = [], $.tzsemform.categoryList = [], $.tzsemform.controls = {}, $.tzsemform.preview = function(e) {
                 var t = $(e.form);
@@ -253,16 +226,23 @@ tzsemformjQuery = "undefined" != typeof tzsemformjQuery ? tzsemformjQuery : jQue
                         }), selected >= 0 ? (items.splice(1 * selected + 1, 0, obj), void 0 !== items[selected].addItem ? items[selected].addItem(obj.name) : selected++) : (selected = items.length, items[selected] = obj), $.tzsemform.reloadItems(), obj
                     },
                     saveData: function(e) {
-                        var t, i = $.stringifyXX(items),
-                            a = $.stringifyXX(theForm),
+                        var t, i, a,
                             s = "The entered data includes invalid characters. Please, if you are copying and pasting from another platform, be sure the data not include invalid characters.";
                         "undefined" != typeof global_varible_save_data && $(".form-builder-error-messages").html("");
                         try {
-                            null != $.parseJSON(i) && null != $.parseJSON(a) ? (t = "[" + i + ",[" + a + "]]", $("#" + e).val(t), $("#form_structure_crc").val(t.length)) : $.tzsemform.showErrorMssg(s)
+                            i = $.stringifyXX(items);
+                            a = $.stringifyXX(theForm);
+                            if (null == $.parseJSON(i) || null == $.parseJSON(a)) throw new TypeError("Invalid form data");
+                            t = "[" + i + ",[" + a + "]]";
+                            $("#" + e).val(t);
+                            $("#form_structure_crc").val(t.length);
+                            global_varible_save_data = !0;
+                            return true;
                         } catch (e) {
-                            $.tzsemform.showErrorMssg(s)
+                            $.tzsemform.showErrorMssg(s);
+                            global_varible_save_data = !0;
+                            return false;
                         }
-                        global_varible_save_data = !0
                     },
                     loadData: function(form_structure, available_templates) {
                         var structure = $.parseJSON($("#" + form_structure).val()),

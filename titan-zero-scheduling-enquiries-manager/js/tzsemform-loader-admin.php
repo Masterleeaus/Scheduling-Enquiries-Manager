@@ -1,4 +1,6 @@
-<?php 
+<?php
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, js/fbuilder-loader-admin.php. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
+
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
@@ -6,7 +8,7 @@ header('Content-Type: application/javascript; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, no-store'); 
 
-require __DIR__ . '/jQuery.stringify.js';
+require __DIR__ . '/tzsem-form-json.js';
 
 ?>
 

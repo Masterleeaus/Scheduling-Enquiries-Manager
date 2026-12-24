@@ -1,4 +1,6 @@
 <?php
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, addons/sms-button.addon.php. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
+
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 require_once dirname( __DIR__ ) . '/core/base.addon.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-tzsem-addon-support.php';

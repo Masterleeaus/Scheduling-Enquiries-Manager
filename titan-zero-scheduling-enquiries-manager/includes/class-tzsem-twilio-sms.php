@@ -1,4 +1,6 @@
 <?php
+/* Scheduling & Enquiries Manager: modified inherited file mapped from Appointment Hour Booking 1.5.98, addons/twiliosms.addon.php. Changes recorded 2026-11-15; this attribution notice added 2026-12-24. See INHERITED-FILE-CHANGES.txt and THIRD-PARTY-NOTICES.txt. */
+
 /** Optional Twilio SMS transport for approved callback and escalation notifications. Disabled by default. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class TZSEM_Twilio_SMS {

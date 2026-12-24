@@ -22,8 +22,10 @@ archive with `tools/release/build-zip.sh`, the builder CI installs, browser-test
 Plugin-Checks. Both scripts honour the same excludes, set every mtime to `SOURCE_DATE_EPOCH`
 (default 2026-01-01T00:00:00Z, so the hash depends only on the plugin files) and zip with
 sorted entries and `zip -X -D`, so they give the same archive byte for byte.
-`tests/release/reproducible-build-check.sh` checks this in CI. For 3.1.0 at `6a3cb6c` both give
-sha256 `8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`.
+`tests/release/reproducible-build-check.sh` checks this in CI. At main `3344334` (2026-12-24) both give
+sha256 `42210e9f17d07787d4d7407a0234b0e8798d5ace23734ff58a2dc624ca806b6f` (827 files); at `6a3cb6c` it was
+`8763613973d894326b29e766b10383b041b4b3569d18c05badbccedbfc24f60f`. The hash changes with every plugin change, so
+take the current one from the clean-install job of the run being released.
 
 ## Verification steps
 

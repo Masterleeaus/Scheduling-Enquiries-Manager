@@ -36,6 +36,20 @@ so that archive and its hash are the candidate. See open item 3.
 
 ## 2. Current engineering evidence and release gates
 
+### Current main, refreshed 2026-12-24 by agent 5 (Claude)
+
+Main `3344334` (after #657, #671, #672, #674, #678 and #679), [Tests run 51553126998](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51553126998): 22 of 22 jobs passed.
+
+| Check | Result on `3344334` |
+|---|---|
+| Release ZIP (`tools/release/build-zip.sh`, `TZ=UTC`, default fixed time) | sha256 `42210e9f17d07787d4d7407a0234b0e8798d5ace23734ff58a2dc624ca806b6f`, 827 files. The [clean-install job](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51553126998/job/159330257200), the [Plugin Check job](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51553126998/job/159330257260) and a local build printed the same hash |
+| Plugin Check | 0 errors, 0 warnings (the 8 static advisories listed below were among the 19 warnings cleared by #671) |
+| Clean install of that ZIP, fresh and upgraded | Upgrade 3.0.128 → 3.1.0 → 3.0.128: 97 passed, 0 failed, 0 gaps. Oversell 6/0, customer cancel 13/0, customer reschedule 21/0 |
+| PHP debug log | Every WordPress job (7 runtime, 5 multisite, screen check) runs with `WP_DEBUG_LOG` and now fails on any PHP fatal or warning from the plugin (#662, #672, #674). In this run all 13 logged 0 plugin entries: no fatal, warning, notice or deprecation |
+
+This supersedes the package hashes further down for the current source. The ZIP hash changes with every plugin
+change, so the release takes its hash from the clean-install job of the exact run it ships.
+
 **Not launched.** PR #633 merged to main `afce33f0ab29d16ca6e53f9f37d8c079342d7830`,
 tree `ee494feb117b5a1793ae8ad995427bfb593b1abc`. Its exact hosted [Tests run 51258624226](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51258624226)
 passed 22/22 and [Smart setup browser run 51258624230](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51258624230) passed.

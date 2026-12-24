@@ -52,6 +52,24 @@ etr_check( 'non-allowlisted queue ignored, default route kept', $r && 'quote_rev
 TZSEM_Scoped_Store::update( $option, 'not-a-map', $company );
 $r = $store( $company, $quote_text );
 etr_check( 'malformed saved map falls back to default route', $r && 'quote_review' === $r->route, json_encode( $r ) );
+// A valid map with a malformed nested selected queue must not lose the triage row or emit a PHP warning.
+foreach ( array( array( 'enquiry_queue' ), (object) array( 'queue' => 'enquiry_queue' ), true, 1 ) as $nested ) {
+    TZSEM_Scoped_Store::update( $option, array( 'quote' => $nested ), $company );
+    $saved = TZSEM_Scoped_Store::get( $option, array(), $company );
+    etr_check( 'nested malformed fixture persisted: ' . gettype( $nested ), is_array( $saved ) && isset( $saved['quote'] ) && gettype( $saved['quote'] ) === gettype( $nested ) );
+    $route_warning = false;
+    $previous = null;
+    $previous = set_error_handler( static function ( $severity, $message, $file, $line ) use ( &$route_warning, &$previous ) {
+        if ( false !== strpos( $message, 'Array to string conversion' ) && false !== strpos( $file, 'class-tzsem-enquiry-triage-rules.php' ) ) {
+            $route_warning = true;
+            throw new ErrorException( $message, 0, $severity, $file, $line );
+        }
+        return is_callable( $previous ) ? call_user_func( $previous, $severity, $message, $file, $line ) : false;
+    }, E_WARNING | E_NOTICE );
+    try { $r = $store( $company, $quote_text ); } finally { restore_error_handler(); }
+    etr_check( 'nested malformed saved queue retains actual intake triage and default route without warning: ' . gettype( $nested ), ! $route_warning && $r && 'quote' === $r->primary_intent && 'quote_review' === $r->route, json_encode( $r ) );
+}
+
 
 // 5. Tenant isolation: a rule saved for another company does not change this company's routes.
 TZSEM_Scoped_Store::delete( $option, $company );

@@ -223,10 +223,7 @@ final class TZSEM_Enquiry_Review {
             echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'No company is selected, so no enquiries can be shown.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div></div>';
             return;
         }
-        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only notice; no state change.
-        if ( isset( $_GET['alert_setting_saved'] ) ) { echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Urgent alert setting saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; }
-        // phpcs:enable WordPress.Security.NonceVerification.Recommended
-        if ( class_exists( 'TZSEM_Enquiry_Triage' ) ) { echo '<div class="tzsem-urgent-alerts"><h2>' . esc_html__( 'Urgent enquiry alerts', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>' . TZSEM_Enquiry_Triage::alert_setting_html() . '</div>'; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- alert_setting_html() escapes every value it returns.
+        if ( class_exists( 'TZSEM_Enquiry_Triage' ) && TZSEM_Enquiry_Triage::can_manage_alert_setting() ) { echo '<div class="tzsem-urgent-alerts"><h2>' . esc_html__( 'Urgent enquiry alerts', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>' . TZSEM_Enquiry_Triage::alert_setting_html() . '</div>'; } // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- alert_setting_html() escapes every value it returns.
         echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '"><input type="hidden" name="page" value="' . esc_attr( TZSEM_Admin_Menu::ENQUIRIES ) . '" />';
         echo '<label for="tz_sem_enquiry_filter">' . esc_html__( 'Status', 'titan-zero-scheduling-enquiries-manager' ) . '</label> <select id="tz_sem_enquiry_filter" name="status"><option value="">' . esc_html__( 'All', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
         foreach ( self::STATUSES as $s ) { echo '<option value="' . esc_attr( $s ) . '"' . selected( $filter, $s, false ) . '>' . esc_html( ucfirst( $s ) ) . '</option>'; }

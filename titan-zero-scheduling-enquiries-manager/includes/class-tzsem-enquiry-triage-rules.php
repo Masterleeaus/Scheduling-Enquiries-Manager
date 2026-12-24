@@ -399,8 +399,10 @@ final class TZSEM_Enquiry_Triage_Rules {
      */
     public static function route_for_intent( $intent, array $route_rules ) {
         if ( ! in_array( $intent, self::ROUTABLE_INTENTS, true ) || ! isset( $route_rules[ $intent ] ) ) { return null; }
-        $queue = (string) $route_rules[ $intent ];
-        return in_array( $queue, self::ROUTE_ALLOWLIST, true ) ? $queue : null;
+        // Saved options may contain malformed nested values. Never coerce them (array conversion warns,
+        // and an object can throw or execute __toString), so the ordinary deterministic route remains available.
+        $queue = $route_rules[ $intent ];
+        return is_string( $queue ) && in_array( $queue, self::ROUTE_ALLOWLIST, true ) ? $queue : null;
     }
 
     public static function evaluate( $text, $email, $ip_hash, $now, array $priors = array(), ?array $service_terms = null, $default_year = null, array $route_rules = array() ) {

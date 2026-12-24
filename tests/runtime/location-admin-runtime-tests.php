@@ -12,10 +12,14 @@
  * Output: one line per check, "PASS|FAIL name -- detail". No live service is called.
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	echo "FAIL harness -- not running inside WordPress (use wp eval-file)\n";
+if ( ! defined( 'ABSPATH' ) || ! defined( 'WP_CLI' ) || ! WP_CLI ||
+     ! defined( 'DB_NAME' ) || ! preg_match( '/\A(?:tzsem_rt_[A-Za-z0-9_]+|wp_fd_ci)\z/', DB_NAME ) ||
+     ! defined( 'DB_HOST' ) || ! preg_match( '/\A(?:127\.0\.0\.1|localhost)(?::[1-9][0-9]{0,4})?\z/', DB_HOST ) ||
+     ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( '127.0.0.1', 'localhost' ), true ) ) {
+	echo "FAIL harness -- location/staff fixture requires disposable loopback WordPress CLI\n";
 	exit( 1 );
 }
+require_once ABSPATH . 'wp-admin/includes/user.php';
 
 $GLOBALS['tzsem_la'] = array( 'PASS' => 0, 'FAIL' => 0 );
 
@@ -86,15 +90,20 @@ $SA  = 'TZSEM_Staff_Access';
 $ST  = 'TZSEM_Location_Store';
 $co  = '1'; // The site's single business (TZSEM_Scoped_Store::company_id()).
 $now = time();
-$opt = array( 'tzsem_locations_' . $co, 'tzsem_location_log_' . $co, 'tzsem_staff_access_g_' . $co, 'tzsem_staff_access_l_' . $co, 'tzsem_location_policy_' . $co, 'tzsem_location_policy_log_' . $co, 'tzsem_location_policy_2', 'tzsem_location_policy_log_2' );
+$opt = array( 'tzsem_locations_' . $co, 'tzsem_location_log_' . $co, 'tzsem_staff_access_g_' . $co, 'tzsem_staff_access_l_' . $co, 'tzsem_location_policy_' . $co, 'tzsem_location_policy_log_' . $co, 'tzsem_location_policy_2', 'tzsem_location_policy_log_2', 'tzsem_locations_2', 'tzsem_location_log_2' );
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 $admin  = empty( $admins ) ? 0 : (int) $admins[0];
 tzsem_la_ok( 'location-admin: a site administrator exists for the run', $admin > 0 );
-wp_set_current_user( $admin );
-
+$original_user = get_current_user_id();
+$original_request = array( $_POST, $_GET, $_REQUEST, $_SERVER['REQUEST_METHOD'] ?? null );
+$missing = new stdClass();
 $saved = array();
-foreach ( $opt as $k ) { $saved[ $k ] = get_option( $k, null ); delete_option( $k ); }
+foreach ( $opt as $k ) { $saved[ $k ] = get_option( $k, $missing ); }
+$sub = 0;
+try {
+wp_set_current_user( $admin );
+foreach ( $opt as $k ) { delete_option( $k ); }
 
 // 1. Wiring and gates.
 tzsem_la_ok( 'location-admin: booking and access routes have distinct slugs', TZSEM_Location_Admin::PAGE !== TZSEM_Resource_Admin::LOCATIONS_SLUG );
@@ -129,6 +138,68 @@ $_POST = array( 'mode' => 'create', 'location_id' => 'loc-n4', 'name' => 'Replay
 $_REQUEST = $_POST;
 $q = tzsem_la_run( array( $LA, 'handle_save' ) );
 tzsem_la_ok( 'location-admin: a request with a bad nonce is refused before any write', isset( $q['die'] ) && ! isset( $q['tzsem_location_notice'] ) && 1 === count( $ST::locations( $co )['locations'] ), wp_json_encode( $q ) );
+tzsem_la_clear_post();
+
+// 2b. Exact POST/body nonce and identifier checks: no normalized target or partial write.
+$location_snapshot = static function () use ( $co ) { return array( get_option( 'tzsem_locations_' . $co ), get_option( 'tzsem_location_log_' . $co ) ); };
+$staff_snapshot = static function () use ( $co ) { return array( get_option( 'tzsem_staff_access_g_' . $co ), get_option( 'tzsem_staff_access_l_' . $co ) ); };
+$loc_before = $location_snapshot();
+$valid_update = array( 'mode'=>'update', 'location_id'=>'loc-n1', 'name'=>'New name', 'timezone'=>'UTC' );
+foreach ( array( 'GET', "POST\n", 'post', array('POST') ) as $bad_method ) {
+	tzsem_la_post( 'tzsem_location_save', $valid_update ); $_SERVER['REQUEST_METHOD'] = $bad_method;
+	$q = tzsem_la_run( array( $LA, 'handle_save' ) );
+	tzsem_la_ok( 'location-admin: noncanonical method refuses save without state or audit change', isset( $q['die'] ) && $loc_before === $location_snapshot() );
+}
+tzsem_la_post( 'tzsem_location_save', $valid_update ); $_GET['_wpnonce'] = $_POST['_wpnonce']; unset( $_POST['_wpnonce'] ); $_REQUEST=array_merge($_GET,$_POST);
+$q = tzsem_la_run( array( $LA, 'handle_save' ) );
+tzsem_la_ok( 'location-admin: query-only nonce cannot authorize a POST save', isset( $q['die'] ) && $loc_before === $location_snapshot() ); unset( $_GET['_wpnonce'] );
+foreach ( array( array('location_id'=>'<b>loc-n1</b>'), array('location_id'=>array('loc-n1')), array('mode'=>'UPDATE'), array('timezone'=>'<b>UTC</b>'), array('weekly_hours'=>array('1')), array('weekly_hours'=>'<b>1</b>') ) as $bad ) {
+	tzsem_la_post( 'tzsem_location_save', array_merge($valid_update,$bad) );
+	$q = tzsem_la_run( array( $LA, 'handle_save' ) );
+	tzsem_la_ok( 'location-admin: malformed update cannot select or alter a valid location', $loc_before === $location_snapshot() && 'update' !== ($q['tzsem_location_notice']??'') );
+}
+foreach ( array( array('location_id'=>'<b>loc-n1</b>','status_action'=>'archive'),array('location_id'=>'loc-n1','status_action'=>'ARCHIVE') ) as $bad ) {
+	tzsem_la_post( 'tzsem_location_status', $bad ); $q=tzsem_la_run(array($LA,'handle_status'));
+	tzsem_la_ok( 'location-admin: malformed archive target or action leaves state and audit unchanged', $loc_before === $location_snapshot() && 'archive' !== ($q['tzsem_location_notice']??'') );
+}
+tzsem_la_post( 'tzsem_location_status', array('location_id'=>'loc-n1','status_action'=>'archive') ); $_SERVER['REQUEST_METHOD']='GET';
+$q=tzsem_la_run(array($LA,'handle_status'));tzsem_la_ok('location-admin: valid owner nonce on GET cannot archive',isset($q['die'])&&$loc_before===$location_snapshot());
+
+// Staff handlers use the real administrator capability, body nonce and exact list.
+$SAA='TZSEM_Staff_Access_Admin';
+$valid_grant=array('user_id'=>(string)$sub,'role'=>'staff','staff_id'=>'st-362','location_ids'=>array('loc-n1'));
+$staff_before=$staff_snapshot();
+foreach ( array(array('user_id'=>'-'.(string)$sub),array('user_id'=>array((string)$sub)),array('user_id'=>'1e0'),array('role'=>'STAFF'),array('role'=>'st!aff'),array('staff_id'=>'<b>st-362</b>'),array('location_ids'=>array('loc-n1',array('loc-n1'))),array('location_ids'=>array('loc-n1','<b>loc-n1</b>')),array('location_ids'=>array('loc-n1','loc-n1')),array('location_ids'=>array('x'=>'loc-n1')),array('location_ids'=>'loc-n1'),array('role'=>'company_admin','location_ids'=>array('loc-n1',array('bad')))) as $bad ) {
+	tzsem_la_post('tzsem_staff_assign',array_merge($valid_grant,$bad));
+	$q=tzsem_la_run(array($SAA,'handle_assign'));
+	tzsem_la_ok('staff-admin: malformed grant is refused as a complete request',$staff_before===$staff_snapshot()&&'assigned'!==($q['tzsem_staff_notice']??''));
+}
+tzsem_la_post('tzsem_staff_assign',$valid_grant);$_SERVER['REQUEST_METHOD']='GET';$q=tzsem_la_run(array($SAA,'handle_assign'));
+tzsem_la_ok('staff-admin: valid owner nonce on GET cannot grant',isset($q['die'])&&$staff_before===$staff_snapshot());
+tzsem_la_post('tzsem_staff_assign',$valid_grant);$_GET['_wpnonce']=$_POST['_wpnonce'];unset($_POST['_wpnonce']);$_REQUEST=array_merge($_GET,$_POST);
+$q=tzsem_la_run(array($SAA,'handle_assign'));tzsem_la_ok('staff-admin: query-only nonce cannot grant',isset($q['die'])&&$staff_before===$staff_snapshot());unset($_GET['_wpnonce']);
+wp_set_current_user($sub);tzsem_la_post('tzsem_staff_assign',$valid_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));
+tzsem_la_ok('staff-admin: a delegated/nonadministrator cannot grant',isset($q['die'])&&$staff_before===$staff_snapshot());wp_set_current_user($admin);
+
+tzsem_la_post('tzsem_staff_assign',$valid_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));
+tzsem_la_ok('staff-admin: exact valid administrator grant is stored','assigned'===($q['tzsem_staff_notice']??'')&&$SA::allowed($co,$sub,'loc-n1','view_schedule'));
+$staff_before=$staff_snapshot();$valid_revoke=array('user_id'=>(string)$sub,'location_id'=>'loc-n1');
+foreach ( array(array('user_id'=>'-'.(string)$sub),array('location_id'=>'<b>loc-n1</b>'),array('location_id'=>array('loc-n1'))) as $bad ) {
+	tzsem_la_post('tzsem_staff_revoke',array_merge($valid_revoke,$bad));$q=tzsem_la_run(array($SAA,'handle_revoke'));
+	tzsem_la_ok('staff-admin: malformed revoke preserves the exact grant and audit',$staff_before===$staff_snapshot()&&'revoked'!==($q['tzsem_staff_notice']??''));
+}
+tzsem_la_post('tzsem_staff_revoke',array('user_id'=>(string)$sub));$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: absent revoke location is not an explicit all-location target',$staff_before===$staff_snapshot());
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$_SERVER['REQUEST_METHOD']='GET';$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: valid owner nonce on GET cannot revoke',isset($q['die'])&&$staff_before===$staff_snapshot());
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$_GET['_wpnonce']=$_POST['_wpnonce'];unset($_POST['_wpnonce']);$_REQUEST=array_merge($_GET,$_POST);
+$q=tzsem_la_run(array($SAA,'handle_revoke'));tzsem_la_ok('staff-admin: query-only nonce cannot revoke',isset($q['die'])&&$staff_before===$staff_snapshot());unset($_GET['_wpnonce']);
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: exact administrator revoke stores the change','revoked'===($q['tzsem_staff_notice']??'')&&!$SA::allowed($co,$sub,'loc-n1','view_schedule'));
+// Valid company-admin controls (form explicitly ignores valid location checkboxes).
+$company_grant=array('user_id'=>(string)$sub,'role'=>'company_admin','staff_id'=>'','location_ids'=>array('loc-n1'));
+tzsem_la_post('tzsem_staff_assign',$company_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));tzsem_la_ok('staff-admin: valid company admin form remains supported','assigned'===($q['tzsem_staff_notice']??'')&&$SA::allowed($co,$sub,'loc-n1','view_schedule'));
+tzsem_la_post('tzsem_staff_revoke',array('user_id'=>(string)$sub,'location_id'=>''));$q=tzsem_la_run(array($SAA,'handle_revoke'));tzsem_la_ok('staff-admin: explicitly empty all-location revoke remains supported','revoked'===($q['tzsem_staff_notice']??'')&&!$SA::allowed($co,$sub,'loc-n1','view_schedule'));
 tzsem_la_clear_post();
 
 // 3. Staff grants use the registry: registered and active only.
@@ -332,12 +403,16 @@ delete_option( 'tzsem_location_policy_log_2' );
 delete_option( 'tzsem_location_policy_' . $co );
 delete_option( 'tzsem_location_policy_log_' . $co );
 
-// Restore the options this test touched, remove the disposable user, and clear request state.
-foreach ( $opt as $k ) {
-	if ( null === $saved[ $k ] ) { delete_option( $k ); } else { update_option( $k, $saved[ $k ], false ); }
+} finally {
+	// Restore the exact option values and test identity even if a check throws.
+	foreach ( $opt as $k ) {
+		if ( $missing === $saved[ $k ] ) { delete_option( $k ); } else { update_option( $k, $saved[ $k ], false ); }
+	}
+	wp_set_current_user( $original_user );
+	if ( $sub > 0 ) { wp_delete_user( $sub ); }
+	list( $_POST, $_GET, $_REQUEST, $original_method ) = $original_request;
+	if ( null === $original_method ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $original_method; }
 }
-if ( $sub > 0 ) { wp_delete_user( $sub ); }
-tzsem_la_clear_post();
 
 echo 'Summary (location-admin-runtime): ' . (int) $GLOBALS['tzsem_la']['PASS'] . ' passed, ' . (int) $GLOBALS['tzsem_la']['FAIL'] . " failed\n";
 exit( (int) $GLOBALS['tzsem_la']['FAIL'] > 0 ? 1 : 0 );

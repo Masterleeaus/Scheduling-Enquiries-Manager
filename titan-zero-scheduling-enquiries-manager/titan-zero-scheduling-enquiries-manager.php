@@ -31,7 +31,6 @@ TZSEM_Placeholder_Service_Cleanup::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-free-services.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-history-reconciliation.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-migration-handoff.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-record-reconciliation.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-lifecycle.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-telephony-adapter.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-messaging-replies.php';
@@ -39,23 +38,11 @@ require_once dirname( __FILE__ ) . '/includes/class-tzsem-telephone-delivery.php
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-sms.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-status.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-call-events.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-escalation-ack.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-routing.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-escalation-state-store.php';
 add_action( 'init', array( 'TZSEM_Escalation_State_Store', 'boot' ) );
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-intake.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-caller-automation.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-telephone-flow.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-reliability.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-demand-capacity.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-automation-pattern-discovery.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-workflow-orchestrator.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-workflow-rules.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-event-deduplication.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-inbox.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-inbox-store.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-inbox-dispatch-bridge.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-commit-handoff.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-action-outbox.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-reminder-bridge.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-waitlist-bridge.php';
@@ -75,7 +62,6 @@ TZSEM_Telephone_Delivery::boot();
 TZSEM_Twilio_SMS::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-operations-monitor.php';
 TZSEM_Operations_Monitor::boot();
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-recovery.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-smart-task-events.php';
 TZSEM_Smart_Task_Events::register();
 // The AI assistant is not part of the free build. The empty [tz_sem_ai_assistant] stub is no longer registered (issue #185).
@@ -371,6 +357,11 @@ function tzsem_clear_booking_recovery( $network_wide = false ) {
     TZSEM_Connected_Booking_Recovery::purge_network( $network_wide );
 }
 register_deactivation_hook( __FILE__, 'tzsem_clear_booking_recovery' );
+function tzsem_clear_portal_identities( $network_wide = false ) {
+    require_once __DIR__ . '/includes/class-tzsem-portal-identity-store.php';
+    TZSEM_Portal_Identity_Store::purge_network( $network_wide );
+}
+register_deactivation_hook( __FILE__, 'tzsem_clear_portal_identities' );
 add_action( 'plugins_loaded', 'tzsem_boot', 20 );
 
 // Titan Zero UI pack (optional). The plugin works without the ui-pack folder.

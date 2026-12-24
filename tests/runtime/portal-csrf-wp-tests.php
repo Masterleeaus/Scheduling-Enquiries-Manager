@@ -21,7 +21,7 @@ function tzsem_pc_check( $name, $ok, $detail = '' ) {
 
 if ( ! class_exists( 'TZSEM_Client_Portal' ) || ! class_exists( 'TZSEM_Scoped_Store' ) ) {
 	tzsem_pc_check( 'portal-csrf: client portal classes are loaded', false );
-	echo "Summary (portal-csrf-wp): 0 passed, 1 failed\n";
+echo "Summary (portal-csrf-wp): 0 passed, 1 failed\n";
 	return;
 }
 
@@ -82,18 +82,17 @@ $pc_is = static function ( $stop, $kind, $needle = '' ) {
 	return $stop instanceof TZSEM_Portal_Csrf_Stop && $kind === $stop->kind && ( '' === $needle || false !== strpos( $stop->body, $needle ) );
 };
 $pc_link = static function ( $token ) {
-	return get_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $token ) );
+	return TZSEM_Portal_Identity_Store::read( 'link', $token );
 };
 $pc_new_link = static function ( $email ) use ( $pc_company ) {
 	$token = wp_generate_password( 40, false, false );
-	set_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $token ), array( 'email' => $email, 'company_id' => $pc_company ), TZSEM_Client_Portal::LINK_TTL );
+	TZSEM_Portal_Identity_Store::create( 'link', $token, array( 'email' => $email, 'company_id' => $pc_company ), TZSEM_Client_Portal::LINK_TTL );
 	return $token;
 };
 $pc_sessions = static function () {
 	global $wpdb;
-	if ( wp_using_ext_object_cache() ) { return null; }
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test read of stored transients.
-	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( '_transient_' . TZSEM_Client_Portal::SESSION_PREFIX ) . '%' ) );
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( TZSEM_Portal_Identity_Store::PREFIX . 'session_' ) . '%' ) );
 };
 $pc_email = 'portal-csrf-' . substr( md5( uniqid( '', true ) ), 0, 10 ) . '@example.test';
 $pc_login = TZSEM_Client_Portal::PARAM_LOGIN;
@@ -131,13 +130,13 @@ tzsem_pc_check( 'L6 exactly one session is opened', null === $pc_count || $pc_co
 
 $stop = $pc_run( 'POST', 'handle_login_link', array(), array( $pc_login => $pc_token, '_wpnonce' => $pc_nonce ), array() );
 tzsem_pc_check( 'L7 replaying the same confirmation is refused', $pc_is( $stop, 'redirect', 'expired' ) && ( null === $pc_count || $pc_count + 1 === $pc_sessions() ) );
-delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::LINK_PREFIX, $pc_other ) );
+TZSEM_Portal_Identity_Store::revoke( 'link', $pc_other );
 
 /* ---- Sign-out ---- */
 $pc_session = TZSEM_Client_Portal::open_session( array( 'email' => $pc_email, 'company_id' => $pc_company ) );
 $pc_victim  = TZSEM_Client_Portal::open_session( array( 'email' => 'other-' . $pc_email, 'company_id' => $pc_company ) );
 $pc_alive   = static function ( $session ) {
-	return is_array( get_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $session ) ) );
+	return is_array( TZSEM_Portal_Identity_Store::read( 'session', $session ) );
 };
 $pc_proof   = static function ( $session ) {
 	return hash_hmac( 'sha256', 'logout|' . $session, wp_salt( 'auth' ) );
@@ -160,7 +159,7 @@ tzsem_pc_check( 'O4 a proof made for another session is refused', $pc_is( $stop,
 
 $stop = $pc_run( 'POST', 'handle_logout', array(), array( 'action' => $pc_action, '_wpnonce' => $pc_out, 'tzsem_logout_proof' => $pc_proof( $pc_session ) ), $pc_cookie );
 tzsem_pc_check( 'O5 a genuine sign-out ends only that session', $pc_is( $stop, 'redirect' ) && ! $pc_alive( $pc_session ) && $pc_alive( $pc_victim ) );
-delete_transient( TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $pc_victim ) );
+TZSEM_Portal_Identity_Store::revoke( 'session', $pc_victim );
 
 /* ---- Sign-in request ---- */
 $pc_ip_key = TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::IP_THROTTLE_PREFIX, md5( '198.51.100.7' ) );
@@ -183,4 +182,6 @@ remove_filter( 'pre_wp_mail', $pc_no_mail, PHP_INT_MAX );
 list( $_GET, $_POST, $_COOKIE ) = $pc_saved;
 if ( null === $pc_saved[3] ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $pc_saved[3]; }
 
+TZSEM_Portal_Identity_Store::erase_for( $pc_email );
+TZSEM_Portal_Identity_Store::erase_for( 'other-' . $pc_email );
 echo 'Summary (portal-csrf-wp): ' . $GLOBALS['tzsem_pc']['PASS'] . ' passed, ' . $GLOBALS['tzsem_pc']['FAIL'] . " failed\n";

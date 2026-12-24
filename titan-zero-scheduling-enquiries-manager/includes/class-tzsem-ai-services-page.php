@@ -50,7 +50,7 @@ final class TZSEM_AI_Services_Page {
     public static function add_page() {
         add_submenu_page(
             'tzsem',
-            __( 'AI Services', 'titan-zero-scheduling-enquiries-manager' ),
+            __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
             __( 'Intelligence', 'titan-zero-scheduling-enquiries-manager' ),
             'tz_sem_access',
             self::SLUG,
@@ -686,6 +686,8 @@ final class TZSEM_AI_Services_Page {
 
             <?php self::render_agent_team_panel(); ?>
 
+            <?php if ( class_exists( 'TZSEM_Quote_Request_Share' ) ) { TZSEM_Quote_Request_Share::render_panel(); } ?>
+
             <h2><?php esc_html_e( 'Hosted AI changes', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
             <?php if ( TZSEM_AI_Services::LEVEL_FREE !== $resolved['level'] || null !== $payload ) : ?>
                 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -839,7 +841,7 @@ final class TZSEM_AI_Services_Page {
             'plan_unauthenticated' => __( 'Titan Zero no longer accepts this site, so hosted AI is now on Free. Pair again with a new code.', 'titan-zero-scheduling-enquiries-manager' ),
             'plan_failed'       => __( 'The plan check did not succeed. The last confirmed plan stays until it expires.', 'titan-zero-scheduling-enquiries-manager' ),
             'disconnected'      => __( 'Hosted AI disconnected. The pairing, site key, endpoint, consent and cached plan were removed. Local features are unchanged.', 'titan-zero-scheduling-enquiries-manager' ),
-        );
+        ) + ( class_exists( 'TZSEM_Quote_Request_Share' ) ? TZSEM_Quote_Request_Share::notice_texts() : array() );
     }
 
     /** Reads one submitted text field. Anything that is not a string (for example an array) reads as empty. */

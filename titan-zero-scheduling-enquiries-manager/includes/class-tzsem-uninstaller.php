@@ -157,6 +157,8 @@ final class TZSEM_Uninstaller {
         // Always: scheduled events, transients, generated files.
         require_once __DIR__ . '/class-tzsem-connected-booking-recovery.php';
         TZSEM_Connected_Booking_Recovery::purge_all();
+        require_once __DIR__ . '/class-tzsem-portal-identity-store.php';
+        TZSEM_Portal_Identity_Store::purge_all();
         self::clear_scheduled_events();
         self::delete_transients( $wpdb );
         delete_option( self::CURSOR_OPTION );

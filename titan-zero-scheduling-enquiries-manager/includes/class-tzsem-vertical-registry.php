@@ -4,6 +4,8 @@
  * supply the vertical list and each pack (service types, staff skills, urgency signals, reference answers, receptionist text).
  * The company's selection is kept in a local option (tz_sem_vertical_selection, company scoped).
  * Custom packs registered or uploaded by the site are still added on top.
+ * A saved id from the older vertical list is read through resolve(): a renamed id reads as its new id and a removed id
+ * keeps working with its kept pack. Nothing saved is deleted; the next save stores the resolved ids.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -25,6 +27,18 @@ final class TZSEM_Vertical_Registry {
     /** The Scheduling & Enquiries Manager pack for one vertical, or null. The built-in pack. */
     public static function pack( $id ) {
         return TZSEM_Builtin_Verticals::pack( $id );
+    }
+
+    /**
+     * The id a saved vertical value should be read as. Built-in ids resolve through TZSEM_Builtin_Verticals::resolve()
+     * (renamed ids to their new id, removed ids to themselves); a custom pack id is kept as is; anything else is ''.
+     */
+    public static function resolve( $id ) {
+        $key = self::key_of( $id );
+        if ( '' === $key ) { return ''; }
+        $resolved = TZSEM_Builtin_Verticals::resolve( $key );
+        if ( '' !== $resolved ) { return $resolved; }
+        return in_array( $key, self::known_ids(), true ) ? $key : '';
     }
 
     /**
@@ -131,8 +145,8 @@ final class TZSEM_Vertical_Registry {
      */
     public static function choose_primary( $id ) {
         if ( ! self::available() ) { return 'unavailable'; }
-        $id = (string) $id;
-        if ( ! in_array( $id, self::ids(), true ) ) { return 'tz_vertical_unknown'; }
+        $id = self::resolve( $id );
+        if ( '' === $id ) { return 'tz_vertical_unknown'; }
         $sel    = self::selection();
         $trades = 'ok' === $sel['status'] ? $sel['trades'] : array();
         if ( ! in_array( $id, $trades, true ) ) {
@@ -150,15 +164,14 @@ final class TZSEM_Vertical_Registry {
      * company-scoped option; the caller checks the user's capability.
      */
     public static function save_local_selection( array $selection ) {
-        $ids     = self::known_ids();
-        $primary = self::key_of( $selection['primary'] ?? '' );
-        if ( '' === $primary || ! in_array( $primary, $ids, true ) ) { return 'tz_vertical_unknown'; }
+        $primary = self::resolve( $selection['primary'] ?? '' );
+        if ( '' === $primary ) { return 'tz_vertical_unknown'; }
 
         $extras = array();
         foreach ( (array) ( $selection['trades'] ?? array() ) as $item ) {
-            $key = self::key_of( $item );
-            if ( '' === $key ) { continue; }
-            if ( ! in_array( $key, $ids, true ) ) { return 'tz_vertical_unknown'; }
+            if ( '' === self::key_of( $item ) ) { continue; }
+            $key = self::resolve( $item );
+            if ( '' === $key ) { return 'tz_vertical_unknown'; }
             if ( $key !== $primary && ! in_array( $key, $extras, true ) ) { $extras[] = $key; }
         }
         if ( 1 + count( $extras ) > self::MAX_TRADES ) { return 'tz_vertical_too_many'; }
@@ -173,11 +186,11 @@ final class TZSEM_Vertical_Registry {
     }
 
     /**
-     * Ids a standalone selection may use: the built-in verticals plus any custom packs the add-on has loaded.
-     * Workspace installs never reach this, because they save through the adapter.
+     * Ids a standalone selection may use: the built-in verticals, the removed ids that keep their pack, plus any custom
+     * packs the add-on has loaded. Renamed ids are not listed: resolve() turns them into their new id first.
      */
     private static function known_ids() {
-        $ids = self::ids();
+        $ids = array_merge( self::ids(), TZSEM_Builtin_Verticals::legacy_ids() );
         if ( class_exists( 'TZSEM_Vertical_Packs' ) && method_exists( 'TZSEM_Vertical_Packs', 'available' ) ) {
             $ids = array_merge( $ids, array_map( 'strval', array_keys( (array) TZSEM_Vertical_Packs::available() ) ) );
         }
@@ -188,15 +201,13 @@ final class TZSEM_Vertical_Registry {
     private static function local_selection( $company_id ) {
         $company_id = absint( $company_id );
         $stored     = TZSEM_Scoped_Store::get( self::LOCAL_OPTION, array(), $company_id > 0 ? $company_id : null );
-        $ids        = self::known_ids();
         $primary    = '';
         $trades     = array();
         if ( is_array( $stored ) ) {
-            $candidate = self::key_of( $stored['primary'] ?? '' );
-            if ( in_array( $candidate, $ids, true ) ) { $primary = $candidate; }
+            $primary = self::resolve( $stored['primary'] ?? '' );
             foreach ( (array) ( $stored['trades'] ?? array() ) as $item ) {
-                $key = self::key_of( $item );
-                if ( in_array( $key, $ids, true ) && ! in_array( $key, $trades, true ) ) { $trades[] = $key; }
+                $key = self::resolve( $item );
+                if ( '' !== $key && ! in_array( $key, $trades, true ) ) { $trades[] = $key; }
             }
         }
         if ( '' === $primary ) { return array( 'primary' => null, 'trades' => array(), 'status' => 'none' ); }

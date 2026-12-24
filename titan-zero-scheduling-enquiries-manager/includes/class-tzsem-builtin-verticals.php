@@ -2,9 +2,11 @@
 /**
  * Built-in vertical packs for Scheduling & Enquiries Manager.
  *
- * Ships the vertical registry (format 2) and the 65 vertical packs (format 3) inside this plugin, under
- * data/verticals/. Standalone installs use them when Scheduling & Enquiries Manager is absent, so the setup wizard can offer
- * a vertical. Read only: nothing here writes to the database, makes a network request or runs pack code.
+ * Ships the vertical registry (format 2) and the vertical packs (format 3) inside this plugin, under
+ * data/verticals/. The offered list is the Titan Zero app's cleaning service list (registry "source" names the file and
+ * commit it was copied from). Ids from the older 65-vertical list stay readable so saved settings keep working:
+ * "aliases" maps a renamed id to its new id, and "legacy_members" lists removed ids whose packs are kept but not offered.
+ * Read only: nothing here writes to the database, makes a network request or runs pack code.
  * TZSEM_Vertical_Registry::to_pack() maps each pack to the Scheduling & Enquiries Manager shape and drops automation_rules.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -23,6 +25,12 @@ final class TZSEM_Builtin_Verticals {
 
     /** @var array<string, array|null> Scheduling & Enquiries Manager packs by id, read once per request. */
     private static $pack_cache = array();
+
+    /** @var array|null Removed ids that still have a pack file, sorted, read once per request. */
+    private static $legacy_cache = null;
+
+    /** @var array|null Renamed id => offered id, read once per request. */
+    private static $alias_cache = null;
 
     /** True when the registry and at least one pack load. */
     public static function available() {
@@ -91,10 +99,79 @@ final class TZSEM_Builtin_Verticals {
         return $out;
     }
 
-    /** The Scheduling & Enquiries Manager pack for one vertical, or null when it is missing, invalid or not format 3. */
+    /**
+     * Renamed id => offered id, from the registry "aliases". Only entries whose target is offered and whose old id is not
+     * itself offered are kept, so an alias can never hide a current vertical.
+     */
+    public static function aliases() {
+        if ( null !== self::$alias_cache ) { return self::$alias_cache; }
+        $ids = self::ids();
+        $out = array();
+        foreach ( (array) ( self::registry()['aliases'] ?? array() ) as $old => $new ) {
+            $old = sanitize_key( (string) $old );
+            $new = is_scalar( $new ) ? sanitize_key( (string) $new ) : '';
+            if ( '' === $old || '' === $new || in_array( $old, $ids, true ) || ! in_array( $new, $ids, true ) ) { continue; }
+            $out[ $old ] = $new;
+        }
+        self::$alias_cache = $out;
+        return self::$alias_cache;
+    }
+
+    /** Removed ids that still have a pack file and are neither offered nor aliased, sorted. Not offered in pickers. */
+    public static function legacy_ids() {
+        if ( null !== self::$legacy_cache ) { return self::$legacy_cache; }
+        $ids     = self::ids();
+        $aliases = self::aliases();
+        $out     = array();
+        foreach ( (array) ( self::registry()['legacy_members'] ?? array() ) as $member ) {
+            $key = sanitize_key( (string) $member );
+            if ( '' === $key || in_array( $key, $ids, true ) || isset( $aliases[ $key ] ) || ! is_file( self::pack_path( $key ) ) ) { continue; }
+            $out[] = $key;
+        }
+        $out = array_values( array_unique( $out ) );
+        sort( $out, SORT_STRING );
+        self::$legacy_cache = $out;
+        return self::$legacy_cache;
+    }
+
+    /**
+     * The id a saved value should be read as: an offered id as is, a renamed id as its new id, a removed id that still
+     * has a pack as itself, and '' for anything else. Never writes; callers store the result on their next save.
+     */
+    public static function resolve( $id ) {
+        $key = is_scalar( $id ) ? sanitize_key( (string) $id ) : '';
+        if ( '' === $key ) { return ''; }
+        if ( in_array( $key, self::ids(), true ) ) { return $key; }
+        $aliases = self::aliases();
+        if ( isset( $aliases[ $key ] ) ) { return $aliases[ $key ]; }
+        return in_array( $key, self::legacy_ids(), true ) ? $key : '';
+    }
+
+    /** True for a removed or renamed id, which is kept readable but not offered. */
+    public static function is_legacy( $id ) {
+        $key = is_scalar( $id ) ? sanitize_key( (string) $id ) : '';
+        return '' !== $key && ( isset( self::aliases()[ $key ] ) || in_array( $key, self::legacy_ids(), true ) );
+    }
+
+    /**
+     * The Scheduling & Enquiries Manager pack for one vertical, or null when it is missing, invalid or not format 3.
+     * A renamed id returns its new pack under the old id (so pack state saved under the old id still installs and
+     * uninstalls cleanly); a removed id returns its kept pack. Both carry 'legacy' => true.
+     */
     public static function pack( $id ) {
         $key = sanitize_key( (string) $id );
-        if ( '' === $key || ! in_array( $key, self::ids(), true ) ) { return null; }
+        if ( '' === $key ) { return null; }
+        $aliases = self::aliases();
+        if ( isset( $aliases[ $key ] ) ) {
+            $pack = self::pack( $aliases[ $key ] );
+            if ( null === $pack ) { return null; }
+            $pack['id']       = $key;
+            $pack['alias_of'] = $aliases[ $key ];
+            $pack['legacy']   = true;
+            return $pack;
+        }
+        $legacy = in_array( $key, self::legacy_ids(), true );
+        if ( ! $legacy && ! in_array( $key, self::ids(), true ) ) { return null; }
         if ( ! array_key_exists( $key, self::$pack_cache ) ) {
             $pack = null;
             $data = self::read_json( self::pack_path( $key ) );
@@ -102,6 +179,7 @@ final class TZSEM_Builtin_Verticals {
                 && (int) ( $data['format'] ?? 0 ) === self::PACK_FORMAT
                 && isset( $data['id'] ) && is_string( $data['id'] ) && $key === $data['id'] ) {
                 $pack = TZSEM_Vertical_Registry::to_pack( $data );
+                if ( $legacy ) { $pack['legacy'] = true; }
             }
             self::$pack_cache[ $key ] = $pack;
         }

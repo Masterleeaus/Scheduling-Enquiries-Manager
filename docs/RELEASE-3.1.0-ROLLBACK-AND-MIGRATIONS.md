@@ -18,8 +18,9 @@ Keep the 3.0.128 ZIP and its SHA-256 before the 3.1.0 install. Check the ZIP aga
 ## 2. Migrations in this release
 
 Versioned migration steps: none. `TZSEM_Migrations::definitions()` (`includes/class-tzsem-migrations.php`) returns an
-empty array, so `plan()` reports zero steps and `run()` completes without changing anything. The coordinator is
-reserved for future steps, which need reviewed callbacks and individual backups.
+empty array, so `plan()` would report zero steps and `run()` would change nothing. The plugin does not load that file
+in this release (nothing requires it), so the coordinator never runs; it is reserved for future steps, which need
+reviewed callbacks and individual backups, and must be loaded and called from activation when the first one lands (#663).
 
 Schema work happens on activation. `tzsem_activate()` (`titan-zero-scheduling-enquiries-manager.php`) runs these idempotent steps, with no
 logged-in administrator required:

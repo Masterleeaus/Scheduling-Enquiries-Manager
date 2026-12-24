@@ -44,10 +44,15 @@ final class TZSEM_Stored_Data {
             return null;
         }
         if ( 1 !== preg_match( '/^a:[0-9]+:\{/', $serialized ) ) { return null; }
+        // A damaged or cut-off stored value makes unserialize() raise a PHP notice (warning on 8.3+) and return
+        // false. That is an expected outcome here (the caller gets null), so it is not reported as a PHP error.
+        set_error_handler( static function () { return true; } ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- scoped to this one call, restored below.
         try {
             $tzsem_value = unserialize( $serialized, array( 'allowed_classes' => false, 'max_depth' => self::MAX_DEPTH ) );
         } catch ( Throwable $error ) {
             return null;
+        } finally {
+            restore_error_handler();
         }
         return is_array( $tzsem_value ) ? $tzsem_value : null;
     }

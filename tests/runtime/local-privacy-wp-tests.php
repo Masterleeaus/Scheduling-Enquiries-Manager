@@ -85,10 +85,8 @@ $lp_c1 = TZSEM_Local_Customers::create( array( 'name' => 'Pat Privacy', 'email' 
 $lp_c2 = TZSEM_Local_Customers::create( array( 'name' => 'Other Person', 'email' => $lp_other, 'phone' => '0400 000 222', 'address' => '2 Test Street', 'notes' => 'Side gate ' . $lp_run ) );
 $lp_s1 = TZSEM_Client_Portal::open_session( array( 'email' => $lp_email, 'company_id' => $lp_company ) );
 $lp_s2 = TZSEM_Client_Portal::open_session( array( 'email' => $lp_other, 'company_id' => $lp_company ) );
-$lp_s1_key = TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $lp_s1 );
-$lp_s2_key = TZSEM_Client_Portal::token_key( TZSEM_Client_Portal::SESSION_PREFIX, $lp_s2 );
 
-tzsem_lp_check( 'P1 both customers have a booking, an enquiry, a customer record and a portal session', $lp_b1 > 0 && $lp_b2 > 0 && $lp_e1 > 0 && $lp_e2 > 0 && $lp_c1 > 0 && $lp_c2 > 0 && false !== get_transient( $lp_s1_key ) && false !== get_transient( $lp_s2_key ),
+tzsem_lp_check( 'P1 both customers have a booking, an enquiry, a customer record and a portal session', $lp_b1 > 0 && $lp_b2 > 0 && $lp_e1 > 0 && $lp_e2 > 0 && $lp_c1 > 0 && $lp_c2 > 0 && false !== TZSEM_Portal_Identity_Store::read( 'session', $lp_s1 ) && false !== TZSEM_Portal_Identity_Store::read( 'session', $lp_s2 ),
 	"b=$lp_b1/$lp_b2 e=$lp_e1/$lp_e2 c=" . var_export( $lp_c1, true ) . '/' . var_export( $lp_c2, true ) );
 tzsem_lp_check( 'P1 the enquiry got its triage note on save', 1 === $lp_triage_count( $lp_e1 ) && 1 === $lp_triage_count( $lp_e2 ) );
 
@@ -163,10 +161,10 @@ tzsem_lp_check( 'R1 the erase tool finishes and reports what it removed', $lp_do
 tzsem_lp_check( 'R2 the first customer\'s booking is gone', 0 === $lp_count( $lp_bookings, 'notifyto', $lp_email ) );
 tzsem_lp_check( 'R3 the first customer\'s enquiry and its triage note are gone', 0 === $lp_count( $lp_enq, 'email', $lp_email ) && 0 === $lp_triage_count( $lp_e1 ) );
 tzsem_lp_check( 'R4 the first customer\'s customer record is gone', 0 === $lp_count( $lp_cust, 'email', $lp_email ) );
-tzsem_lp_check( 'R5 the first customer\'s portal session no longer works', false === get_transient( $lp_s1_key ) );
+tzsem_lp_check( 'R5 the first customer\'s portal session no longer works', false === TZSEM_Portal_Identity_Store::read( 'session', $lp_s1 ) );
 tzsem_lp_check( 'R6 the other customer\'s booking, enquiry, triage note, customer record and session are untouched',
 	1 === $lp_count( $lp_bookings, 'notifyto', $lp_other ) && 1 === $lp_count( $lp_enq, 'email', $lp_other ) && 1 === $lp_triage_count( $lp_e2 ) &&
-	1 === $lp_count( $lp_cust, 'email', $lp_other ) && false !== get_transient( $lp_s2_key ) );
+	1 === $lp_count( $lp_cust, 'email', $lp_other ) && false !== TZSEM_Portal_Identity_Store::read( 'session', $lp_s2 ) );
 $lp_after = $lp_export_all( $lp_email );
 tzsem_lp_check( 'R7 exporting the erased address afterwards finds nothing', array() === $lp_after['groups'] && array() === $lp_after['errors'] );
 $lp_again = TZSEM_Privacy_Exporter::erase( $lp_email, 1 );
@@ -183,6 +181,6 @@ if ( $lp_c2 ) {
 	$wpdb->delete( $lp_cust, array( 'id' => (int) $lp_c2 ), array( '%d' ) );
 }
 // phpcs:enable WordPress.DB.DirectDatabaseQuery
-delete_transient( $lp_s2_key );
+TZSEM_Portal_Identity_Store::revoke( 'session', $lp_s2 );
 
 tzsem_lp_summary();

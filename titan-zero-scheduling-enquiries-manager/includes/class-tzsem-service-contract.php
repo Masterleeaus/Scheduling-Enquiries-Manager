@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 final class TZSEM_Service_Contract {
 
     /** Contract version. The major number changes only for breaking operation or envelope changes. */
-    const VERSION         = '1.0.0';
+    const VERSION         = '1.1.0';
     const MAJOR           = 1;
     const MAX_BODY_BYTES  = 65536;
     const MAX_DEPTH       = 6;
@@ -42,6 +42,10 @@ final class TZSEM_Service_Contract {
             'settings.get'           => array( 'read',  self::ADMIN_CAP, 'read_settings',     false ),
             'capability.check'       => array( 'read',  self::OWNER_CAP, 'read_settings',     false ),
             'privacy.export'         => array( 'read',  self::ADMIN_CAP, 'privacy_export',    true ),
+            // 1.1.0 (issue #589): read-only quote requests for a paid site. Also gated by TZSEM_Quote_Request_Share.
+            'quote_request.list'      => array( 'read', self::OWNER_CAP, 'read_quote_requests', false ),
+            'quote_request.get'       => array( 'read', self::OWNER_CAP, 'read_quote_requests', false ),
+            'quote_request.photo.get' => array( 'read', self::OWNER_CAP, 'read_quote_requests', false ),
         );
     }
 

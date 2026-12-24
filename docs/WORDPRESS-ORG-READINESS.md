@@ -124,7 +124,7 @@ Checked by grep and by reading the files named. No WordPress site was available,
 | Item | Status | Evidence |
 |---|---|---|
 | `extract()` | Open | Five calls: `ui-pack/ui/tz-app-core.php:196` (phpcs-ignored), `addons/bookings/dashboard-box.addon.php:231`, `tzsem-main-class.inc.php:458`, `:702`, `:3534`. Reviewers flag `WordPress.PHP.DontExtract` |
-| `base64_decode()` | Open | `includes/class-tzsem-booking-validation-recovery.php:50` and `includes/class-tzsem-addon-support.php:591`. Used to decode stored tokens and secrets, not code. Still a discouraged function |
+| `base64_decode()` | Open | `includes/class-tzsem-addon-support.php:591`, used to decode stored secrets, not code. Still a discouraged function. (The second call, in `class-tzsem-booking-validation-recovery.php`, went with that never-loaded file in #663.) |
 | `error_log()` | Open (low) | Four calls in `includes/class-tzsem-post-commit-dispatch.php:14` and `tzsem-main-class.inc.php:3992, 4016, 4078` |
 | `tempnam()` and `file_put_contents()` | Open | Scheduled CSV reports, `tzsem-main-class.inc.php:4030-4032` and `:4098-4100`. Uses a private temp directory; review with the security lane |
 | `file_get_contents()` | Partial | Three calls, all on local files, each with a phpcs ignore comment: `includes/class-tzsem-builtin-verticals.php:128` (ignore on the preceding line), `includes/class-tzsem-ai-services.php:55` and `tzsem-main-class.inc.php:2887`. The fourth, in the legacy AI restore upload, was removed with the legacy screen under #360 (PR #467). |
@@ -147,7 +147,7 @@ Checked by grep and by reading the files named. No WordPress site was available,
 |---|---|---|
 | Live call sites match the readme | Partial | Missed-call SMS (`wp_safe_remote_post`), Twilio (`wp_remote_post` to `api.twilio.com`, only when `TZSEM_TWILIO_SMS_ENABLED` is true), web import (`wp_safe_remote_get`), webhook (`wp_safe_remote_post`). Gating of the SMS and webhook paths was not traced |
 | AI connector transport | Open (decision 3) | `includes/class-tzsem-ai-connector.php:285` calls `wp_remote_post()` (not the safe variant) when `TZSEM_AI_Connector::request()` runs. No file in the shipped tree calls `request()` or `configure()`. The readme says the version "does not contact any AI provider" |
-| Hosted AI links in code | Done | `includes/class-tzsem-upgrades.php` holds two `titanzero.io` product URLs. The readme describes them under "Optional upgrades" |
+| Hosted links in code | Recheck | Updated 2026-12-23 (#663): `includes/class-tzsem-upgrades.php` no longer exists, and the readme has no "Optional upgrades" section. Links in code now: `https://titanzero.pro` for pairing (`class-tzsem-ai-pairing.php`), the plan check (`class-tzsem-central-entitlements.php`), connected booking reads (`class-tzsem-connected-booking-read.php`) and the AI Services screen (`class-tzsem-ai-services-page.php`); `titanzero.io` terms (`class-tzsem-ai-connector.php`) and privacy (`class-tzsem-privacy-exporter.php`) pages. Check each against the readme's external services section before submission |
 | `mailto:` support links | Done | `support@titanzero.io` only |
 
 ### 6g. PHP version floor

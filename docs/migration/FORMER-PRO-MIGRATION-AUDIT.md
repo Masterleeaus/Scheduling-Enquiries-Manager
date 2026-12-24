@@ -26,7 +26,7 @@ Evidence column lists file names under `titan-zero-scheduling-enquiries-manager/
 | Legacy | Title (short) | Class | Free evidence (file names) | Status | Destination |
 |---|---|---|---|---|---|
 | #3 | Audit shipped Free before delineation | Audit | this document | Partial | #49 |
-| #4 | Multi-location and delegated staff permissions | Local | `class-tzsem-multi-location.php`, `class-tzsem-staff-assignment.php`, `class-tzsem-admin-menu.php` | Partial, files present | #11, #49 |
+| #4 | Multi-location and delegated staff permissions | Local | `class-tzsem-multi-location.php`, `class-tzsem-location-policy.php`, `class-tzsem-admin-menu.php` | Partial, files present (the never-loaded `class-tzsem-staff-assignment.php` was removed in #663; staff-assignment policies per location are in `class-tzsem-location-policy.php`) | #11, #49 |
 | #5 | Analytics suite and reconciled exports | Local | `class-tzsem-admin-report-scope.php`, `class-tzsem-booking-export-reader.php`, `tzsem-admin-int-report.inc.php` | Partial, files present | #12, #49 |
 | #6 | Workflow automations, recurring policies | Local | `class-tzsem-workflow-rules.php`, `class-tzsem-workflow-orchestrator.php`, `class-tzsem-scheduling-rules.php` | Partial, files present | #49 |
 | #8 | Release, security and migration test suite | Infra | `tests/runtime/runtime-tests.php`, `tests/runtime/http-auth-tests.sh` | Partial, files present | #9, #44 |

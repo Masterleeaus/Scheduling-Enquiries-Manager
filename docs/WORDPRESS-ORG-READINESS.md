@@ -124,7 +124,7 @@ Checked by grep and by reading the files named. No WordPress site was available,
 | Item | Status | Evidence |
 |---|---|---|
 | `extract()` | Open | Five calls: `ui-pack/ui/tz-app-core.php:196` (phpcs-ignored), `addons/bookings/dashboard-box.addon.php:231`, `tzsem-main-class.inc.php:458`, `:702`, `:3534`. Reviewers flag `WordPress.PHP.DontExtract` |
-| `base64_decode()` | Open | `includes/class-tzsem-booking-validation-recovery.php:50` and `includes/class-tzsem-addon-support.php:591`. Used to decode stored tokens and secrets, not code. Still a discouraged function |
+| `base64_decode()` | Open | `includes/class-tzsem-addon-support.php:591`, used to decode stored secrets, not code. Still a discouraged function. (The second call, in `class-tzsem-booking-validation-recovery.php`, went with that never-loaded file in #663.) |
 | `error_log()` | Open (low) | Four calls in `includes/class-tzsem-post-commit-dispatch.php:14` and `tzsem-main-class.inc.php:3992, 4016, 4078` |
 | `tempnam()` and `file_put_contents()` | Open | Scheduled CSV reports, `tzsem-main-class.inc.php:4030-4032` and `:4098-4100`. Uses a private temp directory; review with the security lane |
 | `file_get_contents()` | Partial | Three calls, all on local files, each with a phpcs ignore comment: `includes/class-tzsem-builtin-verticals.php:128` (ignore on the preceding line), `includes/class-tzsem-ai-services.php:55` and `tzsem-main-class.inc.php:2887`. The fourth, in the legacy AI restore upload, was removed with the legacy screen under #360 (PR #467). |

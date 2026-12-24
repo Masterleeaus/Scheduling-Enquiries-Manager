@@ -103,7 +103,7 @@ class TZSEM_Privacy_Exporter {
 				array(),
 			),
 			array(
-				__( 'Titan Zero account pairing (titanzero.pro), only if an administrator enters a pairing code from a Titan Zero account. The site sends its site ID, a one-time value and the code, and then checks its hosted plan once an hour with its site ID and site key. No customer or booking data is sent. The site keeps the company it is paired with, the pairing dates and the site key until the pairing is disconnected, ended by Titan Zero or expires after 365 days.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero account pairing (titanzero.pro), only when an administrator explicitly submits a pairing code. This technical exchange sends the site ID, a one-time value and the code before separate hosted AI data consent. Plan checks send the site ID and a one-time value using the site key as a Bearer credential; replies must be signed. Only verified paid capabilities are checked hourly; a Free site checks only on explicit pairing or Check plan now. No customer or booking data is sent. Pairing validity defaults to 365 days (configurable from one hour to 400 days). Expired pairing cannot authorize requests, but saved pairing details and site key remain until disconnected, replaced or a reported revocation clears them.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
@@ -111,11 +111,11 @@ class TZSEM_Privacy_Exporter {
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
-				__( 'Titan Zero connected booking (titanzero.pro), only for a booking form an administrator maps to a Titan Zero calendar in wp-config.php on a paired site with a separate connected-booking grant for that connection from Titan Zero. When a visitor books on that form, the customer\'s name, the email address and/or phone number when supplied, the service and the booking time are sent to Titan Zero, which keeps the booking. This site keeps no booking record for that form.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero connected booking (titanzero.pro), only for a form an administrator explicitly maps through Connected booking setup (or legacy wp-config.php) on a paired site with a separate connected-booking grant. Signed catalogue requests send site identity; availability requests send calendar and service identifiers and requested dates. Neither sends customer records. When a visitor books on a mapped form, their name, email address and/or phone number when supplied, service and booking time are sent to Titan Zero, which keeps the booking; this site keeps no booking record for that form. For browser recovery, the tab stores only a random token. WordPress retains the encrypted original request in a non-autoloaded option, recoverable for 30 minutes. Deletion is scheduled at expiry, with later cleanup if cron is delayed. If confirmation was lost, use the same tab to recover the original booking. Missing or expired recovery does not imply failure; contact the business before another request.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(
-				__( 'Titan Zero hosted service contract, only if an administrator stores a contract key and the data areas it may read. Signed requests from the hosted service can then read the services, locations, booking times and statuses (without customer names or contact details), booking counts, form field names and a few settings of this site. Requests to change bookings are refused.', 'titan-zero-scheduling-enquiries-manager' ),
+				__( 'Titan Zero hosted service contract, only if an administrator separately stores a contract key and the data areas it may read. Pairing, AI consent or plan alone do not authorize this access. Signed requests from the hosted service can then read the services, locations, booking times and statuses (without customer names or contact details), booking counts, form field names and a few settings of this site. Requests to change bookings are refused.', 'titan-zero-scheduling-enquiries-manager' ),
 				array( 'Titan Zero' => 'https://titanzero.io/privacy/' ),
 			),
 			array(

@@ -36,7 +36,7 @@ Main features
 
 Legacy modules are not listed in Add-ons for new installs. If already enabled, WhatsApp/SMS form buttons, signed booking-event HTTPS webhooks and the booking activity log remain available.
 
-This free GPL plugin has no paid upgrade or licence-key requirement. Admin reminders appear only on Scheduling & Enquiries Manager screens; the availability reminder can be dismissed for 30 days.
+This free GPL plugin requires no paid upgrade or licence key. Availability reminders appear only on plugin screens and can be snoozed for 30 days; necessary operational warnings may appear elsewhere.
 
 Built-in presets contain examples; review services, answers and prices before publishing. Local setup needs no Workspace.
 
@@ -167,11 +167,11 @@ Services below are optional and administrator-configured. By default nothing goe
 
 6. Titan Zero account pairing (optional, off until you enter a pairing code)
 
-   What it is: Titan Zero (titanzero.pro), the Titan Zero business platform run by the plugin author, used only after an administrator enters a pairing code on the AI Services screen.
+   What it is: Titan Zero (titanzero.pro), the business platform run by the plugin author. An administrator explicitly submits a pairing code on AI Services before separate hosted-data consent.
 
    Sent: to https://titanzero.pro/api/tzfd/pair, this site's ID, a one-time value and the pairing code. To check the hosted plan, it sends the site ID, site key and a one-time value to https://titanzero.pro/api/tzfd/entitlements: once an hour while a paid plan is verified, and on a Free site only when an administrator pairs it or presses Check plan now. No customer or booking data is sent. Replies must be signed for this site. The TZSEM_SUPERCHARGED_URL (or older TZSEM_CENTRAL_URL) or TZSEM_AI_PAIRING_ENDPOINT constant can set another address.
 
-   Kept on this site: the paired company, the pairing dates, the site key and the last plan check. A pairing lasts 365 days. The pairing code is not stored.
+   Kept on this site: paired company, pairing dates, site key and last plan check. Pairing validity defaults to 365 days (configurable 1 hour–400 days). Expired pairing cannot authorize requests; saved details remain until disconnected, replaced or revoked. The pairing code is not stored.
 
    How to stop it: press Disconnect on the AI Services screen. If Titan Zero stops accepting the site, the plugin removes the pairing at the next plan check and says so.
 
@@ -195,7 +195,7 @@ Services below are optional and administrator-configured. By default nothing goe
 
 8. Titan Zero hosted service contract (optional, off unless an administrator stores a contract key)
 
-   What it is: a signed route on this site (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) that paid hosted services call to read this site. It answers nothing until an administrator stores a contract key and the data areas it may read.
+   What it is: a signed route (/wp-json/titan-zero-scheduling-enquiries-manager/v1/service-contract) for an independently configured hosted service. Pairing, AI consent or plan alone do not authorize it; an administrator separately stores a contract key and permitted data areas.
 
    Sent: only the allowed areas: services (name, description, price, duration, tax flag), locations (name, time zone, status), bookings (booking and form number, date, times, service and status, without customer names or contact details), daily booking counts, booking form fields and a few settings (business name, time zone, currency). Quote requests, enquiry contact details, booking answers and customer photos are not shared by this contract. Staff can review quote requests locally. Each request must be signed, fresh and used once. Requests to change bookings are refused.
 
@@ -203,7 +203,7 @@ Services below are optional and administrator-configured. By default nothing goe
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
-   Purpose: letting paid hosted services read this site's data.
+   Purpose: letting separately authorized hosted services read this site's data.
 
 9. Titan Zero connected booking forms (optional, off unless explicitly configured)
 
@@ -211,7 +211,7 @@ Services below are optional and administrator-configured. By default nothing goe
 
    Sent: when the administrator reads the catalogue, the site sends its signed site identity to https://titanzero.pro/api/tzfd/v1/booking-catalogue. When a visitor requests times on a mapped form, the site sends signed calendar/service identifiers and the requested date range to https://titanzero.pro/api/tzfd/v1/booking-availability; no customer records are sent on these read paths. When a visitor books on a mapped form, to https://titanzero.pro/api/tzfd/v1/bookings, the calendar, service, start and end time, and the customer's name and the email address and/or phone number when supplied, signed with this site's key. This site keeps no booking for that form.
 
-   How to stop it: revoke the connected-booking grant or disconnect. Connected forms do not fall back to local bookings; reconcile any outstanding and historical native bookings before remapping. The browser tab stores only a random recovery token. WordPress retains the exact original request encrypted in a non-autoloaded option for 30 minutes, with scheduled deletion. If confirmation was lost, recover the original booking in that tab. Missing or expired recovery does not imply failure; contact the business before another request. Mention it in your privacy policy first.
+   How to stop it: revoke the connected-booking grant or disconnect. Connected forms do not fall back to local bookings; reconcile any outstanding and historical native bookings before remapping. For browser recovery, the tab stores only a random token. WordPress keeps the encrypted original request in a non-autoloaded option, recoverable for 30 minutes. Deletion is scheduled at expiry, with later cleanup if cron is delayed. If confirmation was lost, recover the original booking in that tab. Missing or expired recovery does not imply failure; contact the business before another request. Mention it in your privacy policy first.
 
    Terms: https://titanzero.io/scheduling-enquiries-terms/ Privacy: https://titanzero.io/privacy/
 
@@ -219,7 +219,7 @@ Services below are optional and administrator-configured. By default nothing goe
 
 == Privacy ==
 
-Bookings, customer details and settings are stored in your WordPress database. The plugin creates no account, collects no licence key and reports no usage to the author. The optional Titan Zero services (External services, items 6 to 8) send data only after an administrator pairs the site and ticks the data types they may receive. Connected booking forms (item 9) also require form mapping and a separate connected-booking grant. The plugin adds a description of what it stores and sends to the suggested text for your privacy policy page.
+Local bookings, customer details and settings stay in WordPress. Standalone Free needs no account or licence key and sends no telemetry. Pairing (item 6) exchanges site identity before separate hosted AI data consent (item 7). Service-contract reads (item 8) require a separately configured key and scopes. Connected booking (item 9) requires a grant and explicit form mapping. The plugin adds these disclosures to WordPress's suggested privacy policy text.
 
 The WordPress export and erase tools cover the bookings, enquiries, local customer records, text and callback records, queued reminders and emails, and client-portal sign-in links and sessions that match an email address. Staff contacts and the phone-number opt-out list are not erased by that tool. Booking data stays when the plugin is deactivated or deleted, unless you add the constant described in the FAQ.
 

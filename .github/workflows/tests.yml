@@ -405,9 +405,9 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: tail -n 200 server.log || true
-      - name: PHP notices, warnings and fatals from the plugin (report-only)
+      - name: PHP notices, warnings and fatals from the plugin (fails on a fatal or warning)
         if: always()
-        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, ${{ matrix.db_label }}"
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, ${{ matrix.db_label }}"
 
   db-integration:
     name: DB integration (MariaDB 10.11, PHP 8.3)
@@ -485,9 +485,9 @@ jobs:
           TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
           TZSEM_RT_DEBUG_LOG: ${{ runner.temp }}/wp-debug.log
         run: bash tests/runtime/run-wp-runtime.sh --multisite
-      - name: PHP notices, warnings and fatals from the plugin on the network (report-only)
+      - name: PHP notices, warnings and fatals from the plugin on the network (fails on a fatal or warning)
         if: always()
-        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
 
   clean-install-zip:
     # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
@@ -681,9 +681,9 @@ jobs:
           SCREEN_CHECK_URL="$WP_URL" SCREEN_CHECK_OUT="$GITHUB_WORKSPACE/screen-check" \
             NODE_PATH=/tmp/tzsem-screen/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers \
             node "$GITHUB_WORKSPACE/tests/runtime/screen-check.cjs" | tee "$GITHUB_WORKSPACE/screen-check.log"
-      - name: PHP notices, warnings and fatals from the plugin on every screen (report-only)
+      - name: PHP notices, warnings and fatals from the plugin on every screen (fails on a fatal or warning)
         if: always()
-        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="screen check"
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="screen check"
       - name: Upload screenshots and findings
         if: always()
         uses: actions/upload-artifact@v4

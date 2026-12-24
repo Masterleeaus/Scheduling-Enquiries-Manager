@@ -58,7 +58,7 @@ final class TZSEM_Connected_Booking_Admin {
         if ( defined( TZSEM_Connected_Booking::FORMS ) ) { echo '<p>' . esc_html__( 'This site uses explicit wp-config.php mappings. Change them there; this screen will not overwrite them.', 'titan-zero-scheduling-enquiries-manager' ) . '</p></div>'; return; }
         echo '<p>' . esc_html__( 'First pair the site and grant connected booking on Titan Zero. Choose a local form and explicitly review its native calendar and service mapping. Connected forms never fall back to local bookings.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         global $wpdb; $company = (int) TZSEM_Scoped_Store::company_id();
-        $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,form_name,form_structure,cu_user_email_field FROM %i WHERE company_id=%d ORDER BY id', $wpdb->prefix . TZSEM_Tables::FORMS, $company ), ARRAY_A );
+        $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,form_name,form_structure,cu_user_email_field FROM %i WHERE company_id=%d ORDER BY id', $wpdb->prefix . TZSEM_Tables::FORMS, $company ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom table; live booking data must not be served from cache.
         if ( ! is_array( $rows ) ) { echo '</div>'; return; }
         $forms = array(); foreach ( $rows as $row ) { $forms[(int) $row['id']] = $row; }
         $selected = 0; $catalogue = false; $form = false;
@@ -70,7 +70,7 @@ final class TZSEM_Connected_Booking_Admin {
             if ( $form ) {
                 // Existing local records are not mirrored into native availability.
                 // Only a new/empty form can be mapped until an explicit migration is built.
-                $count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE formid=%d AND company_id=%d', $wpdb->prefix . TZSEM_Tables::BOOKINGS, $selected, $company ) );
+                $count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE formid=%d AND company_id=%d', $wpdb->prefix . TZSEM_Tables::BOOKINGS, $selected, $company ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned custom table; live booking data must not be served from cache.
                 if ( null === $count || '0' !== (string) $count ) { $form = false; }
             }
             if ( $form ) { $catalogue = TZSEM_Connected_Booking_Read::catalogue(); }

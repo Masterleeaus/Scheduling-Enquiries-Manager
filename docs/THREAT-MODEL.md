@@ -1,5 +1,7 @@
 # Threat model and verified readiness: Scheduling & Enquiries Manager
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Plugin: `titan-zero-scheduling-enquiries-manager` (folder and slug). Covers issue #334, which carries the open work from #263 and #7 and #8.
 Recorded 2026-11-23 on branch `b14/issue-334-session-switch`. This is an engineering record. It does not claim WordPress.org review or approval.
 

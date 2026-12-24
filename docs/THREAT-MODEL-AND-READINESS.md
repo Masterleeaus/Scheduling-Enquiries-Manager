@@ -1,5 +1,7 @@
 # Threat model and readiness report (issue #334, from #263, #7, #8)
 
+> Historical record from November 2026. File names, counts and results here describe the tree at that time, and some files it names have since been removed. The current release evidence is [RELEASE-READINESS-3.1.0.md](RELEASE-READINESS-3.1.0.md) (#663).
+
 Status date: 2026-11-23. Scope: the free local booking path of Scheduling & Enquiries Manager, with the AI downgrade
 path as it affects that path. Evidence below is from this repository at the commit of the PR that closes #334.
 

@@ -403,7 +403,7 @@ final class TZSEM_Enquiry_Triage_Rules {
         return in_array( $queue, self::ROUTE_ALLOWLIST, true ) ? $queue : null;
     }
 
-    public static function evaluate( $text, $email, $ip_hash, $now, array $priors = array(), array $service_terms = null, $default_year = null, array $route_rules = array() ) {
+    public static function evaluate( $text, $email, $ip_hash, $now, array $priors = array(), ?array $service_terms = null, $default_year = null, array $route_rules = array() ) {
         $now     = (int) $now;
         $intent  = self::classify_intents( $text );
         $urgency = self::urgency( $text, $now );
@@ -439,7 +439,7 @@ final class TZSEM_Enquiry_Triage_Rules {
      *
      * @return array
      */
-    public static function quote_draft( $text, array $service_terms = null, $default_year = null ) {
+    public static function quote_draft( $text, ?array $service_terms = null, $default_year = null ) {
         $terms   = null === $service_terms ? self::SERVICE_TERMS : $service_terms;
         $tokens  = self::tokens( $text );
         $default_year = $default_year ? (int) $default_year : (int) gmdate( 'Y' );

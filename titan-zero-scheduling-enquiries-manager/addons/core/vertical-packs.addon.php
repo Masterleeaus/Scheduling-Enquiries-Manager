@@ -14,8 +14,9 @@ require_once __DIR__ . '/../../includes/class-tzsem-admin-write-guard.php';
  * extra AI instructions for a specific vertical. Install a pack and the AI
  * immediately knows how to talk to a plumber's customer.
  *
- * The 65 built-in packs are read from data/verticals/ through TZSEM_Vertical_Registry, which uses Workspace's
- * copy instead when Workspace is present. Site owners
+ * The built-in packs (the Titan Zero cleaning service list) are read from data/verticals/ through
+ * TZSEM_Vertical_Registry. A pack saved under an id from the older vertical list (installed, edited or selected)
+ * stays listed so it keeps working and can still be removed. Site owners
  * can register or upload custom packs; they cannot replace a canonical
  * Workspace pack with the same id. No remote fetching or executable pack code.
  */
@@ -42,7 +43,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         function __construct() {
             $this->description = $this->tr_apply(
-                "Scheduling & Enquiries Manager presets for 65 verticals and services. Install one to set your service types and reference answers. Review every answer and price before installing it.",
+                "Scheduling & Enquiries Manager presets for the Titan Zero cleaning services. Install one to set your service types and reference answers. Review every answer and price before installing it.",
                 'titan-zero-scheduling-enquiries-manager'
             );
             if ( ! $this->addon_is_active() ) return;
@@ -76,6 +77,16 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
         /** Pack IDs that have a bundled trade banner (images/brand/marketing/trade-banners). */
         const TRADE_BANNER_IDS = array( 'cleaning', 'electrical', 'handyman', 'hvac', 'landscaping', 'plumbing' );
 
+        /** Renamed pack IDs that reuse a bundled banner: new ID => banner ID. */
+        const TRADE_BANNER_ALIASES = array( 'residential' => 'cleaning', 'garden-maintenance' => 'landscaping' );
+
+        /** The banner file ID for a pack, or an empty string when the pack has none. */
+        private static function banner_file_id( $pack_id ) {
+            $pack_id = (string) $pack_id;
+            if ( isset( self::TRADE_BANNER_ALIASES[ $pack_id ] ) ) { $pack_id = self::TRADE_BANNER_ALIASES[ $pack_id ]; }
+            return in_array( $pack_id, self::TRADE_BANNER_IDS, true ) ? $pack_id : '';
+        }
+
         /**
          * URL of a pack's full-width trade banner, or an empty string when the pack has none.
          *
@@ -83,7 +94,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
          * @return string
          */
         public static function trade_banner_url( $pack_id ) {
-            if ( ! in_array( (string) $pack_id, self::TRADE_BANNER_IDS, true ) ) {
+            $pack_id = self::banner_file_id( $pack_id );
+            if ( '' === $pack_id ) {
                 return '';
             }
             return plugins_url(
@@ -94,7 +106,8 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
 
         /** URL of a pack's slim (1440 by 220) trade banner, or an empty string when the pack has none. */
         public static function slim_banner_url( $pack_id ) {
-            if ( ! in_array( (string) $pack_id, self::TRADE_BANNER_IDS, true ) ) {
+            $pack_id = self::banner_file_id( $pack_id );
+            if ( '' === $pack_id ) {
                 return '';
             }
             return plugins_url(
@@ -140,7 +153,39 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                 if ( $tzsem_registry_pack ) $packs[ $tzsem_registry_pack['id'] ] = $tzsem_registry_pack;
             }
 
+            // 4. Packs saved under an id from the older vertical list. They are not offered to new sites, but a pack this
+            // company installed, edited or selected stays listed so its answers keep working and it can still be removed.
+            foreach ( self::saved_pack_ids() as $tzsem_saved_id ) {
+                if ( isset( $packs[ $tzsem_saved_id ] ) || ! TZSEM_Builtin_Verticals::is_legacy( $tzsem_saved_id ) ) continue;
+                $tzsem_saved_pack = TZSEM_Builtin_Verticals::pack( $tzsem_saved_id );
+                if ( $tzsem_saved_pack ) $packs[ $tzsem_saved_id ] = $tzsem_saved_pack;
+            }
+
             return $packs;
+        }
+
+        /**
+         * Pack ids this company has saved: installed packs, edited packs and the stored vertical selection. Read straight
+         * from the company-scoped options (not through TZSEM_Vertical_Registry::selection(), which reads available()).
+         */
+        private static function saved_pack_ids() {
+            $ids = array_merge( array_keys( self::installed() ), array_keys( self::edits() ) );
+            $sel = TZSEM_Scoped_Store::get( TZSEM_Vertical_Registry::LOCAL_OPTION, array() );
+            if ( is_array( $sel ) ) {
+                $ids[] = $sel['primary'] ?? '';
+                $ids   = array_merge( $ids, (array) ( $sel['trades'] ?? array() ) );
+            }
+            $out = array();
+            foreach ( $ids as $id ) {
+                $key = is_scalar( $id ) ? sanitize_key( (string) $id ) : '';
+                if ( '' !== $key ) { $out[ $key ] = true; }
+            }
+            return array_keys( $out );
+        }
+
+        /** Built-in ids a custom pack may not use: offered, renamed and removed built-in ids. */
+        private static function reserved_ids() {
+            return array_merge( TZSEM_Vertical_Registry::ids(), array_keys( TZSEM_Builtin_Verticals::aliases() ), TZSEM_Builtin_Verticals::legacy_ids() );
         }
 
         private static function read_pack( $tzsem_file_path ) {
@@ -251,7 +296,13 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             $all = TZSEM_Scoped_Store::get( self::EDITS_OPTION, array() );
             $all = is_array( $all ) ? $all : array();
             if ( null === $id ) return $all;
-            return ( isset( $all[ $id ] ) && is_array( $all[ $id ] ) ) ? $all[ $id ] : array();
+            if ( isset( $all[ $id ] ) && is_array( $all[ $id ] ) ) return $all[ $id ];
+            // A renamed pack keeps its content, so edits saved under the old id still apply to the new id until the
+            // next save stores them under the new id. The old entry is never removed here.
+            foreach ( TZSEM_Builtin_Verticals::aliases() as $tzsem_old_id => $tzsem_new_id ) {
+                if ( (string) $id === $tzsem_new_id && isset( $all[ $tzsem_old_id ] ) && is_array( $all[ $tzsem_old_id ] ) ) return $all[ $tzsem_old_id ];
+            }
+            return array();
         }
 
         /** Stores one pack's edits, or removes them when none are left. */
@@ -656,6 +707,9 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
                                 <div style="font-size:36px;line-height:1;"><?php echo esc_html( $pack['icon'] ?? '📦' ); ?></div>
                                 <h3 style="margin:10px 0 4px;color:#fff;"><?php echo esc_html( $pack['name'] ); ?></h3>
                                 <p style="margin:0;font-size:12px;color:#a4acba;"><?php echo esc_html( $pack['tagline'] ?? $pack['description'] ?? '' ); ?></p>
+                                <?php if ( ! empty( $pack['legacy'] ) ) { ?>
+                                <p style="margin:8px 0 0;font-size:12px;color:#fbbf24;"><?php esc_html_e( 'Older vertical. Kept because this site uses it. It is no longer offered to new sites.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                                <?php } ?>
                             </div>
                             <div style="padding:16px;flex:1;display:flex;flex-direction:column;">
                                 <ul style="list-style:none;padding:0;margin:0 0 12px;font-size:13px;color:#a4acba;line-height:1.7;">
@@ -790,7 +844,7 @@ if ( ! class_exists( 'TZSEM_Vertical_Packs' ) ) {
             if ( ! is_array( $user_packs ) || count( $user_packs ) > 200 ) {
                 self::upload_failed( __( 'The pack could not be saved. Delete an uploaded pack to make room, then try again.', 'titan-zero-scheduling-enquiries-manager' ) );
             }
-            if ( in_array( $tzsem_data['id'], TZSEM_Vertical_Registry::ids(), true ) ) {
+            if ( in_array( $tzsem_data['id'], self::reserved_ids(), true ) ) {
                 self::upload_failed( __( 'This pack ID is used by a built-in pack. Change the pack ID in the file and upload it again.', 'titan-zero-scheduling-enquiries-manager' ) );
             }
             // Do not silently shadow an installed or extension-provided pack.

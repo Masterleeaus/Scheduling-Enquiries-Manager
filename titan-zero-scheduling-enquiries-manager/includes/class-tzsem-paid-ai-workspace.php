@@ -337,7 +337,7 @@ final class TZSEM_Paid_AI_Workspace {
             echo '<p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-ai-services#tzsem-hosted-levels' ) ) . '">' . esc_html__( 'Compare optional Assistant and Team plans', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
         }
         if ( 'available' !== $team_status && 'no_permission' !== $team_status ) {
-            echo '<p>' . esc_html__( 'Turning a service off on this site does not cancel Team work already started. Review, pause or stop earlier runs in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            echo '<p>' . esc_html__( 'Turning a service off on this site does not cancel Team work already started. Review, pause or stop earlier runs in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         }
     }
 
@@ -366,10 +366,10 @@ final class TZSEM_Paid_AI_Workspace {
         $assistant = 'available' === $assistant_status;
         $team = 'available' === $team_status;
         echo '<div class="wrap"><h1>' . esc_html__( 'Assistant and Agent Teams', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
-        echo '<p>' . esc_html__( 'Work is processed by Supercharged only when its hosted runtime and site permissions are enabled. A paid plan alone does not activate the service. No local booking or customer action is performed from this screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+        echo '<p>' . esc_html__( 'Work is processed by Titan Zero only when its hosted runtime and site permissions are enabled. A paid plan alone does not activate the service. No local booking or customer action is performed from this screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
         if ( is_array( $result ) ) {
             if ( empty( $result['ok'] ) ) {
-                echo '<p class="notice notice-warning">' . esc_html__( 'No confirmed result. Check your plan, consent and Supercharged availability. Do not repeat a Team start after an uncertain outcome.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<p class="notice notice-warning">' . esc_html__( 'No confirmed result. Check your plan, consent and Titan Zero availability. Do not repeat a Team start after an uncertain outcome.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
             } elseif ( 'draft' === $result['kind'] ) {
                 echo '<h2>' . esc_html__( 'Draft for review', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><pre style="white-space:pre-wrap">' . esc_html( $result['text'] ) . '</pre>';
                 if ( ! empty( $result['sources'] ) ) {
@@ -396,14 +396,14 @@ final class TZSEM_Paid_AI_Workspace {
         }
         if ( $team ) {
             echo '<h2>' . esc_html__( 'Agent Teams', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
-            echo '<p>' . esc_html__( 'Start requests require the hosted team grant. Manage schedules, approvals and pause or stop in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            echo '<p>' . esc_html__( 'Start requests require the hosted team grant. Manage schedules, approvals and pause or stop in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
             $recent = self::recent_team_request();
             if ( null !== $recent ) {
                 echo '<p>' . esc_html__( 'Saved recovery request ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $recent['request_id'] ) . '</code></p>';
                 if ( '' !== $recent['run_id'] ) {
                     echo '<p>' . esc_html__( 'Last confirmed run ID:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $recent['run_id'] ) . '</code></p>';
                 }
-                echo '<p>' . esc_html__( 'Check the existing request or run before starting another. Clearing this reference does not cancel work in Supercharged.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<p>' . esc_html__( 'Check the existing request or run before starting another. Clearing this reference does not cancel work in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
                 echo '<form method="post" action="' . esc_url( $url ) . '">';
                 wp_nonce_field( self::NONCE );
                 echo '<input type="hidden" name="request_id" value="' . esc_attr( $recent['request_id'] ) . '"><input type="hidden" name="recovery_token" value="' . esc_attr( $recent['token'] ) . '"><p><label><input type="checkbox" name="confirm_clear" value="1" required> ' . esc_html__( 'I have checked the existing request and understand clearing this reference does not cancel it.', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p><button class="button" name="tzsem_paid_operation" value="clear_recovery">' . esc_html__( 'Clear recovery reference', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';

@@ -24,6 +24,8 @@ require_once __DIR__ . '/class-tzsem-contract-projection.php';
 require_once __DIR__ . '/class-tzsem-booking-view.php';
 require_once __DIR__ . '/class-tzsem-booking-report-summary.php';
 require_once __DIR__ . '/class-tzsem-stored-data.php';
+require_once __DIR__ . '/class-tzsem-booking-uploads.php';
+require_once __DIR__ . '/class-tzsem-quote-request-share.php';
 
 final class TZSEM_Service_Contract_REST {
 
@@ -89,7 +91,8 @@ final class TZSEM_Service_Contract_REST {
 	 * return a minimal projection of each record.
 	 */
 	public static function executors() {
-		return array(
+		$quote_requests = class_exists( 'TZSEM_Quote_Request_Share' ) ? TZSEM_Quote_Request_Share::executors() : array();
+		return $quote_requests + array(
 			'capability.check'       => static function ( $env ) {
 				return array( 'op' => $env['op'], 'allowed' => true );
 			},

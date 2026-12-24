@@ -43,7 +43,7 @@ final class TZSEM_AI_Services {
 
     /**
      * Capability descriptors (levels, what each includes, remote services, disclosure text).
-     * Prices are the owner-approved Standard band (A$ per month, incl. GST): Assistant 29, Agent Team 99. Free stays null.
+     * Descriptor has no live prices; signed capability labels and wire IDs remain separate from target public segments and funding policy.
      *
      * @return array<string,mixed>
      */

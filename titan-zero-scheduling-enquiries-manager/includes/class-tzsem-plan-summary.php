@@ -37,7 +37,7 @@ final class TZSEM_Plan_Summary {
         $na    = __( 'Not available yet. This detail has not been confirmed for this site.', 'titan-zero-scheduling-enquiries-manager' );
         $rows  = array();
 
-        $rows[] = self::row( 'plan', __( 'Plan', 'titan-zero-scheduling-enquiries-manager' ), self::plan_name( $paid ? $level : TZSEM_AI_Services::LEVEL_FREE ), true );
+        $rows[] = self::row( 'plan', __( 'Signed capability', 'titan-zero-scheduling-enquiries-manager' ), self::plan_name( $paid ? $level : TZSEM_AI_Services::LEVEL_FREE ), true );
 
         if ( ! $paid ) {
             if ( $cached_paid ) {
@@ -47,10 +47,10 @@ final class TZSEM_Plan_Summary {
             }
             $rows[] = self::row( 'included', __( 'Included', 'titan-zero-scheduling-enquiries-manager' ),
                 __( 'Bookings, enquiries, customers, calendars, approved FAQ answers and Smart Tasks remain available locally without a subscription or hosted AI usage. Local records and receipts are separate from hosted AI metering.', 'titan-zero-scheduling-enquiries-manager' ), true );
-            $rows[] = self::row( 'paid_plans', __( 'Paid plans', 'titan-zero-scheduling-enquiries-manager' ),
+            $rows[] = self::row( 'paid_plans', __( 'Hosted capabilities', 'titan-zero-scheduling-enquiries-manager' ),
                 $paired
-                    ? __( 'This site is connected to Titan Zero. A paid plan shows here once Titan Zero confirms it.', 'titan-zero-scheduling-enquiries-manager' )
-                    : __( 'Assistant and Agent Team are optional and run in Titan Zero. Connect this site below if you subscribe.', 'titan-zero-scheduling-enquiries-manager' ), true );
+                    ? __( 'This site is connected to Titan Zero. A hosted capability appears here once Titan Zero confirms it.', 'titan-zero-scheduling-enquiries-manager' )
+                    : __( 'Assistant and Agent Team are optional hosted capabilities, not separate subscriptions. Connect this site only when you are ready to use verified hosted access.', 'titan-zero-scheduling-enquiries-manager' ), true );
             return $rows;
         }
 

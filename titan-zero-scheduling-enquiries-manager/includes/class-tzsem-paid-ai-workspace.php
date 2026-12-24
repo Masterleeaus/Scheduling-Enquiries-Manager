@@ -147,7 +147,7 @@ final class TZSEM_Paid_AI_Workspace {
             case 'consent_required':
                 return __( 'Off. Hosted processing consent is not recorded for this site. Give consent in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'plan_unverified':
-                return __( 'Off. There is no current signed plan from Titan Zero for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
+                return __( 'Off. There is no current signed capability from Titan Zero for this site. It may have expired, been withdrawn or not been checked yet. Check the plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'scope_missing':
                 return __( 'Off. This site has not granted the data permissions this service needs. Grant them in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'team_paused':
@@ -155,7 +155,7 @@ final class TZSEM_Paid_AI_Workspace {
             case 'plan_inactive':
                 return __( 'Off. The signed plan is not active for this service. Review the hosted plan in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             case 'plan_excludes':
-                return $team ? __( 'Not included. The current signed plan does not include Agent Teams.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Not included. The current signed plan does not include the Assistant.', 'titan-zero-scheduling-enquiries-manager' );
+                return $team ? __( 'Not included. The current signed capability does not include Agent Teams.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Not included. The current signed capability does not include the Assistant.', 'titan-zero-scheduling-enquiries-manager' );
             case 'company_unresolved':
                 return __( 'Off. The Titan Zero company for this site could not be confirmed. Check the pairing in Intelligence.', 'titan-zero-scheduling-enquiries-manager' );
             default:
@@ -178,10 +178,10 @@ final class TZSEM_Paid_AI_Workspace {
             $label = 'quote_request' === $surface ? __( 'Open hosted quote assistance', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Open hosted booking follow-up', 'titan-zero-scheduling-enquiries-manager' );
             $description = __( 'Review the optional native workflow in your connected company. This link does not send local records.', 'titan-zero-scheduling-enquiries-manager' );
         } elseif ( 'plan_excludes' === $status ) {
-            $label = __( 'Compare optional Assistant and Team plans', 'titan-zero-scheduling-enquiries-manager' );
-            $description = 'quote_request' === $surface ? __( 'Local quote requests remain free. Creating and sending quotes is an optional hosted service in both paid plans.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Local booking management stays free. Native job and invoice follow-up is optional.', 'titan-zero-scheduling-enquiries-manager' );
+            $label = __( 'Review hosted capability levels', 'titan-zero-scheduling-enquiries-manager' );
+            $description = 'quote_request' === $surface ? __( 'Local quote requests remain free. Native quote creation and sending require a verified Titan Zero capability.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Local booking management stays free. Native job and invoice follow-up is optional.', 'titan-zero-scheduling-enquiries-manager' );
         } elseif ( 'not_connected' === $status && '' === (string) get_option( TZSEM_Central_Entitlements::SIGNATURE_OPTION, '' ) ) {
-            $label = __( 'Explore optional hosted plans and connection', 'titan-zero-scheduling-enquiries-manager' );
+            $label = __( 'Review hosted connection and capability information', 'titan-zero-scheduling-enquiries-manager' );
             $description = __( 'No subscription or account is required for local bookings and enquiries.', 'titan-zero-scheduling-enquiries-manager' );
         } else {
             $label = __( 'Review hosted service status in Intelligence', 'titan-zero-scheduling-enquiries-manager' );
@@ -324,7 +324,7 @@ final class TZSEM_Paid_AI_Workspace {
         $lines = array();
         if ( 'available' !== $assistant_status && $assistant_status === $team_status ) {
             $lines[] = __( 'Assistant and Agent Teams:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . ( 'plan_excludes' === $team_status
-                ? __( 'Not included. The current signed plan does not include the Assistant or Agent Teams.', 'titan-zero-scheduling-enquiries-manager' )
+                ? __( 'Not included. The current signed capability does not include the Assistant or Agent Teams.', 'titan-zero-scheduling-enquiries-manager' )
                 : self::status_text( 'agent.run', $team_status ) );
         } else {
             if ( 'available' !== $assistant_status ) { $lines[] = __( 'Assistant:', 'titan-zero-scheduling-enquiries-manager' ) . ' ' . self::status_text( 'assistant.turn', $assistant_status ); }
@@ -334,7 +334,7 @@ final class TZSEM_Paid_AI_Workspace {
             echo '<p class="notice notice-info tzsem-ai-availability">' . esc_html( $line ) . '</p>';
         }
         if ( self::can_manage() && in_array( 'plan_excludes', array( $assistant_status, $team_status ), true ) ) {
-            echo '<p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-ai-services#tzsem-hosted-levels' ) ) . '">' . esc_html__( 'Compare optional Assistant and Team plans', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+            echo '<p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=tzsem-ai-services#tzsem-hosted-levels' ) ) . '">' . esc_html__( 'Review hosted capability levels', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
         }
         if ( 'available' !== $team_status && 'no_permission' !== $team_status ) {
             echo '<p>' . esc_html__( 'Turning a service off on this site does not cancel Team work already started. Review, pause or stop earlier runs in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';

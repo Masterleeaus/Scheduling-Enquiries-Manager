@@ -9,8 +9,11 @@
  * Output: one line per check, "PASS|FAIL name -- detail". No live service is called.
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
-	echo "FAIL harness -- not running inside WordPress (use wp eval-file)\n";
+if ( ! defined( 'ABSPATH' ) || ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'DB_NAME' ) ||
+     ! preg_match( '/^(?:tzsem_rt_[A-Za-z0-9_]+|wp_fd_ci)$/D', DB_NAME ) || ! defined( 'DB_HOST' ) ||
+     ! preg_match( '/^(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?$/D', DB_HOST ) ||
+     ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( '127.0.0.1', 'localhost' ), true ) ) {
+	echo "FAIL harness -- disposable loopback WP-CLI site required\n";
 	exit( 1 );
 }
 
@@ -31,6 +34,10 @@ if ( ! is_readable( $tzsem_inc . 'class-tzsem-setup-page.php' ) ) {
 require_once $tzsem_inc . 'class-tzsem-setup-checklist.php';
 require_once $tzsem_inc . 'class-tzsem-setup-page.php';
 
+$sp_user_before = get_current_user_id();
+$sp_missing = new stdClass();
+$sp_options_before = array();
+foreach ( array( TZSEM_Setup_Checklist::CONSENT_OPTION, TZSEM_Setup_Checklist::PROGRESS_OPTION, TZSEM_Setup_Checklist::MANUAL_OPTION, TZSEM_Setup_Checklist::DISCOVERY_OPTION ) as $sp_option ) { $sp_options_before[$sp_option] = get_option( $sp_option, $sp_missing ); }
 wp_set_current_user( 1 );
 delete_option( TZSEM_Setup_Checklist::CONSENT_OPTION );
 delete_option( TZSEM_Setup_Checklist::PROGRESS_OPTION );
@@ -50,7 +57,7 @@ tzsem_sp_ok( 'setup-page: operating hours is marked as self-reported', false !==
 // Issue #558: a save shows a readable message, never the raw result code; an unknown code shows nothing.
 $_GET['tzsem_setup_notice'] = 'progress_on';
 $sp_html = $sp_render();
-tzsem_sp_ok( 'setup-page: a save shows a readable message', false !== strpos( $sp_html, 'Progress records are on. Steps are recorded on this site only.' ) && false === strpos( $sp_html, '<p>progress_on</p>' ) );
+tzsem_sp_ok( 'setup-page: forged progress-on notice cannot claim success while recording is off', false !== strpos( $sp_html, 'notice-error' ) && false === strpos( $sp_html, 'Progress records are on. Steps are recorded on this site only.' ) && false === strpos( $sp_html, '<p>progress_on</p>' ) );
 $_GET['tzsem_setup_notice'] = 'bad_request';
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: a refused request shows an error message', false !== strpos( $sp_html, 'notice-error' ) && false !== strpos( $sp_html, 'Nothing was changed.' ) );
@@ -121,6 +128,52 @@ tzsem_sp_ok( 'setup-page: measures are hidden while progress records are off', f
 update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, true, false );
 $sp_html = $sp_render();
 tzsem_sp_ok( 'setup-page: measures show with consent and a record', false !== strpos( $sp_html, 'Setup measures for this site' ) && false !== strpos( $sp_html, 'Setup completion:' ) );
+// Real consent form actions, including readback failure and same-connection competing renderer.
+$sp_before_super = array( $_POST, $_GET, $_REQUEST, $_SERVER['REQUEST_METHOD'] ?? null );
+$sp_die = static function() { return static function($message,$title='',$args=array()) { throw new RuntimeException('die:'.(int)($args['response']??403)); }; };
+$sp_redirect = static function($url) { throw new RuntimeException('redirect:'.(string)$url); };
+$sp_run = static function($method,$post,$query=array()) { $_SERVER['REQUEST_METHOD']=$method; $_POST=$post; $_GET=$query; $_REQUEST=array_merge($query,$post); try { TZSEM_Setup_Page::handle_consent(); return 'returned'; } catch(RuntimeException $e) { return $e->getMessage(); } };
+$sp_nonce = wp_create_nonce('tzsem_setup_consent');
+$sp_request = static function($action)use($sp_nonce){return array('_wpnonce'=>$sp_nonce,'progress'=>$action);};
+add_filter('wp_die_handler',$sp_die,PHP_INT_MAX);add_filter('wp_redirect',$sp_redirect,PHP_INT_MIN);
+try {
+    foreach(array('GET',"POST\n",array('POST')) as $method) { tzsem_sp_ok('setup-page: non-POST clear denied', 'die:405'===$sp_run($method,$sp_request('clear'))); }
+    tzsem_sp_ok('setup-page: query nonce cannot clear', 'die:403'===$sp_run('POST',array('progress'=>'clear'),array('_wpnonce'=>$sp_nonce)));
+    tzsem_sp_ok('setup-page: malformed action rejected without mutation', false!==strpos($sp_run('POST',$sp_request("clear\n")),'bad_request') && $sp_first===(get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array())['hours']??-1));
+    tzsem_sp_ok('setup-page: consent-on clear explicitly states turn off and clear', false!==strpos($sp_render(),'Turn progress records off and clear the records'));
+    global $wpdb;
+    $sp_lock=TZSEM_Capacity_Lock::acquire($wpdb,get_current_blog_id(),0,'setup-progress');
+    tzsem_sp_ok('setup-page: fixture obtains actual site progress mutex',false!==$sp_lock);
+    if(false!==$sp_lock){try {
+        $held_record=get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array());
+        tzsem_sp_ok('setup-page: competing renderer cannot stamp while consent writer holds mutex', false!==strpos($sp_render(),'Current progress records could not be verified') && $held_record===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array()));
+        tzsem_sp_ok('setup-page: competing clear does not claim success', false!==strpos($sp_run('POST',$sp_request('clear')),'progress_unverified') && $held_record===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array()));
+    }finally{TZSEM_Capacity_Lock::release($wpdb,$sp_lock);}}
+    // Replace this precise prepared guarded UPDATE with a harmless zero-row query, not an option hook.
+    $block = static function($query) { return false!==strpos($query,'SET option_value=') && false!==strpos($query,'IS_USED_LOCK(') && false!==strpos($query,"'".TZSEM_Setup_Checklist::CONSENT_OPTION."'") ? 'SELECT 0 WHERE 1=0' : $query; };add_filter('query',$block,PHP_INT_MAX);
+    try { tzsem_sp_ok('setup-page: failed guarded disable retains record and reports failure',false!==strpos($sp_run('POST',$sp_request('clear')),'progress_unverified') && $sp_first===(get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array())['hours']??-1)); }
+    finally {remove_filter('query',$block,PHP_INT_MAX);}
+    tzsem_sp_ok('setup-page: actual off action preserves previous record', false!==strpos($sp_run('POST',$sp_request('off')),'progress_off') && $sp_first===(get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,array())['hours']??-1));
+    tzsem_sp_ok('setup-page: clear while off deletes stored history', false!==strpos($sp_run('POST',$sp_request('clear')),'progress_cleared') && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false));
+    tzsem_sp_ok('setup-page: restart after clear still shows completed checklist without stamps', false!==strpos($sp_render(),'Operating hours</strong>: Done') && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false));
+    // WordPress legacy boolean false can persist as an empty string, not an absent option.
+    update_option(TZSEM_Setup_Checklist::CONSENT_OPTION,false,false);
+    $legacy=$wpdb->get_row($wpdb->prepare('SELECT option_value FROM %i WHERE option_name=%s',$wpdb->options,TZSEM_Setup_Checklist::CONSENT_OPTION));
+    tzsem_sp_ok('setup-page: legacy empty consent row is not mistaken for absent',is_object($legacy)&&''===$legacy->option_value&&false!==strpos($sp_run('POST',$sp_request('on')),'progress_on'));
+    tzsem_sp_ok('setup-page: explicit opt-in can start new local progress', false!==strpos($sp_render(),'Setup measures for this site'));
+    tzsem_sp_ok('setup-page: clear while on first disables recording and deletes persisted bytes', false!==strpos($sp_run('POST',$sp_request('clear')),'progress_cleared') && '0'===get_option(TZSEM_Setup_Checklist::CONSENT_OPTION) && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false));
+    $_GET['tzsem_setup_notice']='progress_cleared';
+    $sp_html=$sp_render();
+    tzsem_sp_ok('setup-page: real clear redirect and second render do not recreate history',false!==strpos($sp_html,'Progress recording is off and the saved records are cleared.') && false===strpos($sp_html,'Setup measures for this site') && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false) && false!==strpos($sp_render(),'Operating hours</strong>: Done') && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false));
+    update_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,'synthetic-unreadable-history',false);
+    tzsem_sp_ok('setup-page: malformed saved history never gets overwritten or measured and remains clearable',false!==strpos($sp_run('POST',$sp_request('on')),'progress_on') && false!==strpos($sp_render(),'Saved progress history could not be read.') && false!==strpos($sp_render(),'Turn progress records off and clear the records') && 'synthetic-unreadable-history'===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION));
+    foreach(array(serialize(array('hours'=>1)).'junk','a:2:{s:5:"hours";i:1;s:5:"hours";i:2;}') as $noncanonical){
+        $wpdb->update($wpdb->options,array('option_value'=>$noncanonical),array('option_name'=>TZSEM_Setup_Checklist::PROGRESS_OPTION),array('%s'),array('%s'));
+        $sp_html=$sp_render();$raw=$wpdb->get_row($wpdb->prepare('SELECT option_value FROM %i WHERE option_name=%s',$wpdb->options,TZSEM_Setup_Checklist::PROGRESS_OPTION));
+        tzsem_sp_ok('setup-page: noncanonical array bytes retained until explicit clear',false!==strpos($sp_html,'Saved progress history could not be read.')&&false===strpos($sp_html,'Setup measures for this site')&&is_object($raw)&&$noncanonical===$raw->option_value);
+    }
+    tzsem_sp_ok('setup-page: explicit clear removes unreadable legacy history',false!==strpos($sp_run('POST',$sp_request('clear')),'progress_cleared') && false===get_option(TZSEM_Setup_Checklist::PROGRESS_OPTION,false));
+} finally {remove_filter('wp_redirect',$sp_redirect,PHP_INT_MIN);remove_filter('wp_die_handler',$sp_die,PHP_INT_MAX);list($_POST,$_GET,$_REQUEST,$sp_method)=$sp_before_super;if(null===$sp_method)unset($_SERVER['REQUEST_METHOD']);else $_SERVER['REQUEST_METHOD']=$sp_method;}
 update_option( TZSEM_Setup_Checklist::CONSENT_OPTION, false, false );
 
 // 3c. The AI-guided setup is reachable from this screen (#450 T3, deferred to #533). The wizard is a hidden admin page,
@@ -205,11 +258,12 @@ if ( $sp_company > 0 ) {
 	}
 }
 
-// Clean up.
-delete_option( TZSEM_Setup_Checklist::CONSENT_OPTION );
-delete_option( TZSEM_Setup_Checklist::PROGRESS_OPTION );
-delete_option( TZSEM_Setup_Checklist::MANUAL_OPTION );
-delete_option( TZSEM_Setup_Checklist::DISCOVERY_OPTION );
+// Restore the fixture site's option snapshots, including absence, and original WP-CLI user.
+foreach ( $sp_options_before as $sp_option => $sp_value ) {
+    if ( $sp_value === $sp_missing ) { delete_option( $sp_option ); }
+    else { update_option( $sp_option, $sp_value, false ); }
+}
+wp_set_current_user( $sp_user_before );
 
 echo 'Summary (setup-page-runtime): ' . (int) $GLOBALS['tzsem_sp']['PASS'] . ' passed, ' . (int) $GLOBALS['tzsem_sp']['FAIL'] . " failed\n";
 exit( (int) $GLOBALS['tzsem_sp']['FAIL'] > 0 ? 1 : 0 );

@@ -1,6 +1,6 @@
 <?php
 /**
- * Atomic fixed-window rate limit for public, unauthenticated entry points.
+ * Atomic fixed-window (or explicit inactivity-window) rate limit for public, unauthenticated entry points.
  *
  * Each key is one wp_options row (autoload 'no') holding "<window_end>:<count>". Every decision is a single
  * conditional SQL statement, so two concurrent requests cannot both pass a check that was read before either
@@ -30,6 +30,15 @@ final class TZSEM_Rate_Limit {
      * @return bool
      */
     public static function allow( $key, $limit, $window, $now = null ) {
+        return self::claim( $key, $limit, $window, $now, false );
+    }
+
+    /** Accepted hits extend the same window; denied hits never extend it. Use a separate caller key from allow(). */
+    public static function allow_inactivity( $key, $limit, $window, $now = null ) {
+        return self::claim( $key, $limit, $window, $now, true );
+    }
+
+    private static function claim( $key, $limit, $window, $now, $refresh ) {
         global $wpdb;
         if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) { return false; }
         $limit  = max( 1, (int) $limit );
@@ -54,13 +63,27 @@ final class TZSEM_Rate_Limit {
             }
 
             // 2. Row exists in its window and below the limit: count this hit. The WHERE clause is the check.
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
-            $counted = $wpdb->query( $wpdb->prepare(
-                "UPDATE {$wpdb->options} SET option_value = CONCAT(SUBSTRING_INDEX(option_value, ':', 1), ':', CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) + 1) WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) > %d AND CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) < %d",
-                $name,
-                $now,
-                $limit
-            ) );
+            // The dedicated inactivity mode extends expiry only in the same successful UPDATE. GREATEST
+            // prevents a delayed request's older clock sample from shortening another accepted hit's expiry.
+            if ( $refresh ) {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic counter and accepted-hit expiry cannot be cached; all identifier/value parameters are prepared.
+                $counted = $wpdb->query( $wpdb->prepare(
+                    "UPDATE %i SET option_value = CONCAT(GREATEST(CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED), %d), ':', CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) + 1) WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) > %d AND CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) < %d",
+                    $wpdb->options,
+                    $now + $window,
+                    $name,
+                    $now,
+                    $limit
+                ) );
+            } else {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
+                $counted = $wpdb->query( $wpdb->prepare(
+                    "UPDATE {$wpdb->options} SET option_value = CONCAT(SUBSTRING_INDEX(option_value, ':', 1), ':', CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) + 1) WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) > %d AND CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) < %d",
+                    $name,
+                    $now,
+                    $limit
+                ) );
+            }
             if ( false === $counted ) { return false; }
             self::flush( $name );
             if ( 1 === (int) $counted ) { return true; }

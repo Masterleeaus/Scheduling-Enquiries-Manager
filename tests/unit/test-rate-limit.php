@@ -20,6 +20,21 @@ function tzsem_test_rate_limit() {
 	for ( $i = 0; $i < 4; $i++ ) { $got[] = $R::allow( $k, 3, 60, $t ); }
 	tzsem_assert_same( array( true, true, true, false ), $got, 'limit of 3 allows three hits then refuses the fourth' );
 
+    // Inactivity mode preserves the public portal's existing accepted-hit expiry semantics.
+    $ip = 'portal-ip-inactivity';
+    $name = $R::option_name( $ip );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t ), 'inactivity first hit starts window' );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t + 500 ), 'staggered accepted hit extends expiry' );
+    tzsem_assert_same( ( $t + 1100 ) . ':2', $GLOBALS['wpdb']->rows[$name], 'second hit extends exact persisted deadline' );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t + 450 ), 'delayed earlier request may still claim an available slot' );
+    tzsem_assert_same( ( $t + 1100 ) . ':3', $GLOBALS['wpdb']->rows[$name], 'delayed request cannot shorten newer deadline' );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t + 700 ), 'past first deadline remains in inactivity window' );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t + 800 ), 'fifth accepted hit succeeds' );
+    tzsem_assert( ! $R::allow_inactivity( $ip, 5, 600, $t + 1399 ), 'sixth hit refused immediately before inactivity expiry' );
+    tzsem_assert_same( ( $t + 1400 ) . ':5', $GLOBALS['wpdb']->rows[$name], 'denied hit does not extend inactivity expiry' );
+    tzsem_assert( $R::allow_inactivity( $ip, 5, 600, $t + 1400 ), 'expiry at last accepted hit plus window resets cap' );
+    tzsem_assert_same( ( $t + 2000 ) . ':1', $GLOBALS['wpdb']->rows[$name], 'new window starts with one hit' );
+
 	// Another key has its own count.
 	tzsem_assert( $R::allow( 'visitor-b', 3, 60, $t ), 'a second key is not limited by the first' );
 

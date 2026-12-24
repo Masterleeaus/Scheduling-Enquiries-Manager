@@ -44,13 +44,15 @@ final class TZ_Fake_Rate_Limit_Wpdb {
 
 		if ( 0 === strpos( $sql, 'UPDATE' ) && false !== strpos( $sql, 'CONCAT(' ) ) {
 			// Count one hit: row in window (window_end > now) and below the limit.
-			$name = $a[0];
-			$now  = (int) $a[1];
-			$max  = (int) $a[2];
+			$refresh = false !== strpos( $sql, 'GREATEST(' );
+            $name = $a[ $refresh ? 2 : 0 ];
+            $now  = (int) $a[ $refresh ? 3 : 1 ];
+            $max  = (int) $a[ $refresh ? 4 : 2 ];
 			if ( ! isset( $this->rows[ $name ] ) ) { return 0; }
 			$value = $this->rows[ $name ];
 			if ( self::head( $value ) <= $now || self::count_of( $value ) >= $max ) { return 0; }
-			$this->rows[ $name ] = self::head( $value ) . ':' . ( self::count_of( $value ) + 1 );
+			$end = $refresh ? max( self::head( $value ), (int) $a[1] ) : self::head( $value );
+            $this->rows[ $name ] = $end . ':' . ( self::count_of( $value ) + 1 );
 			return 1;
 		}
 

@@ -94,7 +94,7 @@ No. Uninstalling clears the plugin's scheduled tasks and keeps your bookings and
 
 = Can I upgrade from an earlier plugin? =
 
-Controlled migration from Titan Zero Trades Front Desk 3.0.128 to 3.1.0 has been tested with retained data on fresh disposable copies, including rollback. Back up your site and verify your installed plugin version and folder before deciding how to install; this is not a promise of a WordPress automatic update across different slugs. Appointment Hour Booking and unrelated forks have no automatic import tool. Do not overwrite them or delete their original records.
+Controlled migration from the supported 3.0.128 legacy predecessor package to 3.1.0 has been tested with retained data on fresh disposable copies, including rollback. Back up your site and verify your installed plugin version and folder before deciding how to install; this is not a promise of a WordPress automatic update across different slugs. Appointment Hour Booking and unrelated forks have no automatic import tool. Do not overwrite them or delete their original records.
 
 = Can I accept booking photos? =
 

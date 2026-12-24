@@ -29,8 +29,8 @@
       ],
       "remote_consent_required": true,
       "price": null,
-      "price_note": "See commercial_catalogue; billing not activated",
-      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for customer-funded AI (BYOK); per-request domain/field limits; no included AI calls; non-voice communications are customer-funded",
+      "price_note": "Signed capability only; not a separately priced subscription",
+      "usage_model": "Managed funding when approved and configured, or explicitly selected customer-funded AI (BYOK); both require an owner-set monthly company AI budget and per-request domain/field limits; managed funding also requires an approved internal ceiling; no AI calls or usage credits are included; non-voice communications are customer-funded",
       "disclosure": "Conversations and drafts are processed by Titan-hosted AI. Owner approves customer-facing replies."
     },
     "agent_team": {
@@ -49,35 +49,38 @@
       ],
       "remote_consent_required": true,
       "price": null,
-      "price_note": "See commercial_catalogue; billing not activated",
-      "usage_model": "Pooled logical quotas; owner-set monthly company AI budget required for customer-funded AI (BYOK); per-request domain/field limits; no included AI calls; non-voice communications are customer-funded",
+      "price_note": "Signed capability only; not a separately priced subscription",
+      "usage_model": "Managed funding when approved and configured, or explicitly selected customer-funded AI (BYOK); both require an owner-set monthly company AI budget and per-request domain/field limits; managed funding also requires an approved internal ceiling; no AI calls or usage credits are included; non-voice communications are customer-funded",
       "disclosure": "Agents act within owner-set scopes and approvals, with signed receipts. Plugin-origin phone, voice and missed-call automation excluded."
     }
   },
   "commercial_catalogue": {
     "currency": "AUD",
-    "status": "approved target; monthly customer-funded AI only; checkout and GST verification pending; sales gated closed",
-    "default_ai_funding": "byok",
+    "status": "target packaging only; no approved live price, checkout or sales activation",
+    "one_company_subscription": true,
+    "public_segments": [
+      "Free — Smart Tasks",
+      "Solo Operator",
+      "Small Team",
+      "Large Team",
+      "Multi-Location / Multi-Site"
+    ],
+    "default_ai_funding": null,
+    "intended_default_ai_funding": "managed",
+    "funding_modes": [
+      "managed",
+      "byok"
+    ],
     "communications_funding": "customer_direct",
-    "plans": {
-      "assistant": {
-        "byok": {
-          "monthly": 79
-        }
-      },
-      "agent_team": {
-        "byok": {
-          "monthly": 199
-        }
-      }
-    },
     "ai_budget_policy": {
       "authority": "Titan Zero",
       "monthly_business_budget_required": true,
       "owner_controls_budget": true,
       "applies_to": [
+        "managed",
         "byok"
       ],
+      "managed_internal_ceiling_required": true,
       "byok_fixed_titan_plan_ceiling": false,
       "per_request_domain_field_token_limits": true,
       "exceptions_cannot_bypass_monthly_budget": true,

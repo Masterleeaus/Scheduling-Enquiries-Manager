@@ -126,7 +126,7 @@ foreach ( $steps as $step ) {
     check( $name . ': local data untouched by the page', $GLOBALS['tz_opts']['tzsem_local_probe'] === $local_probe );
     check( $name . ': resolver agrees with the rendered level', S::resolve( $payload, 1, $now )['level'] === $level );
     $comparison = in_array( $reason, array( 'active', 'no_known_entitlement', 'no_entitlement' ), true ) && 'agent_team' !== $level;
-    check( $name . ': owner comparison CTA only when a plan upgrade is relevant', $comparison === ( false !== strpos( $html, 'Compare optional Assistant and Team plans' ) ) );
+    check( $name . ': local capability comparison only for appropriate entitlement states', $comparison === ( false !== strpos( $html, 'Review hosted capability levels' ) ) );
 }
 
 // Downgrade keeps the paid-level label off the Free screen after the handler runs in a child process.

@@ -60,3 +60,10 @@ The rename of js/tzsemform-pro-*.jquery.js to js/tzsemform-core-*.jquery.js is r
 ## Licence and credit
 
 Inherited code remains under GPLv2. LICENSE.txt is the unmodified GNU General Public License, version 2. THIRD-PARTY-NOTICES.txt lists the third-party libraries and the changes to inherited files. The upstream author credit is in readme.txt, Credits.
+
+## 2026-12-24 current package note
+
+The historical jQuery.stringify helper and its embedded executable duplicates were retired. The
+current package uses the independently written form-model data projection js/tzsem-form-json.js
+and native JSON.stringify. Original package provenance, earlier comparisons and attributions above
+remain historical evidence, including the uncertainty recorded in THIRD-PARTY-NOTICES.txt section 6.

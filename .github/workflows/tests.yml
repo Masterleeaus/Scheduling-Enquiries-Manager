@@ -178,6 +178,10 @@ jobs:
           php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/clean-install-ai-check.php"
       - name: Start web server
         run: |
+          # This disposable fixture exercises cron/queue workers explicitly. Do not let a
+          # parallel page-triggered WP-Cron consume a staged event before its fault-injection test.
+          php "$WP_CLI" --allow-root --path="$WP_DIR" config set DISABLE_WP_CRON true --raw
+          php "$WP_CLI" --allow-root --path="$WP_DIR" --skip-plugins --skip-themes eval 'if ( ! defined( "DISABLE_WP_CRON" ) || true !== DISABLE_WP_CRON ) { exit(1); }'
           (PHP_CLI_SERVER_WORKERS=8 nohup php -S localhost:$WP_PORT -t "$WP_DIR" > server.log 2>&1 &)
           for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w "%{http_code}" $WP_URL/ || true); [ "$code" = "200" ] && break; sleep 1; done
           test "$code" = "200"
@@ -255,6 +259,14 @@ jobs:
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash oversell-http-tests.sh 2>&1 | tee -a "$LOG"
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash customer-cancel-http-tests.sh 2>&1 | tee -a "$LOG"
           B="$WP_URL" WP_ROOT="$WP_DIR" WP_CLI="php $WP_CLI" bash customer-reschedule-http-tests.sh 2>&1 | tee -a "$LOG"
+          test -r "$GITHUB_WORKSPACE/server.log"
+          CRON_LOGS=("$GITHUB_WORKSPACE/server.log")
+          if [ -e "$GITHUB_WORKSPACE/server-http.log" ]; then
+            test -r "$GITHUB_WORKSPACE/server-http.log"
+            CRON_LOGS+=("$GITHUB_WORKSPACE/server-http.log")
+          fi
+          if grep -Fq 'POST /wp-cron.php?doing_wp_cron=' "${CRON_LOGS[@]}"; then echo "FAIL unsolicited background WP-Cron in deterministic HTTP fixture"; exit 1; fi
+          echo "PASS deterministic HTTP fixture had no unsolicited background WP-Cron"
           if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           for check in 'A18 the first booking for a free slot is stored' 'A18 a second booking for a full slot is refused' 'A18 a different free slot is still bookable' 'B13 the customer event is dispatched from the outbox' 'B13 replayed confirmation is refused' 'R7 both reschedule events are dispatched' 'R6 completed view shows the change is saved'; do
             grep -q "^PASS $check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }

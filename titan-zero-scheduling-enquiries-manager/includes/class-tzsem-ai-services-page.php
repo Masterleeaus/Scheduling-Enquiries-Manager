@@ -139,7 +139,7 @@ final class TZSEM_AI_Services_Page {
         if ( ! TZSEM_Paid_AI_Workspace::can_manage() ) {
             wp_die( esc_html__( 'Site administrator access is required to check the plan.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
-        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+        if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
             wp_die( esc_html__( 'Submit the plan check form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
         }
         // Read the nonce from the POST body only, not a bookmark or query string.
@@ -855,7 +855,7 @@ final class TZSEM_AI_Services_Page {
         if ( ! TZSEM_Paid_AI_Workspace::can_manage() ) {
             wp_die( esc_html__( 'Site administrator access is required to change hosted AI settings.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
         }
-        if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+        if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false ) ) {
             wp_die( esc_html__( 'Submit the hosted AI settings form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
         }
         $nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.

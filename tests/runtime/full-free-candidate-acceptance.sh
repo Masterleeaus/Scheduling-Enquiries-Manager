@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opt-in, private disposable installed-ZIP acceptance. Never run against a live WP site.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; printf "FAIL full Free acceptance line %s (exit %s)\n" "$LINENO" "$rc" >&2; exit "$rc"' ERR
 umask 077
 : "${TZSEM_FULL_FREE_ACCEPTANCE:?}" "${TZSEM_FULL_MYSQL_DEFAULTS:?}" "${TZSEM_FULL_SOURCE_SHA:?}" "${TZSEM_FULL_STAGE_ROOT:?}" "${TZSEM_OUTER_UTS:?}" "${TZSEM_OUTER_NET:?}" "${CANDIDATE_ZIP:?}" "${CANDIDATE_ZIP_SHA:?}" "${CANDIDATE_STAGE:?}" "${WP_ROOT:?}" "${WP_CLI:?}"
 [[ "$TZSEM_FULL_FREE_ACCEPTANCE" = 1 && "$TZSEM_FULL_SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$CANDIDATE_STAGE" =~ ^(fresh|upgraded)$ && "$CANDIDATE_ZIP_SHA" =~ ^[a-f0-9]{64}$ ]]
@@ -8,7 +9,7 @@ umask 077
 [[ "$(hostname)" = tzsem-fixture.test ]]
 # The private runner creates only a same-namespace veth sink pair; all
 # non-loopback IP output is denied and counted for both protocol families.
-ip -j link show | python3 -c 'import json,sys; d={x["ifname"]:x for x in json.load(sys.stdin)}; sys.exit(0 if set(d)=={"lo","tzsink","tzpeer"} and d["tzsink"].get("link_index")==d["tzpeer"]["ifindex"] and d["tzpeer"].get("link_index")==d["tzsink"]["ifindex"] and not any("link_netnsid" in d[n] for n in ("tzsink","tzpeer")) else 1)'
+ip -j -d link show | python3 -c 'import json,sys; d={x["ifname"]:x for x in json.load(sys.stdin)}; pair=(("tzsink","tzpeer"),("tzpeer","tzsink")); ok=set(d)=={"lo","tzsink","tzpeer"} and all(d[n].get("linkinfo",{}).get("info_kind")=="veth" and "link_netnsid" not in d[n] and ("link" in d[n] or "link_index" in d[n]) and d[n].get("link",p)==p and d[n].get("link_index",d[p]["ifindex"])==d[p]["ifindex"] for n,p in pair); sys.exit(0 if ok else 1)'
 for firewall in iptables ip6tables; do
   "$firewall" -C OUTPUT ! -o lo -j TZSEM_SCOPE
   "$firewall" -C TZSEM_SCOPE -j REJECT

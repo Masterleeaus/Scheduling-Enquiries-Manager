@@ -435,8 +435,8 @@ final class TZSEM_Booking_Uploads {
     }
 
     public static function handle_reconcile() {
-        $post = 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' );
-        $request = $post ? $_POST : $_GET;
+        $post = 'POST' === ( isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false );
+        $request = $post ? $_POST : $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- each value is sanitized below and the nonce is verified before anything is read or changed.
         $id = isset( $request['booking'] ) && is_scalar( $request['booking'] ) ? sanitize_text_field( wp_unslash( (string) $request['booking'] ) ) : '';
         $nonce = isset( $request['_wpnonce'] ) && is_string( $request['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $request['_wpnonce'] ) ) : '';
         // Reject untrusted direct entry before the scoped helper revalidates the same authority.

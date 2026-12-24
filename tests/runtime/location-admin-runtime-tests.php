@@ -261,6 +261,20 @@ $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = array( 'mode' => 'disable', 'rule_
 $q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
 tzsem_la_ok( 'policy-bulk: POST with query-only nonce is refused', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ) );
 unset( $_GET['_wpnonce'] ); tzsem_la_clear_post();
+foreach ( array( 'P<b></b>OST', ' POST ', 'post', array( 'POST' ) ) as $method ) {
+	tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ) ) );
+	$_SERVER['REQUEST_METHOD'] = $method;
+	$q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
+	tzsem_la_ok( 'policy-bulk: malformed method is refused', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ) );
+	tzsem_la_clear_post();
+}
+foreach ( array( 'disab!le', 'DISABLE', ' disable ', 'ena!ble', 'ENABLE', ' enable ', array( 'disable' ) ) as $mode ) {
+	tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => $mode, 'rule_ids' => array( 'pr-1', 'pr-2' ) ) );
+	$q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
+	tzsem_la_ok( 'policy-bulk: malformed mode is refused', 'unknown_mode' === ( $q['tzsem_location_notice'] ?? '' ) && true === $enabled_of( $co, 'pr-1' ) && false === $enabled_of( $co, 'pr-2' ) );
+	tzsem_la_clear_post();
+}
+
 tzsem_la_post( 'tzsem_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1', array( 'pr-2' ) ) ) );
 $q = tzsem_la_run( array( $PA, 'handle_bulk' ) );
 tzsem_la_ok( 'policy-bulk: valid plus nested id refuses the entire batch', 'policy_refused_invalid_bulk_rule_id' === ( $q['tzsem_location_notice'] ?? '' ) && true === $enabled_of( $co, 'pr-1' ) );

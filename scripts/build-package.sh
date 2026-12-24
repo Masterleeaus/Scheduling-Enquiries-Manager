@@ -9,7 +9,8 @@
 # Reproducibility: the archive itself is written by tools/release/build-zip.sh, the builder CI
 # installs, browser-tests and Plugin-Checks, so both scripts give the same archive, byte for
 # byte. Entries are sorted with LC_ALL=C, zip is run with -X -D (no extra attributes, no
-# directory entries), and every mtime is set to SOURCE_DATE_EPOCH, which defaults to
+# directory entries), ZIP timestamps are UTC in the shared builder, and every mtime is
+# set to SOURCE_DATE_EPOCH, which defaults to
 # 2026-01-01T00:00:00Z (the builder's fixed default), not the commit time.
 set -euo pipefail
 

@@ -219,10 +219,10 @@ foreach ( array( 'revoked', 'expired', 'over_budget', 'paused_agents', 'grace_in
     $GLOBALS['plan_reason'] = $reason;
     $assistant_status = paid_status( 'assistant.turn' );
     $team_status = paid_status( 'agent.run' );
-    paid_check( 'plan_excludes' !== $assistant_status && 'plan_excludes' !== $team_status && false === strpos( paid_notice( $assistant_status, $team_status ), 'Compare optional' ), 'no upsell when the plan is ' . $reason );
+    paid_check( 'plan_excludes' !== $assistant_status && 'plan_excludes' !== $team_status && false === strpos( paid_notice( $assistant_status, $team_status ), 'Review hosted capability levels' ), 'no upsell when the plan is ' . $reason );
     foreach ( array( 'quote_request', 'booking_followup' ) as $surface ) {
         $link = TZSEM_Paid_AI_Workspace::contextual_hosted_link( $surface );
-        paid_check( false !== strpos( $link, 'Review hosted service status in Intelligence' ) && false === strpos( $link, 'Compare optional' ), $surface . ' offers recovery rather than upgrade for ' . $reason );
+        paid_check( false !== strpos( $link, 'Review hosted service status in Intelligence' ) && false === strpos( $link, 'Review hosted capability levels' ), $surface . ' offers recovery rather than upgrade for ' . $reason );
     }
 }
 unset( $GLOBALS['plan_reason'] );
@@ -236,10 +236,10 @@ $html = paid_notice( 'consent_required', 'consent_required' );
 paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'Assistant and Agent Teams:' ), 'shared reason is shown once for both services' );
 $html = paid_notice( 'plan_excludes', 'plan_excludes' );
 paid_check( 1 === substr_count( $html, 'tzsem-ai-availability' ) && false !== strpos( $html, 'does not include the Assistant or Agent Teams' ), 'plan with neither service says so in one line' );
-paid_check( 1 === substr_count( $html, 'Compare optional Assistant and Team plans' ), 'both excluded has one comparison link' );
-paid_check( false === strpos( paid_notice( 'consent_required', 'consent_required' ), 'Compare optional' ), 'permission recovery does not upsell' );
+paid_check( 1 === substr_count( $html, 'Review hosted capability levels' ), 'both excluded has one comparison link' );
+paid_check( false === strpos( paid_notice( 'consent_required', 'consent_required' ), 'Review hosted capability levels' ), 'permission recovery does not upsell' );
 $GLOBALS['owner'] = false;
-paid_check( false === strpos( paid_notice( 'plan_excludes', 'plan_excludes' ), 'Compare optional' ), 'non-owner cannot see comparison upsell' );
+paid_check( false === strpos( paid_notice( 'plan_excludes', 'plan_excludes' ), 'Review hosted capability levels' ), 'non-owner cannot see comparison upsell' );
 $GLOBALS['owner'] = true;
 paid_check( '' === paid_notice( 'available', 'available' ), 'nothing extra when both services are ready' );
 $GLOBALS['level'] = 'assistant';
@@ -248,10 +248,10 @@ $html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' );
 paid_check( 1 === substr_count( $html, '<a ' ) && false !== strpos( $html, 'Open hosted quote assistance' ) && false === strpos( $html, 'site-test' ), 'paid quote context has a single local link with no site identifier' );
 $GLOBALS['level'] = 'free_ai';
 $html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' );
-paid_check( false !== strpos( $html, 'Local quote requests remain free' ) && false !== strpos( $html, 'Compare optional' ), 'verified Free comparison explicitly preserves quote requests' );
+paid_check( false !== strpos( $html, 'Local quote requests remain free' ) && false !== strpos( $html, 'Review hosted capability levels' ), 'verified Free comparison explicitly preserves quote requests' );
 $GLOBALS['status_override'] = array( 'consent' => false );
 $html = TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'booking_followup' );
-paid_check( false !== strpos( $html, 'Review hosted service status' ) && false === strpos( $html, 'Compare optional' ), 'consent loss directs recovery, not upgrade' );
+paid_check( false !== strpos( $html, 'Review hosted service status' ) && false === strpos( $html, 'Review hosted capability levels' ), 'consent loss directs recovery, not upgrade' );
 unset( $GLOBALS['status_override'] );
 $GLOBALS['owner'] = false;
 paid_check( '' === TZSEM_Paid_AI_Workspace::contextual_hosted_link( 'quote_request' ), 'staff cannot see contextual upgrade' );

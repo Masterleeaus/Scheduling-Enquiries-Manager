@@ -23,7 +23,7 @@ $html=$render();
 $ok('owner exact single local POST check and connection anchor; passive render zero transport',1===substr_count($html,'value="tzsem_central_check_plan"')&&false!==strpos($html,'Review connection settings')&&false!==strpos($html,'does not purchase or activate a subscription')&&0===count($requests));
 $staff=get_user_by('login','rtsub');$staff->add_cap('tz_sem_access');wp_set_current_user($staff->ID);
 $staffnonce=wp_create_nonce($P::CONNECTOR_NONCE);
-$ok('staff with plugin access sees no plan control or availability link',current_user_can('tz_sem_access')&&!current_user_can('manage_options')&&false===strpos($render(),'value="tzsem_central_check_plan"')&&false===strpos($render(),'Open Titan Zero to check service availability'));
+$ok('staff with plugin access sees no plan control or availability link',current_user_can('tz_sem_access')&&!current_user_can('manage_options')&&false===strpos($render(),'value="tzsem_central_check_plan"')&&false===strpos($render(),'Open Titan Zero to review plans and availability'));
 $ok('staff actual valid nonce POST denied before transport','die:403'===$call('POST',array('_wpnonce'=>$staffnonce))&&0===count($requests));
 wp_set_current_user(1);
 $ok('owner valid nonce GET denied','die:405'===$call('GET',array(),array('_wpnonce'=>$owner_nonce))&&0===count($requests));

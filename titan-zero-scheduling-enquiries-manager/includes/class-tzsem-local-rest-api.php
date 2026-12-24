@@ -8,13 +8,15 @@ require_once __DIR__ . '/class-tzsem-booking-view.php';
 require_once __DIR__ . '/class-tzsem-rest-request-guard.php';
 
 /**
- * Local REST API for owners and staff (issues #558 and #581): read the plugin's Free records and change the
+ * Local REST API for owners (issues #558 and #581): read the plugin's Free records and change the
  * status of a booking or an enquiry, from the site itself.
  *
- * Everything here is local. No route makes an outbound HTTP request, sends telemetry or needs a Titan Zero account.
+ * Management reads use local records only and do not call Titan Zero or send telemetry. Status mutations reuse existing
+ * local transactions, including configured notifications (mail/SMTP) and integration hooks; installation-specific
+ * plugins may perform their own external transport.
  * Authentication is WordPress's own: a logged-in cookie with an X-WP-Nonce (wp_rest) header, or an application
- * password. Reading needs tz_sem_access (administrators and the Titan Zero worker and manager roles). Changing a
- * status also needs manage_options.
+ * password. The metadata index needs tz_sem_access. Every record read and status write additionally needs
+ * manage_options until explicit location and entity grants can safely scope delegated staff access.
  *
  * Reads reuse the plugin's existing readers and projections (TZSEM_Booking_View, TZSEM_Stored_Data,
  * TZSEM_Local_Services, TZSEM_Resource_Admin::catalog(), TZSEM_Location_Store, TZSEM_Bookings, TZSEM_API). The
@@ -26,7 +28,7 @@ final class TZSEM_Local_REST_API {
     const REST_NAMESPACE = 'titan-zero-scheduling-enquiries-manager/v1';
     const BASE           = '/manage';
     const CAP_READ       = 'tz_sem_access';
-    const CAP_WRITE      = 'manage_options';
+    const CAP_ADMIN      = 'manage_options';
     const MAX_PER_PAGE   = 100;
     /** Booking rows read for one list request. A list that reaches it says so in the X-TZSEM-Scan-Truncated header. */
     const SCAN_LIMIT     = 5000;
@@ -41,21 +43,27 @@ final class TZSEM_Local_REST_API {
         if ( self::$registered || ! function_exists( 'add_action' ) ) { return; }
         self::$registered = true;
         add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
+        add_filter( 'rest_post_dispatch', array( __CLASS__, 'private_response_headers' ), 10, 3 );
     }
 
     /* ---------------------------------------------------------------
      * Permissions
      * ------------------------------------------------------------- */
 
-    /** Read access: a signed-in user with tz_sem_access, in a resolved company. */
+    /** Metadata-only index access for a signed-in user with tz_sem_access in a resolved company. */
     public static function can_read( $request = null ) {
         return function_exists( 'current_user_can' ) && is_user_logged_in() && current_user_can( self::CAP_READ ) &&
             class_exists( 'TZSEM_Scoped_Store' ) && TZSEM_Scoped_Store::company_id() > 0;
     }
 
-    /** Write access: read access plus manage_options. */
+    /** Company-wide data read access is owner/admin only until delegated entity grants are resolved. */
+    public static function can_data( $request = null ) {
+        return self::can_read( $request ) && current_user_can( self::CAP_ADMIN );
+    }
+
+    /** Status writes require the same owner/admin capability. */
     public static function can_write( $request = null ) {
-        return self::can_read( $request ) && current_user_can( self::CAP_WRITE );
+        return self::can_data( $request );
     }
 
     /* ---------------------------------------------------------------
@@ -63,11 +71,12 @@ final class TZSEM_Local_REST_API {
      * ------------------------------------------------------------- */
 
     /** Route table: path => array( methods, callback, permission, args, description ). Also feeds the index route. */
-    private static function definitions() {
+    public static function definitions() {
         $id = array(
             'id' => array(
                 'type' => 'integer', 'required' => true, 'minimum' => 1,
-                'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'absint',
+                'validate_callback' => 'rest_validate_request_arg',
+                'sanitize_callback' => array( __CLASS__, 'preserve_url_id' ),
             ),
         );
         $paging = array(
@@ -76,40 +85,45 @@ final class TZSEM_Local_REST_API {
         );
         return array(
             '' => array( 'GET', 'index', 'can_read', array(), 'This list of routes and what the current user may do.' ),
-            '/bookings' => array( 'GET', 'list_bookings', 'can_read', $paging + array(
+            '/bookings' => array( 'GET', 'list_bookings', 'can_data', $paging + array(
                 'status'      => self::enum_arg( self::BOOKING_STATUS_KEYS ),
                 'from'        => self::date_arg(),
                 'to'          => self::date_arg(),
                 'calendar_id' => self::int_arg( null, 1, PHP_INT_MAX ),
                 'search'      => self::text_arg( 100 ),
             ), 'Bookings, newest first.' ),
-            '/bookings/(?P<id>\d+)' => array( 'GET', 'get_booking', 'can_read', $id, 'One booking with its appointments.' ),
+            '/bookings/(?P<id>\d+)' => array( 'GET', 'get_booking', 'can_data', $id, 'One booking with its appointments.' ),
             '/bookings/(?P<id>\d+)/status' => array( 'POST', 'set_booking_status', 'can_write', $id + array(
                 'status' => array(
                     'type' => 'string', 'required' => true, 'minLength' => 1, 'maxLength' => 250,
                     'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'sanitize_text_field',
                 ),
             ), 'Set the status of every appointment in one booking.' ),
-            '/enquiries' => array( 'GET', 'list_enquiries', 'can_read', $paging + array(
+            '/enquiries' => array( 'GET', 'list_enquiries', 'can_data', $paging + array(
                 'status' => self::enum_arg( self::ENQUIRY_STATUSES ),
-            ), 'Enquiries, newest first.' ),
-            '/enquiries/(?P<id>\d+)' => array( 'GET', 'get_enquiry', 'can_read', $id, 'One enquiry.' ),
+                'include_spam' => array(
+                    'type' => 'boolean', 'default' => false,
+                    'validate_callback' => 'rest_validate_request_arg', 'sanitize_callback' => 'rest_sanitize_request_arg',
+                ),
+            ), 'Enquiries, newest first (held or confirmed spam excluded by default).' ),
+            '/enquiries/(?P<id>\d+)' => array( 'GET', 'get_enquiry', 'can_data', $id, 'One enquiry.' ),
             '/enquiries/(?P<id>\d+)/status' => array( 'POST', 'set_enquiry_status', 'can_write', $id + array(
                 'status' => self::enum_arg( self::ENQUIRY_STATUSES, true ),
             ), 'Set the status of one enquiry.' ),
-            '/customers' => array( 'GET', 'list_customers', 'can_read', $paging + array(
+            '/customers' => array( 'GET', 'list_customers', 'can_data', $paging + array(
                 'search' => self::text_arg( 100 ),
             ), 'Customers, newest first.' ),
-            '/customers/(?P<id>\d+)' => array( 'GET', 'get_customer', 'can_read', $id, 'One customer with their bookings.' ),
-            '/services' => array( 'GET', 'list_services', 'can_read', array(), 'Services that are not archived.' ),
-            '/workers' => array( 'GET', 'list_workers', 'can_read', array(
+            '/customers/(?P<id>\d+)' => array( 'GET', 'get_customer', 'can_data', $id, 'One customer with their bookings.' ),
+            '/services' => array( 'GET', 'list_services', 'can_data', $paging, 'Services that are not archived.' ),
+            '/workers' => array( 'GET', 'list_workers', 'can_data', array(
                 'kind' => self::enum_arg( array( 'provider', 'equipment', 'room' ) ),
             ), 'Workers, equipment and rooms from the Workers screen.' ),
-            '/locations' => array( 'GET', 'list_locations', 'can_read', array(
+            '/locations' => array( 'GET', 'list_locations', 'can_data', array(
                 'source' => self::enum_arg( array( 'catalog', 'registry' ), false, 'catalog' ),
             ), 'Locations from the Locations screen (catalog) or the location access registry.' ),
-            '/calendars' => array( 'GET', 'list_calendars', 'can_read', array(), 'Booking calendars.' ),
-            '/calendars/(?P<id>\d+)/booked-slots' => array( 'GET', 'booked_slots', 'can_read', $id + array(
+            '/calendars' => array( 'GET', 'list_calendars', 'can_data', $paging, 'Booking calendars.' ),
+            '/calendars/(?P<id>\d+)' => array( 'GET', 'get_calendar', 'can_data', $id, 'One booking calendar.' ),
+            '/calendars/(?P<id>\d+)/booked-slots' => array( 'GET', 'booked_slots', 'can_data', $id + array(
                 'date' => self::date_arg( true ),
             ), 'Time slots already booked on one calendar and date.' ),
         );
@@ -121,10 +135,25 @@ final class TZSEM_Local_REST_API {
             register_rest_route( self::REST_NAMESPACE, self::BASE . $path, array(
                 'methods'             => $def[0],
                 'callback'            => array( __CLASS__, $def[1] ),
-                'permission_callback' => 'can_write' === $def[2] ? array( __CLASS__, 'can_write' ) : array( __CLASS__, 'can_read' ),
+                'permission_callback' => array( __CLASS__, $def[2] ),
                 'args'                => $def[3],
             ) );
         }
+    }
+
+    /** Do not normalize a path id before the callback can check the exact URL bytes. */
+    public static function preserve_url_id( $value ) {
+        return $value;
+    }
+
+    public static function private_response_headers( $response, $server, $request ) {
+        $base = '/' . self::REST_NAMESPACE . self::BASE;
+        $route = strtolower( $request->get_route() );
+        if ( ( $route === $base || 0 === strpos( $route, $base . '/' ) ) && is_object( $response ) && method_exists( $response, 'header' ) ) {
+            $response->header( 'Cache-Control', 'private, no-store' );
+            $response->header( 'X-Content-Type-Options', 'nosniff' );
+        }
+        return $response;
     }
 
     private static function int_arg( $default, $min, $max ) {
@@ -172,17 +201,19 @@ final class TZSEM_Local_REST_API {
      * ------------------------------------------------------------- */
 
     public static function index( $request ) {
-        $bad = self::guard( $request, 'GET' );
+        $bad = self::guard( $request, 'GET', true );
         if ( $bad ) { return $bad; }
+        $can_data  = self::can_data( $request );
         $can_write = self::can_write( $request );
         $routes = array();
         foreach ( self::definitions() as $path => $def ) {
             $write = 'can_write' === $def[2];
+            $metadata = 'can_read' === $def[2];
             $routes[] = array(
                 'route'       => '/' . self::REST_NAMESPACE . self::BASE . $path,
                 'methods'     => array( $def[0] ),
-                'access'      => $write ? 'write' : 'read',
-                'allowed'     => $write ? $can_write : true,
+                'access'      => $metadata ? 'index' : ( $write ? 'write' : 'read' ),
+                'allowed'     => $metadata ? true : ( $write ? $can_write : $can_data ),
                 'args'        => array_keys( $def[3] ),
                 'description' => $def[4],
             );
@@ -191,7 +222,7 @@ final class TZSEM_Local_REST_API {
             'schema_version' => 1,
             'namespace'      => self::REST_NAMESPACE,
             'local_only'     => true,
-            'access'         => array( 'read' => true, 'write' => $can_write ),
+            'access'         => array( 'index' => true, 'read' => $can_data, 'write' => $can_write ),
             'routes'         => $routes,
         ) );
     }
@@ -386,20 +417,22 @@ final class TZSEM_Local_REST_API {
         if ( $bad ) { return $bad; }
         global $wpdb;
         $table = self::enquiries_table();
-        if ( null === $table ) { return self::unavailable(); }
+        $triage = TZSEM_Tables::name( TZSEM_Tables::ENQUIRY_TRIAGE );
+        if ( null === $table || ! is_string( $triage ) ) { return self::unavailable(); }
         $company = self::company();
-        $status  = (string) $request->get_param( 'status' );
+        $status = (string) $request->get_param( 'status' );
+        $include_spam = true === $request->get_param( 'include_spam' ) ? 1 : 0;
         $total = $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM %i WHERE company_id = %d AND ( %s = '' OR status = %s )",
-            $table, $company, $status, $status
+            "SELECT COUNT(*) FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.company_id = %d AND ( %s = '' OR e.status = %s ) AND ( %d = 1 OR t.spam_state IS NULL OR t.spam_state NOT IN ( 'held', 'confirmed' ) )",
+            $table, $triage, $company, $status, $status, $include_spam
         ) );
         if ( null === $total || ! empty( $wpdb->last_error ) ) { return self::unavailable(); }
         list( $page, $per_page ) = self::page_args( $request );
         $pages = self::check_page( (int) $total, $page, $per_page );
         if ( is_wp_error( $pages ) ) { return $pages; }
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT id, name, email, phone, preferred_contact, enquiry, campaign_title, source, received_utc, privacy_consent_utc, status, booking_id, first_response_utc FROM %i WHERE company_id = %d AND ( %s = '' OR status = %s ) ORDER BY id DESC LIMIT %d OFFSET %d",
-            $table, $company, $status, $status, $per_page, ( $page - 1 ) * $per_page
+            "SELECT e.id, e.name, e.email, e.phone, e.preferred_contact, e.campaign_title, e.source, e.received_utc, e.privacy_consent_utc, e.status, e.booking_id, e.first_response_utc, t.primary_intent, t.urgency, t.spam_state FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.company_id = %d AND ( %s = '' OR e.status = %s ) AND ( %d = 1 OR t.spam_state IS NULL OR t.spam_state NOT IN ( 'held', 'confirmed' ) ) ORDER BY e.id DESC LIMIT %d OFFSET %d",
+            $table, $triage, $company, $status, $status, $include_spam, $per_page, ( $page - 1 ) * $per_page
         ) );
         if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) { return self::unavailable(); }
         return self::with_totals( self::response( array_map( array( __CLASS__, 'enquiry_projection' ), $rows ) ), (int) $total, $pages );
@@ -411,7 +444,7 @@ final class TZSEM_Local_REST_API {
         $id = self::url_id( $request );
         if ( is_wp_error( $id ) ) { return $id; }
         $row = self::enquiry_row( $id );
-        return is_wp_error( $row ) ? $row : self::response( self::enquiry_projection( $row ) );
+        return is_wp_error( $row ) ? $row : self::response( self::enquiry_projection( $row, true ) );
     }
 
     /** Enquiry status change through TZSEM_Enquiry_Review::set_status() (company scope, transaction, audit). */
@@ -433,7 +466,7 @@ final class TZSEM_Local_REST_API {
             'enquiry_id' => $id,
             'status'     => (string) $fresh->status,
             'changed'    => $before !== (string) $fresh->status,
-            'enquiry'    => self::enquiry_projection( $fresh ),
+            'enquiry'    => self::enquiry_projection( $fresh, true ),
         ) );
     }
 
@@ -445,33 +478,38 @@ final class TZSEM_Local_REST_API {
     private static function enquiry_row( $id ) {
         global $wpdb;
         $table = self::enquiries_table();
-        if ( null === $table ) { return self::unavailable(); }
+        $triage = TZSEM_Tables::name( TZSEM_Tables::ENQUIRY_TRIAGE );
+        if ( null === $table || ! is_string( $triage ) ) { return self::unavailable(); }
         if ( $id < 1 ) { return self::not_found(); }
         $row = $wpdb->get_row( $wpdb->prepare(
-            'SELECT id, name, email, phone, preferred_contact, enquiry, campaign_title, source, received_utc, privacy_consent_utc, status, booking_id, first_response_utc FROM %i WHERE id = %d AND company_id = %d LIMIT 1',
-            $table, $id, self::company()
+            'SELECT e.id, e.name, e.email, e.phone, e.preferred_contact, e.enquiry, e.campaign_title, e.source, e.received_utc, e.privacy_consent_utc, e.status, e.booking_id, e.first_response_utc, t.primary_intent, t.urgency, t.spam_state FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.id = %d AND e.company_id = %d LIMIT 1',
+            $table, $triage, $id, self::company()
         ) );
         if ( ! empty( $wpdb->last_error ) ) { return self::unavailable(); }
         return is_object( $row ) ? $row : self::not_found();
     }
 
-    /** Enquiry fields staff see on the Enquiries screen. Consent is a yes/no, not the stored record. */
-    public static function enquiry_projection( $row ) {
-        return array(
+    /** Staff-visible enquiry projection. The message is detail-only and consent is a boolean. */
+    public static function enquiry_projection( $row, $with_message = false ) {
+        $item = array(
             'id'                => (int) $row->id,
-            'name'              => (string) $row->name,
-            'email'             => (string) $row->email,
-            'phone'             => (string) $row->phone,
-            'preferred_contact' => (string) $row->preferred_contact,
-            'enquiry'           => (string) $row->enquiry,
-            'campaign'          => (string) $row->campaign_title,
-            'source'            => (string) $row->source,
-            'status'            => (string) $row->status,
+            'name'              => sanitize_text_field( (string) $row->name ),
+            'email'             => sanitize_email( (string) $row->email ),
+            'phone'             => sanitize_text_field( (string) $row->phone ),
+            'preferred_contact' => sanitize_key( (string) $row->preferred_contact ),
+            'campaign'          => sanitize_text_field( (string) $row->campaign_title ),
+            'source'            => sanitize_key( (string) $row->source ),
+            'status'            => sanitize_key( (string) $row->status ),
             'received_utc'      => (string) $row->received_utc,
             'privacy_consent'   => ! empty( $row->privacy_consent_utc ),
             'booking_id'        => (int) $row->booking_id,
             'first_response_utc' => null === $row->first_response_utc ? null : (string) $row->first_response_utc,
+            'intent'            => sanitize_key( (string) $row->primary_intent ),
+            'urgency'           => sanitize_key( (string) $row->urgency ),
+            'spam'              => in_array( (string) $row->spam_state, array( 'held', 'confirmed' ), true ),
         );
+        if ( $with_message ) { $item['enquiry'] = sanitize_textarea_field( (string) $row->enquiry ); }
+        return $item;
     }
 
     /* ---------------------------------------------------------------
@@ -534,19 +572,22 @@ final class TZSEM_Local_REST_API {
     public static function list_services( $request ) {
         $bad = self::guard( $request, 'GET' );
         if ( $bad ) { return $bad; }
+        global $wpdb;
         require_once __DIR__ . '/class-tzsem-local-services.php';
         $out = array();
-        foreach ( TZSEM_Local_Services::list( array( 'limit' => 200 ) ) as $row ) {
+        $services = TZSEM_Local_Services::list( array( 'limit' => 200 ) );
+        if ( ! empty( $wpdb->last_error ) ) { return self::unavailable(); }
+        foreach ( $services as $row ) {
             $out[] = array(
                 'id'               => (int) $row['id'],
-                'name'             => (string) $row['name'],
-                'description'      => (string) $row['description'],
+                'name'             => sanitize_text_field( (string) $row['name'] ),
+                'description'      => sanitize_textarea_field( (string) $row['description'] ),
                 'price'            => (string) $row['price'],
                 'duration_minutes' => (int) $row['duration_minutes'],
                 'gst_applies'      => ! empty( $row['gst_applies'] ),
             );
         }
-        return self::with_totals( self::response( $out ), count( $out ), $out ? 1 : 0 );
+        return self::paged( $request, $out );
     }
 
     public static function list_workers( $request ) {
@@ -583,9 +624,21 @@ final class TZSEM_Local_REST_API {
         if ( $bad ) { return $bad; }
         $names = TZSEM_Booking_View::calendar_names();
         if ( ! TZSEM_Booking_View::calendar_names_available() ) { return self::unavailable(); }
+        ksort( $names, SORT_NUMERIC );
         $out = array();
-        foreach ( $names as $id => $name ) { $out[] = array( 'id' => (int) $id, 'name' => (string) $name ); }
-        return self::with_totals( self::response( $out ), count( $out ), $out ? 1 : 0 );
+        foreach ( $names as $id => $name ) { $out[] = array( 'id' => (int) $id, 'name' => sanitize_text_field( (string) $name ) ); }
+        return self::paged( $request, $out );
+    }
+
+    public static function get_calendar( $request ) {
+        $bad = self::guard( $request, 'GET' );
+        if ( $bad ) { return $bad; }
+        $id = self::url_id( $request );
+        if ( is_wp_error( $id ) ) { return $id; }
+        $names = TZSEM_Booking_View::calendar_names();
+        if ( ! TZSEM_Booking_View::calendar_names_available() ) { return self::unavailable(); }
+        if ( ! isset( $names[ $id ] ) ) { return self::not_found(); }
+        return self::response( array( 'id' => $id, 'name' => sanitize_text_field( (string) $names[ $id ] ) ) );
     }
 
     /** Booked (occupied) slots from TZSEM_Bookings::booked_slots(). Free slots are worked out by the booking form. */
@@ -628,13 +681,13 @@ final class TZSEM_Local_REST_API {
     }
 
     /** Transport bounds, then the permission again inside the callback. Returns a WP_Error or null. */
-    private static function guard( $request, $method ) {
+    private static function guard( $request, $method, $index_only = false ) {
         // An internal rest_do_request() has no raw body (null); the REST server sets '' for an empty HTTP body.
         if ( is_object( $request ) && method_exists( $request, 'get_body' ) && null === $request->get_body() ) { $request->set_body( '' ); }
         if ( ! TZSEM_REST_Request_Guard::check( $request, $method, 4096, 12 ) ) {
             return self::error( 'tzsem_invalid_request', __( 'Invalid request.', 'titan-zero-scheduling-enquiries-manager' ), 400 );
         }
-        if ( ! self::can_read( $request ) ) { return self::forbidden(); }
+        if ( ! ( $index_only ? self::can_read( $request ) : self::can_data( $request ) ) ) { return self::forbidden(); }
         return null;
     }
 

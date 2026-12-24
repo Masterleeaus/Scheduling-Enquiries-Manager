@@ -1,10 +1,10 @@
-# Local REST API for owners and staff
+# Local management REST API for owners
 
-The plugin has a REST API for its own records under `/wp-json/titan-zero-scheduling-enquiries-manager/v1/manage`. Owners and staff can use it to read bookings, enquiries, customers, services, workers, locations and calendars, and to change the status of a booking or an enquiry, from scripts, a phone shortcut or another app they run.
+The plugin has a REST API for its own records under `/wp-json/titan-zero-scheduling-enquiries-manager/v1/manage`. Owners and site administrators can use it to read bookings, enquiries, customers, services, workers, locations and calendars, and to change the status of a booking or an enquiry, from scripts, a phone shortcut or another app they run.
 
 It is part of the Free plugin and works entirely on the site:
 
-- No route makes an outbound HTTP request, sends telemetry or needs a Titan Zero account. `tests/runtime/local-rest-api-wp-tests.php` blocks and counts outbound HTTP while it calls every route, and fails if any request is made.
+- The index and record reads are local-only, with no default hosted AI transport, telemetry or Titan Zero account. Status changes reuse the existing transaction, notifications and integration hooks: configured mail/SMTP or other site integrations may send notifications. Tests block outbound HTTP and mail transport in the disposable default fixture; that is not a guarantee about arbitrary site configurations.
 - Records are always those of the site's own company (`TZSEM_Scoped_Store::company_id()`); an id from another company reads as not found.
 - Reads use the plugin's existing readers. The two writes call the same code the admin screens and Titan Zero Invoicing already use, so the status rules, record locks and audit log entries are the same as in the admin.
 
@@ -17,14 +17,18 @@ The API uses WordPress's own authentication. Nothing else is added.
 - **Application passwords** (scripts and other apps): in WordPress go to Users > Profile > Application Passwords, add one, and send it with HTTP basic authentication over https. WordPress shows the password once.
 - **Logged-in browser** (JavaScript on an admin page): send the `X-WP-Nonce` header with a nonce from `wp_create_nonce( 'wp_rest' )`.
 
-| Who | Can read | Can change a status |
-|---|---|---|
-| Not signed in | No (401) | No (401) |
-| Signed in without `tz_sem_access` (subscribers, editors, authors) | No (403) | No (403) |
-| `tz_sem_access` only (the `titan_zero_worker` and `titan_zero_manager` roles) | Yes | No (403) |
-| `tz_sem_access` and `manage_options` (administrators) | Yes | Yes |
+| Who | Metadata index | Record reads | Status changes |
+|---|---|---|---|
+| Not signed in | No (401) | No (401) | No (401) |
+| Signed in without `tz_sem_access` | No (403) | No (403) | No (403) |
+| `tz_sem_access` only (including delegated worker/manager roles) | Yes | No (403) | No (403) |
+| `tz_sem_access` and `manage_options` | Yes | Yes | Yes |
 
-Responses carry `Cache-Control: private, no-store`.
+Location and entity-specific staff grants are not yet mapped into these management routes; delegated users have no record access. The index contains only route metadata and allowed flags, not customer, enquiry, booking or business records.
+
+All management HTTP responses, including errors, carry `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The cache policy also covers case variants of the management route, including authorization errors. Other plugin routes keep their existing cache policies.
+
+Record IDs belong only in the route path (positive decimal, no leading zero or overflow); an `id` in query, form or JSON is refused even when it matches. POST status parameters use JSON or URL-encoded form bodies; existing query status is accepted but the body is preferred. Do not put credentials in a URL.
 
 ## Errors
 
@@ -40,12 +44,12 @@ Errors are standard WordPress REST errors: `{"code": "...", "message": "...", "d
 
 ## Paging
 
-List routes that page take `page` (1 or more, default 1) and `per_page` (1 to 100, default 20). They answer with a JSON array and set:
+List routes that page take `page` (1 to 100000, default 1) and `per_page` (1 to 100, default 20). They answer with a JSON array and set:
 
 - `X-WP-Total`: how many records match.
 - `X-WP-TotalPages`: how many pages there are (0 when nothing matches).
 
-The unpaged lists (services, workers, locations, calendars) set the same headers with all records on one page.
+The unpaged lists (workers, locations) set the same headers with all records on one page.
 
 ## Routes
 
@@ -53,33 +57,34 @@ All paths below are relative to `/wp-json/titan-zero-scheduling-enquiries-manage
 
 | Route | Method | Access | What it returns |
 |---|---|---|---|
-| `/manage` | GET | read | This list of routes and what the current user may do |
-| `/manage/bookings` | GET | read | Bookings, newest first (paged) |
-| `/manage/bookings/{id}` | GET | read | One booking |
-| `/manage/bookings/{id}/status` | POST | write | Changes the status of every appointment in one booking |
-| `/manage/enquiries` | GET | read | Enquiries, newest first (paged) |
-| `/manage/enquiries/{id}` | GET | read | One enquiry |
-| `/manage/enquiries/{id}/status` | POST | write | Changes the status of one enquiry |
-| `/manage/customers` | GET | read | Customers, newest first (paged) |
-| `/manage/customers/{id}` | GET | read | One customer with their bookings |
-| `/manage/services` | GET | read | Services that are not archived |
-| `/manage/workers` | GET | read | Workers, equipment and rooms |
-| `/manage/locations` | GET | read | Locations |
-| `/manage/calendars` | GET | read | Booking calendars |
-| `/manage/calendars/{id}/booked-slots` | GET | read | Times already booked on one calendar and date |
+| `/manage` | GET | index | This list of routes and what the current user may do |
+| `/manage/bookings` | GET | owner/admin read | Bookings, newest first (paged) |
+| `/manage/bookings/{id}` | GET | owner/admin read | One booking |
+| `/manage/bookings/{id}/status` | POST | owner/admin write | Changes the status of every appointment in one booking |
+| `/manage/enquiries` | GET | owner/admin read | Enquiries, newest first (paged) |
+| `/manage/enquiries/{id}` | GET | owner/admin read | One enquiry |
+| `/manage/enquiries/{id}/status` | POST | owner/admin write | Changes the status of one enquiry |
+| `/manage/customers` | GET | owner/admin read | Customers, newest first (paged) |
+| `/manage/customers/{id}` | GET | owner/admin read | One customer with their bookings |
+| `/manage/services` | GET | owner/admin read | Services that are not archived (paged; first 200 active services) |
+| `/manage/workers` | GET | owner/admin read | Workers, equipment and rooms |
+| `/manage/locations` | GET | owner/admin read | Locations |
+| `/manage/calendars` | GET | owner/admin read | Booking calendars (paged) |
+| `/manage/calendars/{id}` | GET | owner/admin read | One booking calendar |
+| `/manage/calendars/{id}/booked-slots` | GET | owner/admin read | Times already booked on one calendar and date |
 
 ### GET /manage
 
-No parameters. Answer:
+No parameters. The metadata index is available to delegated users. `local_only` describes the record source and management transport, not a restriction on configured status-notification hooks. Example for a delegated user:
 
 ```json
 {
   "schema_version": 1,
   "namespace": "titan-zero-scheduling-enquiries-manager/v1",
   "local_only": true,
-  "access": { "read": true, "write": false },
+  "access": { "index": true, "read": false, "write": false },
   "routes": [
-    { "route": "/titan-zero-scheduling-enquiries-manager/v1/manage/bookings", "methods": ["GET"], "access": "read", "allowed": true,
+    { "route": "/titan-zero-scheduling-enquiries-manager/v1/manage/bookings", "methods": ["GET"], "access": "read", "allowed": false,
       "args": ["page", "per_page", "status", "from", "to", "calendar_id", "search"], "description": "Bookings, newest first." }
   ]
 }
@@ -141,14 +146,16 @@ Answer:
 |---|---|---|
 | `page`, `per_page` | integer | See Paging |
 | `status` | string | One of `new`, `reviewed`, `closed` |
+| `include_spam` | boolean | Default false; includes held or confirmed spam only when true |
 
-Each enquiry:
+Each list item omits the message:
 
 ```json
 {
   "id": 7, "name": "Sam Example", "email": "sam@example.com", "phone": "0400 000 000", "preferred_contact": "email",
-  "enquiry": "Can I get a quote for an end of lease clean?", "campaign": "", "source": "website", "status": "new",
-  "received_utc": "2032-03-01 09:00:00", "privacy_consent": true, "booking_id": 0, "first_response_utc": null
+  "campaign": "", "source": "website", "status": "new",
+  "received_utc": "2032-03-01 09:00:00", "privacy_consent": true, "booking_id": 0, "first_response_utc": null,
+  "intent": "", "urgency": "", "spam": false
 }
 ```
 
@@ -156,7 +163,7 @@ Each enquiry:
 
 ### GET /manage/enquiries/{id}
 
-One enquiry in the same shape.
+One enquiry in the same shape, plus the sanitized `enquiry` message text. The list never returns that text. Held or confirmed spam remains inspectable by an authorized owner/admin through detail.
 
 ### POST /manage/enquiries/{id}/status
 
@@ -181,7 +188,7 @@ The list fields plus `address`, `notes` and `bookings` (from `TZSEM_API::booking
 
 ### GET /manage/services
 
-Services that are not archived, up to 200: `id`, `name`, `description`, `price` (text, two decimals), `duration_minutes`, `gst_applies`.
+Accepts `page`, `per_page`; pages the newest 200 active, unarchived services: `id`, `name`, `description`, `price` (text, two decimals), `duration_minutes`, `gst_applies`.
 
 ### GET /manage/workers
 
@@ -199,7 +206,11 @@ The resources on the Workers screen, as the resource catalogue stores them: `id`
 
 ### GET /manage/calendars
 
-`[{ "id": 3, "name": "Main calendar" }]`.
+Accepts `page`, `per_page` and returns calendars in ID order, e.g. `[{ "id": 3, "name": "Main calendar" }]`.
+
+### GET /manage/calendars/{id}
+
+One calendar in the same shape, or 404 for unknown/out-of-company IDs.
 
 ### GET /manage/calendars/{id}/booked-slots
 

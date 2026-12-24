@@ -1,11 +1,11 @@
 <?php
 /**
- * Real-WordPress checks for the local owner and staff REST API (TZSEM_Local_REST_API, /manage routes; issues #558 and #581).
+ * Real-WordPress checks for the local owner management REST API (TZSEM_Local_REST_API, /manage routes; issues #558 and #581).
  *
  * Every request goes through rest_do_request() with a WP_REST_Request, so WordPress's own argument validation,
  * permission callbacks and response headers are exercised. The file makes its own calendar, bookings, enquiry,
- * customer and users, and removes them at the end. Outbound HTTP is counted and blocked: a Free site's local API
- * must make no request at all.
+ * customer and users, and removes them at the end. The default fixture blocks outbound HTTP and mail;
+ * configured external notification integrations are not part of this fixture.
  *
  * Runs inside a disposable WordPress site, via WP-CLI:
  *   wp eval-file tests/runtime/local-rest-api-wp-tests.php
@@ -51,7 +51,8 @@ if ( ! class_exists( 'TZSEM_Local_REST_API' ) ) {
 	exit( 1 );
 }
 
-// Count and refuse every outbound HTTP request made while this file runs.
+// Count and refuse default-fixture outbound HTTP; status notification hooks may be configured on other sites.
+add_filter( 'pre_wp_mail', static function () { return true; }, PHP_INT_MAX );
 $GLOBALS['tzsem_lra_http'] = array();
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$GLOBALS['tzsem_lra_http'][] = (string) $url;
@@ -64,7 +65,7 @@ $company = (int) TZSEM_Scoped_Store::company_id();
 tzsem_lra_ok( 'company resolves for the test site', $company > 0, 'company=' . $company );
 
 $routes = rest_get_server()->get_routes();
-foreach ( array( '', '/bookings', '/bookings/(?P<id>\d+)', '/bookings/(?P<id>\d+)/status', '/enquiries', '/enquiries/(?P<id>\d+)/status', '/customers', '/services', '/workers', '/locations', '/calendars', '/calendars/(?P<id>\d+)/booked-slots' ) as $tzsem_lra_route ) {
+foreach ( array_keys( TZSEM_Local_REST_API::definitions() ) as $tzsem_lra_route ) {
 	tzsem_lra_ok( 'route /manage' . $tzsem_lra_route . ' is registered', isset( $routes[ '/titan-zero-scheduling-enquiries-manager/v1/manage' . $tzsem_lra_route ] ) );
 }
 
@@ -95,14 +96,20 @@ require_once WP_PLUGIN_DIR . '/titan-zero-scheduling-enquiries-manager/includes/
 $customer = (int) TZSEM_Local_Customers::create( array( 'name' => 'RT Customer ' . $tag, 'email' => 'rt-cust-' . $tag . '@example.test', 'phone' => '0400000000', 'address' => '1 RT Street', 'notes' => 'RT' ) );
 tzsem_lra_ok( 'test customer created', $customer > 0 );
 
-// Users: a subscriber, a staff member (editor with tz_sem_access only) and an administrator.
+// Disposable fixture: use actual delegated role names, creating them only if Workspace is absent.
+$delegated_roles = array( TZSEM_Access::ROLE_WORKER, TZSEM_Access::ROLE_MANAGER );
+$created_roles = array();
+foreach ( $delegated_roles as $role ) {
+	if ( ! get_role( $role ) ) { add_role( $role, $role, array( 'read' => true ) ); $created_roles[] = $role; }
+}
+// Also exercise a directly granted tz_sem_access-only editor.
 $users = array();
-foreach ( array( 'subscriber', 'editor', 'administrator' ) as $role ) {
+foreach ( array_merge( array( 'subscriber', 'editor', 'administrator' ), $delegated_roles ) as $role ) {
 	$login = 'rt_api_' . $role . '_' . $tag;
 	$uid   = wp_insert_user( array( 'user_login' => $login, 'user_pass' => wp_generate_password( 24, true, true ), 'user_email' => $login . '@example.test', 'role' => $role ) );
 	$users[ $role ] = is_int( $uid ) ? $uid : 0;
 }
-tzsem_lra_ok( 'test users created', $users['subscriber'] > 0 && $users['editor'] > 0 && $users['administrator'] > 0 );
+tzsem_lra_ok( 'test users created', 5 === count( array_filter( $users ) ) );
 $staff = new WP_User( $users['editor'] );
 $staff->add_cap( 'tz_sem_access' );
 
@@ -122,18 +129,37 @@ foreach ( array( '', '/bookings', '/enquiries', '/customers', '/services', '/cal
 	tzsem_lra_ok( 'subscriber refused on /manage' . $path, 403 === $r->get_status(), tzsem_lra_detail( $r ) );
 }
 
-// 3. Staff with tz_sem_access can read.
-wp_set_current_user( $users['editor'] );
+// 3. Delegated roles may discover metadata, never company-wide entity records or writes.
+$denied_routes = array(
+    array( 'GET', '/bookings', array() ), array( 'GET', '/bookings/' . $booking_a, array() ),
+    array( 'POST', '/bookings/' . $booking_a . '/status', array( 'status'=>'Cancelled' ) ),
+    array( 'GET', '/enquiries', array() ), array( 'GET', '/enquiries/' . $enquiry, array() ),
+    array( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status'=>'closed' ) ),
+    array( 'GET', '/customers', array() ), array( 'GET', '/customers/' . $customer, array() ),
+    array( 'GET', '/services', array() ), array( 'GET', '/workers', array() ), array( 'GET', '/locations', array() ),
+    array( 'GET', '/calendars', array() ), array( 'GET', '/calendars/' . $form, array() ),
+    array( 'GET', '/calendars/' . $form . '/booked-slots', array( 'date'=>'2032-03-10' ) ),
+);
+foreach ( array_merge( $delegated_roles, array( 'editor' ) ) as $role ) {
+    wp_set_current_user( $users[$role] );
+    tzsem_lra_ok( $role . ' has tz_sem_access and lacks manage_options', current_user_can( 'tz_sem_access' ) && ! current_user_can( 'manage_options' ) );
+    $r = tzsem_lra_call( 'GET', '' );
+    $d = $r->get_data();
+    $allowed = array_values( array_filter( (array) ( $d['routes'] ?? array() ), static function ( $route ) { return ! empty( $route['allowed'] ); } ) );
+    tzsem_lra_ok( $role . ' has metadata-only index', 200 === $r->get_status() && true === ( $d['access']['index'] ?? false ) && false === ( $d['access']['read'] ?? true ) && false === ( $d['access']['write'] ?? true ) && 15 === count( (array) ( $d['routes'] ?? array() ) ) && 1 === count( $allowed ) && 'index' === ( $allowed[0]['access'] ?? '' ) && false === strpos( wp_json_encode( $d ), $email_a ) );
+    foreach ( $denied_routes as $route ) {
+        $r = tzsem_lra_call( $route[0], $route[1], $route[2] );
+        tzsem_lra_ok( $role . ' denied ' . $route[0] . ' ' . $route[1], 403 === $r->get_status() );
+    }
+}
+wp_set_current_user( $users['administrator'] );
 $r = tzsem_lra_call( 'GET', '' );
 $d = $r->get_data();
-tzsem_lra_ok( 'staff index answers 200', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
-tzsem_lra_ok( 'staff index says read yes, write no', isset( $d['access']['read'], $d['access']['write'] ) && true === $d['access']['read'] && false === $d['access']['write'] );
-tzsem_lra_ok( 'index lists the routes', isset( $d['routes'] ) && count( $d['routes'] ) >= 14 );
-tzsem_lra_ok( 'index says the API is local only', isset( $d['local_only'] ) && true === $d['local_only'] );
+tzsem_lra_ok( 'administrator has metadata, record read and write allowed', 200 === $r->get_status() && true === ( $d['access']['index'] ?? false ) && true === ( $d['access']['read'] ?? false ) && true === ( $d['access']['write'] ?? false ) );
 
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'per_page' => 1 ) );
 $h = $r->get_headers();
-tzsem_lra_ok( 'staff booking list answers 200', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'administrator booking list answers 200', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
 tzsem_lra_ok( 'booking list sets X-WP-Total', isset( $h['X-WP-Total'] ) && '2' === (string) $h['X-WP-Total'], wp_json_encode( $h ) );
 tzsem_lra_ok( 'booking list sets X-WP-TotalPages', isset( $h['X-WP-TotalPages'] ) && '2' === (string) $h['X-WP-TotalPages'] );
 tzsem_lra_ok( 'booking list says whether the scan was cut short', isset( $h['X-TZSEM-Scan-Truncated'] ) && '0' === (string) $h['X-TZSEM-Scan-Truncated'] );
@@ -157,7 +183,7 @@ tzsem_lra_ok( 'search by email finds one booking', array( $booking_a ) === tzsem
 
 foreach ( array( 'not-in-response', 'private-answer-only' ) as $hidden ) {
 	$r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'search' => $hidden ) );
-	tzsem_lra_ok( 'private projected-out answer cannot affect staff search IDs or count', 200 === $r->get_status() && array() === $r->get_data() && '0' === (string) ( $r->get_headers()['X-WP-Total'] ?? '' ) );
+	tzsem_lra_ok( 'private projected-out answer cannot affect authorized search IDs or count', 200 === $r->get_status() && array() === $r->get_data() && '0' === (string) ( $r->get_headers()['X-WP-Total'] ?? '' ) );
 }
 $r = tzsem_lra_call( 'GET', '/bookings', array( 'calendar_id' => $form, 'search' => strtoupper( $email_a ) ) );
 tzsem_lra_ok( 'projected visible email search case-insensitive', 200 === $r->get_status() && array( $booking_a ) === tzsem_lra_ids( $r ) );
@@ -215,10 +241,10 @@ tzsem_lra_ok( 'customer detail has contact details and a bookings list', 200 ===
 
 foreach ( array( '/services', '/workers', '/locations', '/calendars' ) as $path ) {
 	$r = tzsem_lra_call( 'GET', $path );
-	tzsem_lra_ok( 'staff can read ' . $path, 200 === $r->get_status() && is_array( $r->get_data() ), tzsem_lra_detail( $r ) );
+	tzsem_lra_ok( 'administrator can read ' . $path, 200 === $r->get_status() && is_array( $r->get_data() ), tzsem_lra_detail( $r ) );
 }
 $r = tzsem_lra_call( 'GET', '/locations', array( 'source' => 'registry' ) );
-tzsem_lra_ok( 'staff can read the location registry', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
+tzsem_lra_ok( 'administrator can read the location registry', 200 === $r->get_status(), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'GET', '/calendars' );
 $cal_ids = tzsem_lra_ids( $r );
 tzsem_lra_ok( 'calendar list includes the test calendar', in_array( $form, $cal_ids, true ) );
@@ -226,7 +252,8 @@ $r = tzsem_lra_call( 'GET', '/calendars/' . $form . '/booked-slots', array( 'dat
 $d = $r->get_data();
 tzsem_lra_ok( 'booked slots list the taken time', 200 === $r->get_status() && array( '09:00/10:00' ) === ( $d['booked_slots'] ?? null ) && 1 === ( $d['active_appointments'] ?? null ), wp_json_encode( $d ) );
 
-// 7. Writes: staff without manage_options are refused and nothing changes.
+// 7. Writes: a delegated worker is refused and nothing changes.
+wp_set_current_user( $users[TZSEM_Access::ROLE_WORKER] );
 $r = tzsem_lra_call( 'POST', '/enquiries/' . $enquiry . '/status', array( 'status' => 'reviewed' ) );
 tzsem_lra_ok( 'staff without manage_options cannot change an enquiry status (403)', 403 === $r->get_status(), tzsem_lra_detail( $r ) );
 $r = tzsem_lra_call( 'POST', '/bookings/' . $booking_a . '/status', array( 'status' => 'Cancelled' ) );
@@ -293,8 +320,8 @@ tzsem_lra_ok( 'a missing address id is refused', is_wp_error( TZSEM_Local_REST_A
 $tzsem_lra_unit->set_url_params( array( 'id' => '42' ) );
 tzsem_lra_ok( 'a plain address id is accepted', 42 === TZSEM_Local_REST_API::url_id( $tzsem_lra_unit ) );
 
-// 9. Nothing left the site.
-tzsem_lra_ok( 'no outbound HTTP request was made', array() === $GLOBALS['tzsem_lra_http'], implode( ', ', array_slice( $GLOBALS['tzsem_lra_http'], 0, 3 ) ) );
+// 9. No default hosted HTTP transport was attempted.
+tzsem_lra_ok( 'no default-fixture outbound HTTP request was made', array() === $GLOBALS['tzsem_lra_http'], implode( ', ', array_slice( $GLOBALS['tzsem_lra_http'], 0, 3 ) ) );
 
 // Clean up this run's own records.
 wp_set_current_user( 0 );
@@ -307,6 +334,7 @@ if ( $customer > 0 ) { $wpdb->delete( $wpdb->prefix . 'tzsem_local_customers', a
 foreach ( $users as $uid ) {
 	if ( $uid > 0 ) { wp_delete_user( $uid ); }
 }
+foreach ( $created_roles as $role ) { remove_role( $role ); }
 
 echo 'Summary (local-rest-api-wp): ' . (int) $GLOBALS['tzsem_lra']['PASS'] . ' passed, ' . (int) $GLOBALS['tzsem_lra']['FAIL'] . " failed\n";
 exit( (int) $GLOBALS['tzsem_lra']['FAIL'] > 0 ? 1 : 0 );

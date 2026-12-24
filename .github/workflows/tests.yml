@@ -483,7 +483,11 @@ jobs:
           WP_CLI: php ${{ runner.temp }}/wp-cli.phar
           # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
           TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
+          TZSEM_RT_DEBUG_LOG: ${{ runner.temp }}/wp-debug.log
         run: bash tests/runtime/run-wp-runtime.sh --multisite
+      - name: PHP notices, warnings and fatals from the plugin on the network (report-only)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
 
   clean-install-zip:
     # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.

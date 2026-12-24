@@ -23,18 +23,18 @@ Scope: issue #336 (remaining work from #287). All three features are determinist
 - Code: `includes/class-tzsem-enquiry-triage-rules.php` and `includes/class-tzsem-enquiry-triage.php`.
 - Rules: explicit urgent phrases, complaints, callback requests and expiring dates within 14 days. Negated phrases ("not urgent") do not count.
 - Priority override: an administrator can mark an enquiry urgent or not urgent. The override wins over the rule result in both directions. The precedence is `TZSEM_Enquiry_Triage_Rules::effective_urgency()`.
-- Alerts: off unless the administrator opts in (`tz_sem_urgent_alert_enabled`, exact value `1`). At most one alert per company per 900 seconds (throttle in `alert_decision()`).
+- Alerts: off unless the WordPress administrator explicitly opts in through Enquiries. The versioned `tzsem_urgent_alert_admin_consent_v1` marker records the exact enabled state; legacy `tz_sem_urgent_alert_enabled=1` remains retained but is not administrator consent. Sites upgrading from the old setting must reconfirm; an explicit administrator disable revokes the versioned marker and clears the legacy scalar for rollback safety. Workers and managers retain operational triage access but not sitewide mail configuration. At most one alert per company per 900 seconds (throttle in `alert_decision()`).
 
 ## Privacy and consent
 
 - Both REST routes are read-only and write nothing. Their responses are sent with `Cache-Control: private, no-store`. This does not make an operator’s upstream URL/access logs private.
 - Both routes need a valid REST nonce (`X-WP-Nonce`, action `wp_rest`). Logged-out visitors can obtain one, so the public booking page can use the routes without a login. Anonymous calls without the nonce are refused.
 - Responses contain fixed copy, owner-supplied service names and IDs, and owner-supplied policy hours. Customer text is never echoed back.
-- Urgent alerts are opt-in by the administrator. No alert is sent without that opt-in.
+- Urgent alerts are opt-in by the administrator. The exact authoritative consent marker is re-read just before the existing mail handoff; a changed/revoked marker suppresses the attempt and does not retry. A mail already admitted immediately before a concurrent administrator change cannot be recalled. An old scalar, malformed marker or unavailable storage never authorizes a new alert.
 
 ## Release and backout
 
-- No database schema changes. No option or table is created by this change.
+- No database schema changes. The administrator confirmation uses the versioned local option described above; it is created only on explicit administrator save. This version never silently mutates a legacy scalar on upgrade. Rolling back to an earlier build that still interprets an ambiguous legacy `1` could restart unverified alerts. Before such a rollback, the site administrator must explicitly disable alerts in the current build (which revokes the versioned marker and sets the legacy scalar to `0`), and verify the saved off state.
 - Configuration backout: keep the optional guided panel switched off. The ordinary booking form remains; the REST and form wiring are separate code paths, so removing the REST registration alone does not remove the mounted panel.
 - Filters default to empty, so an installation without owner configuration shows fallback and contact wording only.
 - The priority-override refactor keeps the stored `urgency_override` values (`urgent`, `normal`, empty). Existing rows need no migration.

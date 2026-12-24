@@ -87,12 +87,51 @@ $fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'draft', array( 'id' => $fq
 tzsem_fqa_ok( 'a stale form is refused as a conflict', empty( $fqa_r['ok'] ) && 'conflict' === ( $fqa_r['code'] ?? '' ) );
 tzsem_fqa_ok( 'the entry stays approved after a stale form', isset( $fqa_store->entries( false )[ $fqa_id ] ) );
 
+
+// The exact current version is required and a rendered document snapshot binds its entries to that version.
+foreach ( array( null, -1, '1', PHP_INT_MAX ) as $fqa_version ) {
+	$fqa_before = $fqa_store->snapshot( true );
+	$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'delete', array( 'id' => $fqa_id ), $fqa_version );
+	tzsem_fqa_ok( 'invalid or stale version fails without mutation', empty( $fqa_r['ok'] ) && $fqa_before === $fqa_store->snapshot( true ) );
+}
+tzsem_fqa_ok( 'public and manager snapshot versions match', $fqa_store->snapshot( false )['version'] === $fqa_store->snapshot( true )['version'] );
+$fqa_die_handler = static function () {
+	return static function ( $message, $title = '', $args = array() ) { throw new RuntimeException( 'wp_die:' . (int) ( $args['response'] ?? 0 ) ); };
+};
+$fqa_redirect = static function ( $location ) { throw new RuntimeException( 'unexpected redirect' ); };
+add_filter( 'wp_die_handler', $fqa_die_handler, 999 );
+add_filter( 'wp_redirect', $fqa_redirect, -999 );
+$fqa_saved_method = $_SERVER['REQUEST_METHOD'] ?? null;
+$fqa_saved_post = $_POST; $fqa_saved_get = $_GET; $fqa_saved_request = $_REQUEST;
+$fqa_valid = array( 'op' => 'delete', 'id' => $fqa_id, 'version' => (string) $fqa_store->version(), '_wpnonce' => wp_create_nonce( TZSEM_FAQ_Answers_Admin::ACTION ) );
+$fqa_bad_cases = array();
+foreach ( array( 'GET', 'P<b></b>OST', ' POST ', 'post', array( 'POST' ) ) as $method ) { $fqa_bad_cases[] = array( $method, $fqa_valid, array(), 405 ); }
+$fqa_query_nonce = $fqa_valid; unset( $fqa_query_nonce['_wpnonce'] );
+$fqa_bad_cases[] = array( 'POST', $fqa_query_nonce, array( '_wpnonce' => $fqa_valid['_wpnonce'] ), 403 );
+$fqa_missing_version = $fqa_valid; unset( $fqa_missing_version['version'] );
+$fqa_bad_cases[] = array( 'POST', $fqa_missing_version, array(), 400 );
+foreach ( array( '', ' 1', '01', '-1', array( '1' ), (string) PHP_INT_MAX . '0' ) as $v ) {
+	$fqa_bad = $fqa_valid; $fqa_bad['version'] = $v; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
+}
+foreach ( array( 'del!ete', 'DELETE' ) as $op ) { $fqa_bad = $fqa_valid; $fqa_bad['op'] = $op; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 ); }
+$fqa_bad = $fqa_valid; $fqa_bad['id'] .= '!'; $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
+$fqa_bad = $fqa_valid; $fqa_bad['id'] = array( $fqa_id ); $fqa_bad_cases[] = array( 'POST', $fqa_bad, array(), 400 );
+foreach ( $fqa_bad_cases as $case ) {
+	$_SERVER['REQUEST_METHOD'] = $case[0]; $_POST = $case[1]; $_GET = $case[2]; $_REQUEST = array_merge( $_GET, $_POST );
+	$fqa_before = $fqa_store->snapshot( true ); $fqa_die = '';
+	try { TZSEM_FAQ_Answers_Admin::handle(); } catch ( RuntimeException $e ) { $fqa_die = $e->getMessage(); }
+	tzsem_fqa_ok( 'invalid direct handler request cannot mutate FAQ', 'wp_die:' . $case[3] === $fqa_die && $fqa_before === $fqa_store->snapshot( true ), $fqa_die );
+}
+if ( null === $fqa_saved_method ) { unset( $_SERVER['REQUEST_METHOD'] ); } else { $_SERVER['REQUEST_METHOD'] = $fqa_saved_method; }
+$_POST = $fqa_saved_post; $_GET = $fqa_saved_get; $_REQUEST = $fqa_saved_request;
+remove_filter( 'wp_die_handler', $fqa_die_handler, 999 ); remove_filter( 'wp_redirect', $fqa_redirect, -999 );
+
 // 5. Invalid input is refused.
-$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'save', array( 'question' => '', 'answer' => 'x', 'status' => 'approved' ), null );
+$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'save', array( 'question' => '', 'answer' => 'x', 'status' => 'approved' ), $fqa_store->version() );
 tzsem_fqa_ok( 'an empty question is refused', empty( $fqa_r['ok'] ) && 'invalid' === ( $fqa_r['code'] ?? '' ) );
-$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'approve', array( 'id' => 'faq_missing' ), null );
+$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'approve', array( 'id' => 'faq_missing' ), $fqa_store->version() );
 tzsem_fqa_ok( 'approving a missing entry is refused', empty( $fqa_r['ok'] ) && 'not_found' === ( $fqa_r['code'] ?? '' ) );
-$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'unknown', array(), null );
+$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'unknown', array(), $fqa_store->version() );
 tzsem_fqa_ok( 'an unknown change is refused', empty( $fqa_r['ok'] ) );
 
 // 6. Admin screen markup.
@@ -110,13 +149,13 @@ if ( is_wp_error( $fqa_staff ) ) {
 } else {
 	( new WP_User( (int) $fqa_staff ) )->add_cap( 'tz_sem_access' );
 	// One draft so the staff view can prove drafts are hidden.
-	TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'save', array( 'question' => 'Is parking available on site?', 'answer' => 'Street parking only, sorry.', 'status' => 'draft' ), null );
+	TZSEM_FAQ_Answers_Admin::apply( $fqa_store, 'save', array( 'question' => 'Is parking available on site?', 'answer' => 'Street parking only, sorry.', 'status' => 'draft' ), $fqa_store->version() );
 	wp_set_current_user( (int) $fqa_staff );
 	$fqa_staff_store = TZSEM_FAQ_Answers_Admin::store();
 	tzsem_fqa_ok( 'staff cannot manage', ! TZSEM_FAQ_Answers_Admin::can_manage() );
 	$fqa_seen = $fqa_staff_store->entries( false === TZSEM_FAQ_Answers_Admin::can_manage() ? false : true );
 	tzsem_fqa_ok( 'staff see approved answers only', 1 === count( $fqa_seen ) && isset( $fqa_seen[ $fqa_id ] ) );
-	$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_staff_store, 'delete', array( 'id' => $fqa_id ), null );
+	$fqa_r = TZSEM_FAQ_Answers_Admin::apply( $fqa_staff_store, 'delete', array( 'id' => $fqa_id ), $fqa_staff_store->version() );
 	tzsem_fqa_ok( 'staff cannot delete', empty( $fqa_r['ok'] ) && 'forbidden' === ( $fqa_r['code'] ?? '' ) );
 	ob_start();
 	TZSEM_FAQ_Answers_Admin::render();

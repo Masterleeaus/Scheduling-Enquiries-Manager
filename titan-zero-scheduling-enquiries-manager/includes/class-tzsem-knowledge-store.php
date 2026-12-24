@@ -71,12 +71,18 @@ final class TZSEM_Knowledge_Store {
      * @return array<string,array>
      */
     public function entries( $include_drafts = false ) {
-        if ( $this->company < 1 ) { return array(); }
-        $all = $this->document()['entries'];
-        if ( $include_drafts && $this->allowed() ) { return $all; }
-        return array_filter( $all, static function ( $e ) {
-            return self::STATUS_APPROVED === $e['status'];
-        } );
+        return $this->snapshot( $include_drafts )['entries'];
+    }
+
+    /** A single document read: version and visible entries are from the same snapshot. */
+    public function snapshot( $include_drafts = false ) {
+        $doc = $this->document();
+        if ( ! $include_drafts || ! $this->allowed() ) {
+            $doc['entries'] = array_filter( $doc['entries'], static function ( $e ) {
+                return self::STATUS_APPROVED === $e['status'];
+            } );
+        }
+        return $doc;
     }
 
     /** Approved entries in one language. Language is an exact tag match such as 'en'. */

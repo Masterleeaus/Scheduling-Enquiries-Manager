@@ -59,15 +59,20 @@ final class TZSEM_FAQ_Answers_Admin {
 	 * @param TZSEM_Knowledge_Store $store
 	 * @param string                $op      save | approve | draft | delete
 	 * @param array                 $input   id, question, answer, keywords (string[]), status
-	 * @param int|null              $version Version the form was loaded with.
+	 * @param int                   $version Version the form was loaded with.
 	 */
 	public static function apply( TZSEM_Knowledge_Store $store, $op, array $input, $version ) {
-		$id = isset( $input['id'] ) ? (string) $input['id'] : '';
+		if ( ! self::can_manage() ) { return array( 'ok' => false, 'code' => 'forbidden' ); }
+		if ( ! is_int( $version ) || $version < 0 ) { return array( 'ok' => false, 'code' => 'invalid' ); }
+		$id = $input['id'] ?? '';
+		if ( ! is_string( $id ) || ( '' !== $id && ! preg_match( '/\A[a-z0-9_]{3,64}\z/', $id ) ) ) { return array( 'ok' => false, 'code' => 'invalid' ); }
 		if ( 'delete' === $op ) {
 			return $store->delete_entry( $id, $version );
 		}
 		if ( 'approve' === $op || 'draft' === $op ) {
-			$all = $store->entries( true );
+			$snapshot = $store->snapshot( true );
+			if ( $snapshot['version'] !== $version ) { return array( 'ok' => false, 'code' => 'conflict' ); }
+			$all = $snapshot['entries'];
 			if ( '' === $id || ! isset( $all[ $id ] ) ) {
 				return array( 'ok' => false, 'code' => 'not_found', 'message' => 'That FAQ entry does not exist.' );
 			}
@@ -95,15 +100,23 @@ final class TZSEM_FAQ_Answers_Admin {
 		if ( ! self::can_manage() ) {
 			wp_die( esc_html__( 'You cannot change FAQ answers.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( self::ACTION );
-		$op      = isset( $_POST['op'] ) && is_string( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
-		$version = isset( $_POST['version'] ) && is_string( $_POST['version'] ) && ctype_digit( $_POST['version'] ) ? (int) $_POST['version'] : null;
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? filter_var( wp_unslash( $_SERVER['REQUEST_METHOD'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\APOST\z/' ) ) ) : false;
+		if ( 'POST' !== $method ) { wp_die( esc_html__( 'Submit the FAQ form.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) ); }
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified immediately below.
+		if ( ! wp_verify_nonce( $nonce, self::ACTION ) ) { wp_die( esc_html__( 'This FAQ form expired.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) ); }
+		$raw_version = isset( $_POST['version'] ) && is_string( $_POST['version'] ) ? wp_unslash( $_POST['version'] ) : '';
+		$version = filter_var( $raw_version, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 0 ) ) );
+		if ( false === $version || (string) $version !== $raw_version ) { wp_die( esc_html__( 'Reload the FAQ page before saving.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
+		$op = isset( $_POST['op'] ) && is_string( $_POST['op'] ) ? filter_var( wp_unslash( $_POST['op'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A(?:save|approve|draft|delete)\z/' ) ) ) : false;
+		if ( ! $op ) { wp_die( esc_html__( 'Unknown FAQ change.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
+		$id = isset( $_POST['id'] ) ? ( is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : null ) : '';
+		if ( ! is_string( $id ) || ( '' !== $id && ! preg_match( '/\A[a-z0-9_]{3,64}\z/', $id ) ) ) { wp_die( esc_html__( 'Invalid FAQ answer.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) ); }
 		$input   = array(
-			'id'       => isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? sanitize_key( wp_unslash( $_POST['id'] ) ) : '',
+			'id'       => $id,
 			'question' => isset( $_POST['question'] ) && is_string( $_POST['question'] ) ? sanitize_text_field( wp_unslash( $_POST['question'] ) ) : '',
 			'answer'   => isset( $_POST['answer'] ) && is_string( $_POST['answer'] ) ? sanitize_textarea_field( wp_unslash( $_POST['answer'] ) ) : '',
 			'keywords' => isset( $_POST['keywords'] ) && is_string( $_POST['keywords'] ) ? self::keywords_from( wp_unslash( $_POST['keywords'] ) ) : array(),
-			'status'   => isset( $_POST['status'] ) && is_string( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '',
+			'status'   => isset( $_POST['status'] ) && is_string( $_POST['status'] ) && 'approved' === wp_unslash( $_POST['status'] ) ? 'approved' : 'draft',
 		);
 		$result = self::apply( self::store(), $op, $input, $version );
 		if ( ! empty( $result['ok'] ) && class_exists( 'TZSEM_AI_Answer_Box' ) && method_exists( 'TZSEM_AI_Answer_Box', 'invalidate' ) ) {
@@ -149,8 +162,9 @@ final class TZSEM_FAQ_Answers_Admin {
 		}
 		$store   = self::store();
 		$manage  = self::can_manage();
-		$entries = $store->entries( $manage );
-		$version = $store->version();
+		$snapshot = $store->snapshot( $manage );
+		$entries = $snapshot['entries'];
+		$version = $snapshot['version'];
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display state from a redirect.
 		$code = isset( $_GET['tzsem_faq'] ) && is_string( $_GET['tzsem_faq'] ) ? sanitize_key( wp_unslash( $_GET['tzsem_faq'] ) ) : '';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: which entry the form edits.

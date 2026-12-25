@@ -555,11 +555,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE=1de7de4376d1e7a8d5fb5093a64c8370999bb893
+          BASE=261673aa58c21fb0c69c7ac85db7a08f5654bcb1
           test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
-          test "$(git rev-parse "$BASE^{tree}")" = 1db7824152c72793443aade48935e4f81eb30882
+          test "$(git rev-parse "$BASE^{tree}")" = 886cbc4ce9d9fd9f0de7c204e21a9650882b3de3
           test -z "$(git status --porcelain --untracked-files=no)"
           expected=$(printf '%s\n' \
             $'M\t.github/workflows/tests.yml' \
@@ -577,7 +577,7 @@ jobs:
           test "$actual" = "$expected"
           plugin_tree=$(git rev-parse "$BASE:titan-zero-scheduling-enquiries-manager")
           test "$plugin_tree" = "$(git rev-parse HEAD:titan-zero-scheduling-enquiries-manager)"
-          test "$plugin_tree" = f225941d05b22835b515c6eab8b36c126811a534
+          test "$plugin_tree" = f719d02b50e23ba185a4a454fcc0abc452acd9a6
           printf 'FREE_ACCEPTANCE_PRODUCTION_SOURCE=%s PLUGIN_TREE=%s TEST_SOURCE=%s\n' "$BASE" "$plugin_tree" "$GITHUB_SHA"
       - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
         run: |
@@ -596,7 +596,7 @@ jobs:
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
           if [ "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224 ]; then
-            test "$SHA" = 8b6b3359d08c26ab65226773cf48de94c3e5f5a4cf3420beda734bcb6f464dce
+            test "$SHA" = 9fdce366316281f9a843ca157bad900238d21ec0d4d806f630f1f95a9f72c8ef
           fi
           printf 'FREE_ACCEPTANCE_ZIP_SHA256=%s\n' "$SHA"
           OUTER_UTS="$(readlink /proc/self/ns/uts)"

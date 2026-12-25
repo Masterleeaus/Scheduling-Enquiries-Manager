@@ -12,7 +12,7 @@ Local bookings, enquiries, calendars and Smart Tasks for cleaning businesses. Op
 
 == Description ==
 
-Scheduling & Enquiries Manager gives reception staff a standalone WordPress booking workspace with local business context, customer records and service catalogue. Optional Titan Zero integrations extend those capabilities. No other plugin, quotes or invoices are needed for booking.
+A standalone WordPress booking workspace for reception staff, with local business context, customer records and service catalogue. Optional Titan Zero integrations extend it. Booking needs no other plugin, quotes or invoices.
 
 Built for cleaning businesses, including residential, office, bond and specialist cleaning. Set services, hours, durations and capacity; customers choose available slots.
 

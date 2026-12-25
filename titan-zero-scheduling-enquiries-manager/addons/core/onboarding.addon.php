@@ -9,7 +9,7 @@ require_once __DIR__.'/base.addon.php';
 if ( ! class_exists( 'TZSEM_Onboarding' ) )
 {
     /**
-     * Setup wizard: vertical, services, details, and missed-call text-back in one guided flow.
+     * Setup wizard: vertical, services and business details in one guided flow.
      * Services can come from the vertical pack, this site's booking calendars, other booking
      * plugins' service tables, a CSV file, or a web page the administrator names.
      */
@@ -211,7 +211,13 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             return substr( trim( sanitize_text_field( (string) $price ) ), 0, 20 );
         }
 
-        /** Missed-call settings for the wizard, or an error message. */
+        /** Ordinary setup never configures a legacy third-party missed-call gateway. */
+        public static function booking_only_details( array $details ) {
+            unset( $details['missed_call_on'], $details['sms_url'], $details['sms_auth_header'], $details['sms_auth_value'] );
+            return $details;
+        }
+
+        /** Existing legacy settings helper retained for compatibility; not used by setup. */
         public static function missed_call_settings( array $d, $inbound_secret = '' )
         {
             $defaults = TZSEM_MissedCall::defaults();
@@ -231,19 +237,10 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             return array_intersect_key( $new, $defaults );
         }
 
-        /**
-         * Writes the business profile, the pack details, and (if chosen) the missed-call settings.
-         * Returns '' on success or an error message; nothing is written when the settings are invalid.
-         */
+        /** Writes local business and service details. Legacy gateway fields are intentionally ignored. */
         public static function apply_details( array $d, array $services, $inbound_secret = '' )
         {
-            $on = ! empty( $d['missed_call_on'] );
-            if ( $on ) {
-                $settings = self::missed_call_settings( $d, $inbound_secret );
-                $err = TZSEM_MissedCall::settings_error( $settings );
-                if ( '' !== $err ) return $err;
-            }
-
+            $d = self::booking_only_details( $d );
             $result = TZSEM_Pack_Mutation::run( 'setup_details', '', static function ( $ctx ) use ( $d, $services ) {
                 return self::apply_pack_details( $ctx, $d, $services );
             } );
@@ -268,8 +265,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
         }
 
         private static function apply_nonpack_details( array $d, array $biz, $inbound_secret ) {
-            $on = ! empty( $d['missed_call_on'] );
-            if ( $on ) { $settings = self::missed_call_settings( $d, $inbound_secret ); }
             TZSEM_Scoped_Store::update( 'tz_sem_ai_service_area', $biz['area'] );
 
             // Opening hours: stored only when entered. A blank answer keeps the saved value and never invents hours.
@@ -278,10 +273,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 TZSEM_Scoped_Store::update( self::HOURS_KEY, mb_substr( $hours, 0, self::MAX_HOURS, 'UTF-8' ) );
             }
 
-            if ( $on ) {
-                if ( ! class_exists( 'TZSEM_Addon_Support' ) ) return __( 'Missed-call settings are not available in this build.', 'titan-zero-scheduling-enquiries-manager' );
-                TZSEM_Addon_Support::save_global_settings( 'missed_call', TZSEM_MissedCall::defaults(), $settings );
-            }
             return '';
         }
 
@@ -672,13 +663,8 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             }
 
             if ( 'confirm' === $action ) {
-                $fields = array(
-                    'sms_url'         => tzsem_request_text( 'post', 'sms_url' ),
-                    'sms_auth_header' => tzsem_request_text( 'post', 'sms_auth_header' ),
-                    'sms_auth_value'  => tzsem_request_text( 'post', 'sms_auth_value' ),
-                    'missed_call_on'  => ! empty( $_POST['missed_call_on'] ) ? '1' : '',
-                    'intake_mode'     => TZSEM_Intake_Mode::normalize( sanitize_key( tzsem_request_text( 'post', 'intake_mode' ) ) ),
-                );
+                $draft['details'] = self::booking_only_details( is_array( $draft['details'] ?? null ) ? $draft['details'] : array() );
+                $fields = array( 'intake_mode' => TZSEM_Intake_Mode::normalize( sanitize_key( tzsem_request_text( 'post', 'intake_mode' ) ) ) );
                 self::merge_details( $draft, $fields );
                 return self::go( 9 );
             }
@@ -692,22 +678,12 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             }
 
             if ( 'finish' === $action ) {
-                $d = $draft['details'];
+                $d = is_array( $draft['details'] ?? null ) ? self::booking_only_details( $draft['details'] ) : array();
                 // Finish needs the details step: without it there is nothing valid to install or to write.
                 if ( ! is_array( $d ) || ! array_key_exists( 'intake_mode', $d ) || ! array_key_exists( 'business_name', $d ) ) {
                     return self::go( 5, __( 'Complete the details step before finishing setup.', 'titan-zero-scheduling-enquiries-manager' ) );
                 }
-                $secret = '';
-                $current = TZSEM_Addon_Support::global_settings( 'missed_call', TZSEM_MissedCall::defaults() );
-                if ( ! empty( $d['missed_call_on'] ) && '' === $current['inbound_secret'] ) {
-                    require_once dirname( __DIR__, 2 ) . '/includes/class-tzsem-signed-request.php';
-                    $secret = TZSEM_Signed_Request::new_secret();
-                }
-                // Check the missed-call settings before anything is written.
-                if ( ! empty( $d['missed_call_on'] ) ) {
-                    $err = TZSEM_MissedCall::settings_error( self::missed_call_settings( $d, $secret ) );
-                    if ( '' !== $err ) return self::go( 8, $err );
-                }
+                $draft['details'] = $d;
                 // Resolve the booking page now, so a page is only created when setup finishes.
                 if ( 'new' === ( $d['booking_choice'] ?? 'new' ) ) {
                     if ( empty( $d['booking_page_id'] ) ) {
@@ -740,7 +716,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                     }
                     return self::go( 8, __( 'The pack could not be prepared. Check the saved pack and try again only if no recovery is required.', 'titan-zero-scheduling-enquiries-manager' ) );
                 }
-                $err = self::apply_nonpack_details( $d, $result, $secret );
+                $err = self::apply_nonpack_details( $d, $result, '' );
                 if ( '' !== $err ) return self::go( 8, $err );
 
                 // Enquiry tags: only the suggested tags the administrator left ticked are stored, in the per-site list.
@@ -762,7 +738,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
 
                 TZSEM_Scoped_Store::update( self::DONE, gmdate( 'Y-m-d H:i' ) . ' UTC' );
                 TZSEM_Scoped_Store::delete( self::DRAFT );
-                if ( '' !== $secret ) set_transient( 'tz_sem_setup_secret_' . TZSEM_Scoped_Store::company_id() . '_' . get_current_user_id(), $secret, 600 );
                 return self::go( 'done' );
             }
         }
@@ -1258,9 +1233,9 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             // Issue #558: Smart setup (three screens) is the setup path. These steps are optional details on top of it.
             echo '<div class="wrap"><h1>' . esc_html__( 'More business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</h1>';
             if ( current_user_can( 'manage_options' ) ) {
-                echo '<p class="description">' . esc_html__( 'Smart setup covers what you need to take bookings, in three screens. These steps are optional: trade questions, example prices, policies and missed-call text-back.', 'titan-zero-scheduling-enquiries-manager' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '">' . esc_html__( 'Back to Smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+                echo '<p class="description">' . esc_html__( 'Smart setup covers what you need to take bookings, in three screens. These steps are optional: trade questions, example prices and policies.', 'titan-zero-scheduling-enquiries-manager' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=quick' ) ) . '">' . esc_html__( 'Back to Smart setup', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
             } else {
-                echo '<p class="description">' . esc_html__( 'These steps add trade questions, example prices, policies and missed-call text-back. An administrator runs Smart setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                echo '<p class="description">' . esc_html__( 'These steps add trade questions, example prices and policies. An administrator runs Smart setup.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
             }
             // Setup-flow banner (Scheduling & Enquiries Manager brand code).
             echo wp_kses( TZSEM_Local_Brand::setup_flow( $step ), TZSEM_Local_Brand::allowed_html() );
@@ -1280,13 +1255,12 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             }
 
             if ( 'done' === $step ) {
-                $key = 'tz_sem_setup_secret_' . TZSEM_Scoped_Store::company_id() . '_' . get_current_user_id();
-                $secret = get_transient( $key );
-                delete_transient( $key );
                 echo '<h2>' . esc_html__( 'Setup complete', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
-                echo '<p>' . esc_html__( 'Your phone system should post missed calls to:', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( rest_url( 'titan-zero-scheduling-enquiries-manager/v1/missed-call' ) ) . '</code></p>';
-                if ( $secret ) {
-                    echo '<p>' . esc_html__( 'Inbound secret (shown once; use it to sign each request, see Help):', 'titan-zero-scheduling-enquiries-manager' ) . ' <code>' . esc_html( $secret ) . '</code></p>';
+                if ( current_user_can( 'manage_options' ) && class_exists( 'TZSEM_Addon_Loader' ) ) {
+                    $legacy = TZSEM_Scoped_Store::get( 'tz_sem_addons_active_list', array() );
+                    if ( TZSEM_Addon_Loader::selection_allowed( 'tzsem-MissedCall', $legacy ) ) {
+                        echo '<p>' . esc_html__( 'Your existing enabled legacy missed-call add-on is separate from Titan Zero hosted services. Manage it in Add-ons.', 'titan-zero-scheduling-enquiries-manager' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=tz_sem_addons' ) ) . '">' . esc_html__( 'Manage add-ons', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+                    }
                 }
                 // Issue #558: finishing leads on to the launch checklist, not back to step 1.
                 $next = current_user_can( 'manage_options' ) ? array( 'tzsem-get-started', __( 'Review the launch checklist', 'titan-zero-scheduling-enquiries-manager' ) ) : array( 'tzsem', __( 'Dashboard', 'titan-zero-scheduling-enquiries-manager' ) );
@@ -1451,7 +1425,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 echo '<p><button class="button button-primary">' . esc_html__( 'Next', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
             } elseif ( '8' === $step ) {
                 $d = $draft['details'];
-                echo '<h2>' . esc_html__( '8. Booking confirmation and text-back', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
+                echo '<h2>' . esc_html__( '8. Booking confirmation', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
                 echo wp_kses( $form_open, self::form_allowed_html() );
                 echo '<input type="hidden" name="tz_sem_setup_action" value="confirm" />';
                 $tzsem_intake_now = isset( $d['intake_mode'] ) ? $d['intake_mode'] : TZSEM_Intake_Mode::default_mode();
@@ -1460,12 +1434,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 echo '<option value="request"' . selected( $tzsem_intake_now, TZSEM_Intake_Mode::MODE_REQUEST, false ) . '>' . esc_html__( 'After I approve it. The booking waits as Pending until you approve it.', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
                 echo '</select></label></p>';
                 echo '<p class="description">' . esc_html__( 'Choose "After I approve it" if you check every job before you accept it. You can change this for each calendar later in Settings.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-                echo '<h3>' . esc_html__( 'Text back missed calls (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</h3>';
-                echo '<p><label><input type="checkbox" name="missed_call_on" value="1" ' . checked( ! empty( $d['missed_call_on'] ), true, false ) . ' /> ' . esc_html__( 'When I miss a call, send the caller a text with a booking link', 'titan-zero-scheduling-enquiries-manager' ) . '</label></p>';
-                echo '<p class="description">' . esc_html__( 'This needs an SMS service that you already pay for. Leave it off if you do not have one.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
-                echo '<p><label>' . esc_html__( 'SMS service address (starts with https://)', 'titan-zero-scheduling-enquiries-manager' ) . '<br><input type="url" class="large-text" name="sms_url" value="' . esc_attr( $d['sms_url'] ?? '' ) . '" /></label></p>';
-                echo '<p><label>' . esc_html__( 'Name of the login header your SMS service asks for (leave blank for Authorization)', 'titan-zero-scheduling-enquiries-manager' ) . '<br><input type="text" name="sms_auth_header" value="' . esc_attr( $d['sms_auth_header'] ?? '' ) . '" /></label></p>';
-                echo '<p><label>' . esc_html__( 'Login key for your SMS service (leave blank to keep the current one)', 'titan-zero-scheduling-enquiries-manager' ) . '<br><input type="password" class="large-text" name="sms_auth_value" value="" /></label></p>';
                 echo '<p><button class="button button-primary">' . esc_html__( 'Next', 'titan-zero-scheduling-enquiries-manager' ) . '</button></p></form>';
             } elseif ( '9' === $step ) {
                 echo '<h2>' . esc_html__( '9. Review and finish', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
@@ -1474,7 +1442,6 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 $tzsem_review_mode = TZSEM_Intake_Mode::normalize( $draft['details']['intake_mode'] ?? '' );
                 echo '<p>' . esc_html__( 'Booking confirmation:', 'titan-zero-scheduling-enquiries-manager' ) . ' <strong>' . ( TZSEM_Intake_Mode::MODE_REQUEST === $tzsem_review_mode ? esc_html__( 'after you approve it', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'straight away', 'titan-zero-scheduling-enquiries-manager' ) ) . '</strong></p>';
                 echo '<p>' . esc_html__( 'Booking page:', 'titan-zero-scheduling-enquiries-manager' ) . ' <strong>' . esc_html( self::booking_summary( $draft['details'] ) ) . '</strong></p>';
-                echo '<p>' . esc_html__( 'Text back missed calls:', 'titan-zero-scheduling-enquiries-manager' ) . ' <strong>' . ( ! empty( $draft['details']['missed_call_on'] ) ? esc_html__( 'on', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'off', 'titan-zero-scheduling-enquiries-manager' ) ) . '</strong></p>';
                 self::render_ai_setup_review( $draft );
                 echo wp_kses( $form_open . '<input type="hidden" name="tz_sem_setup_action" value="finish" />', self::form_allowed_html() );
                 self::render_tag_confirmation( $draft );

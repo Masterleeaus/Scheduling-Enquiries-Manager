@@ -307,7 +307,7 @@ final class TZSEM_Setup_Page {
 		// hidden admin page, so this screen is the link that reaches it. Opening it changes nothing by itself.
 		// Issue #558: Smart setup is the setup path; the detailed steps are optional extras. Their last step lists setup
 		// suggestions checked on this site (issue #450), and nothing is sent anywhere.
-		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Add more business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <span class="description">' . esc_html__( 'Trade questions, example prices, policies and missed-call text-back. The last step, Review and finish, lists setup suggestions checked on this site. You confirm each one before anything is saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</span></p>';
+		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzsem-setup&step=1' ) ) . '">' . esc_html__( 'Add more business details (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '</a> <span class="description">' . esc_html__( 'Trade questions, example prices and policies. The last step, Review and finish, lists setup suggestions checked on this site. You confirm each one before anything is saved.', 'titan-zero-scheduling-enquiries-manager' ) . '</span></p>';
 
 		echo '<h3>' . esc_html__( 'Mark the steps you have done yourself', 'titan-zero-scheduling-enquiries-manager' ) . '</h3>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
@@ -366,9 +366,9 @@ final class TZSEM_Setup_Page {
 		// Issue #558: name the screen that exists; the old copy pointed to an Integrations tab that is not in the plugin.
 		// No link here: links to optional services stay off until the administrator opts in (issue #366).
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Assistant (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
-			. esc_html__( 'Answers customer questions from the business details you publish. It stays off until you connect it and record consent on the Intelligence screen. Without it, the plugin answers from its own rules.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
+			. esc_html__( 'Optional hosted assistance and drafts require verified access, pairing and consent on the Intelligence screen. Local approved answers and rules work independently.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Agent Team (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
-			. esc_html__( 'Acts only through the tools you grant on the Agent permissions screen. Each action it tries is recorded in a receipt you can read there.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
+			. esc_html__( 'Optional hosted team work requires verified access and owner-granted permissions in Titan Zero. Local operations do not depend on it.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '</ul>';
 
 		// Discovery links: off by default, shown only after the administrator opts in and the plugin is in use.

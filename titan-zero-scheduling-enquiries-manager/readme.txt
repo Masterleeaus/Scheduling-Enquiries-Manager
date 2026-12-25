@@ -8,7 +8,7 @@ Stable tag: 3.1.0
 License: GPL-2.0-only
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Local bookings, enquiries, calendars and Smart Tasks for service businesses. Optional Titan Zero hosted services.
+Local bookings, enquiries, calendars and Smart Tasks for cleaning businesses. Optional Titan Zero hosted services.
 
 == Description ==
 
@@ -34,7 +34,7 @@ Main features
 
 * Personal data exporter for the WordPress Export Personal Data tool
 
-Legacy modules are not listed in Add-ons for new installs. If already enabled, WhatsApp/SMS form buttons, signed booking-event HTTPS webhooks and the booking activity log remain available.
+New installations do not offer missed-call automation. Existing enabled legacy missed-call integrations and their saved settings remain available on supported upgrades. Optional WhatsApp/SMS form buttons, signed booking-event HTTPS webhooks and booking activity logging are managed separately in Add-ons.
 
 This free GPL plugin requires no paid upgrade or licence key. Availability reminders appear only on plugin screens and can be snoozed for 30 days; necessary operational warnings may appear elsewhere.
 
@@ -46,7 +46,7 @@ Built-in presets contain examples; review services, answers and prices before pu
 
    For an existing installation, back up the database and plugin files first. Follow the migration FAQ below; do not overwrite unrelated plugins or assume an automatic update across different plugin folders.
 
-2. Activate Titan Zero Scheduling & Enquiries Manager. No other Titan Zero plugin, account or licence key is needed. Bookings, customers, calendars, rules and reports all work on your own site. The SMS and hosted AI features are optional, stay off until you set them up, and are described under External services.
+2. Activate Titan Zero Scheduling & Enquiries Manager. No other Titan Zero plugin, account or licence key is needed. Bookings, customers, calendars, rules and reports all work on your own site. Optional local communication links and separately configured gateways are not required for booking. New setup does not configure missed-call automation. Hosted AI is optional and subject to separate verification, consent and entitlement; see External services.
 
 3. Open Scheduling & Enquiries Manager in the WordPress admin menu and enter your business details and services. You can configure its local customers, calendars, service durations and capacity without Workspace.
 
@@ -129,7 +129,7 @@ Privacy: https://titanzero.io/privacy/
 
 Services below are optional and administrator-configured. By default nothing goes to the plugin author; public pages load no external scripts, fonts or images. Titan Zero services are items 6–9.
 
-1. Legacy local SMS gateway and phone-system integration (optional; not included in Titan Zero subscriptions)
+1. Existing legacy local SMS gateway and phone-system integration (retained for already-enabled upgrades; no new activation through the plugin; not included in Titan Zero subscriptions)
 
    What it is: an SMS gateway and phone system that you choose. The gateway address must be HTTPS. Your phone system or gateway sends missed-call and incoming-text events (such as STOP) to this site's webhook, signed with a secret the plugin generates (HMAC-SHA256, in the X-TZFD-Timestamp and X-TZFD-Signature headers). Events more than five minutes old, or repeated, are refused.
 

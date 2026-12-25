@@ -347,7 +347,15 @@ jobs:
           : > "$LOG"
           for f in $files; do
             echo "== $f"
-            if [ "$(basename "$f")" = customer-save-navigation-wp-tests.php ] || [ "$(basename "$f")" = cancel-assistant-oracle-wp-tests.php ]; then
+            if [ "$(basename "$f")" = legacy-gateway-containment-wp-tests.php ]; then
+              # This disposable fixture uses actual local admin HTTP requests; ensure the server is ready.
+              if [ "$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true)" != "200" ]; then
+                setsid nohup php -S localhost:$WP_PORT -t "$WP_DIR" > "$GITHUB_WORKSPACE/server-legacy-gateway.log" 2>&1 < /dev/null &
+                for i in $(seq 1 30); do c=$(curl -s -o /dev/null -w '%{http_code}' "$WP_URL/" || true); [ "$c" = "200" ] && break; sleep 1; done
+                test "$c" = "200"
+              fi
+              TZSEM_DISPOSABLE_WP_FIXTURE=1 php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            elif [ "$(basename "$f")" = customer-save-navigation-wp-tests.php ] || [ "$(basename "$f")" = cancel-assistant-oracle-wp-tests.php ]; then
               TZSEM_DISPOSABLE_WP_FIXTURE=1 php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
             else
               php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
@@ -357,7 +365,766 @@ jobs:
           # security-runtime-tests.php have no exit status), so the step gates on the log like the runtime step.
           if grep -q '^FAIL ' "$LOG"; then echo "Extra WordPress checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
           grep -q '^Summary (customer-save-navigation-wp): 10 passed, 0 failed$' "$LOG" || { echo "customer save action did not run to a clean summary"; exit 1; }
-          grep -q '^Summary (cancel-assistant-oracle-wp): 30 passed, 0 failed$' "$LOG" || { echo "cancel assistant privacy test did not run to a clean summary"; exit 1; }
+          grep -q '^Summary (cancel-assistant-oracle-wp): 30 passed, 0 failed
+          # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
+          grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: the portal forgery checks must have run to their summary with no failure.
+          grep -q '^Summary (portal-csrf-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "portal-csrf-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: the customer photo upload checks must have run to their summary with no failure.
+          grep -q '^Summary (booking-uploads-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "booking-uploads-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: privacy export and erase against the installed tables must have run to their summary with no failure.
+          grep -q '^Summary (local-privacy-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-privacy-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #589: quote requests for Titan Zero must have run to their summary with no failure.
+          grep -q '^Summary (quote-request-share-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "quote-request-share-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Both canonical management API suites must run to their exact summaries.
+          grep -q '^Summary (local-rest-api-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-rest-api-wp-tests.php did not run to a clean summary"; exit 1; }
+          grep -q '^Summary (rest-api-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "rest-api-wp-tests.php did not run to a clean summary"; exit 1; }
+      - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
+        run: |
+          cd "$WP_DIR"
+          set -o pipefail
+          LOG="$RUNNER_TEMP/runtime-191.log"
+          : > "$LOG"
+          # These two files print PASS and FAIL lines and do not set an exit status, so the step gates on the log.
+          for f in cancel-reschedule-assistant-tests.php cancel-assistant-api-tests.php service-finder-runtime.php; do
+            echo "== $f"
+            php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/$f" 2>&1 | tee -a "$LOG"
+          done
+          if grep -q '^FAIL ' "$LOG"; then echo "Runtime checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          test "$(grep -c '^PASS ' "$LOG")" -gt 0 || { echo "No PASS lines: the files did not run"; exit 1; }
+      - name: Database integration tests (scratch databases on the service container)
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
+          cd "$GITHUB_WORKSPACE"
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_lane_test php -d error_reporting=-1 tests/integration/contact-db-tests.php
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_triage_test php -d error_reporting=-1 tests/integration/enquiry-triage-db-test.php
+      - name: Opt-in uninstall check (destructive, own process, last on this site)
+        run: |
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/uninstall-wipe-check.php" --user=1
+      - name: Upgrade and downgrade from 3.0.128, then the customer journeys on the upgraded site (own disposable site, issue #462)
+        env:
+          # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
+        run: |
+          # The helper scripts connect as root over TCP to the service container (credentials as the service sets them).
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          chmod 600 "$HOME/.my.cnf"
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-e2e.log"
+          set -o pipefail
+          echo "Upgrade site: WordPress ${TZSEM_RT_WP_VERSION:-latest} on PHP ${{ matrix.php }}"
+          # UPGRADE_E2E=1: after the upgrade checks, the upgraded site is served on its own port and the same oversell,
+          # customer-cancel and customer-reschedule HTTP scripts as the fresh-site step run against it, then the downgrade runs.
+          UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          if [ -n "$TZSEM_RT_WP_VERSION" ]; then
+            grep -q "^WordPress core for the disposable site: $TZSEM_RT_WP_VERSION" "$LOG" || { echo "The upgrade site did not use WordPress $TZSEM_RT_WP_VERSION"; exit 1; }
+          fi
+          # The journeys must have run on the upgraded site (between the upgrade and the downgrade), not been skipped.
+          for check in 'PASS \[upgraded\] web server answers on the upgraded site' 'PASS A18 the first booking for a free slot is stored' 'PASS A18 a second booking for a full slot is refused' 'PASS A18 a different free slot is still bookable' 'PASS B13 confirmed POST cancels the booking' 'PASS B13 the customer event is dispatched from the outbox' 'PASS B13 replayed confirmation is refused' 'PASS R5 confirmed POST saves the change' 'PASS R7 both reschedule events are dispatched' 'PASS R9 one reminder is queued for the new start'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run on the upgraded site: $check"; exit 1; }
+          done
+          # The seeded 3.0.128 bookings read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Seeded bookings were checked $n time(s), expected 2"; exit 1; }
+      - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        env:
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-network.log"
+          set -o pipefail
+          UPGRADE_MULTISITE=1 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          # The second site must have been seeded, upgraded and read back, not skipped.
+          for check in 'PASS \[site 2\] second site created' 'PASS \[site 2\] seed'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+          # Its bookings must read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS \[site 2\] bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Second-site bookings were checked $n time(s), expected 2"; exit 1; }
+      - name: Server log on failure
+        if: failure()
+        run: tail -n 200 server.log || true
+      - name: PHP notices, warnings and fatals from the plugin (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, ${{ matrix.db_label }}"
+
+  db-integration:
+    name: DB integration (MariaDB 10.11, PHP 8.3)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      TZSEM_TEST_DB_HOST: 127.0.0.1
+      TZSEM_TEST_DB_USER: root
+      TZSEM_TEST_DB_PASS: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli
+      - name: Create scratch databases
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
+      - name: Contact action and SMS conversation DB tests
+        run: TZSEM_TEST_DB_NAME=tzsem_lane_test php tests/integration/contact-db-tests.php
+      - name: Enquiry triage DB tests
+        run: TZSEM_TEST_DB_NAME=tzsem_triage_test php tests/integration/enquiry-triage-db-test.php
+
+  wordpress-multisite:
+    # Issue #389: the multisite network runs on the same PHP and WordPress matrix as the single-site job.
+    name: WordPress multisite runtime (WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, MariaDB 10.11)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: "8.3", wp: "latest" }
+          - { php: "8.1", wp: "latest" }
+          - { php: "8.2", wp: "latest" }
+          - { php: "8.4", wp: "latest" }
+          - { php: "8.3", wp: "6.6" }
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      TZSEM_RT_DB_HOST: 127.0.0.1
+      TZSEM_RT_DB_GRANT_HOST: "%"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI
+        run: bash tests/runtime/download-wp-cli.sh "$RUNNER_TEMP/wp-cli.phar"
+      - name: MySQL client credentials for the runtime scripts (CI service only)
+        run: |
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          chmod 600 "$HOME/.my.cnf"
+      - name: Multisite runtime suite (provisions a disposable network, then tears it down)
+        env:
+          WP_CLI: php ${{ runner.temp }}/wp-cli.phar
+          # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
+          TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
+          TZSEM_RT_DEBUG_LOG: ${{ runner.temp }}/wp-debug.log
+        run: bash tests/runtime/run-wp-runtime.sh --multisite
+      - name: PHP notices, warnings and fatals from the plugin on the network (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
+
+  clean-install-zip:
+    # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
+    name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: diagnostic-disposable-root
+          MARIADB_DATABASE: tzsem_sentinel
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: tzsem-fixture-only
+        volumes:
+          - /tmp/tzsem-sentinel-mariadb:/run/mysqld
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
+        run: |
+          mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          bash tests/runtime/download-wp-cli.sh /tmp/tzsem-private-assets/wp-cli.phar
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
+          unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
+          cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
+          npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-private-assets
+      - name: Run unchanged fresh and upgraded ZIP assertions inside private egress-denied scope
+        run: |
+          ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+          test "${#SHA}" = 64
+          OUTER_UTS="$(readlink /proc/self/ns/uts)"
+          OUTER_HOSTNAME="$(hostname)"
+          sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
+            TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
+            CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
+            PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
+            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"
+
+  plugin-check:
+    # Issue #444 (item 9): WordPress Plugin Check on a real site. Report-only: it uploads the CSV and prints
+    # ERROR and WARNING counts but does not fail the job, because main still carries known Plugin Check ERRORs
+    # (docs/WORDPRESS-ORG-READINESS.md, section 1). Turning it into a gate is an owner decision.
+    name: Plugin Check report (WP latest, PHP 8.3, MariaDB 10.11)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
+      WP_DIR: ${{ github.workspace }}/wp-site
+      WP_PORT: "8080"
+      WP_URL: http://localhost:8080
+      DB_NAME: wp_pc_ci
+      DB_USER: wppc
+      DB_PASS: wppcpass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI and WordPress
+        run: |
+          mkdir -p "$(dirname "$WP_CLI")"
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
+          unzip -q wordpress.zip && mv wordpress "$WP_DIR"
+      - name: Create database and install WordPress
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
+          php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD PC CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
+      - name: Build and install the release ZIP for Plugin Check
+        run: |
+          ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          mkdir -p "$(dirname "$ZIP")"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
+          printf 'source_commit=%s\n' "$(git rev-parse HEAD)" > "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
+          (cd "$(dirname "$ZIP")" && sha256sum "$(basename "$ZIP")") >> "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install plugin-check --activate
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install "$ZIP" --activate
+      - name: Run Plugin Check and write the report
+        run: |
+          set -o pipefail
+          cd "$WP_DIR"
+          REPORT="$RUNNER_TEMP/plugin-check.csv"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-scheduling-enquiries-manager --format=csv > "$REPORT" || true
+          echo "Plugin Check rows (ERROR): $(grep -c ',ERROR,' "$REPORT" || true)"
+          echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
+          echo "Plugin Check ERROR rows (shown so the run log names them):"
+          grep ',ERROR,' "$REPORT" || true
+          echo "Plugin Check WARNING rows (shown so the run log names them):"
+          grep ',WARNING,' "$REPORT" || true
+          cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"
+      - name: Upload Plugin Check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-check-report
+          path: |
+            plugin-check.csv
+            plugin-check-provenance.txt
+          if-no-files-found: warn
+
+  screen-check:
+    # Issue #558: every Front Desk screen in a real browser at 320, 375, 768, 1024 and 1440px, and a keyboard
+    # walk at 375 and 1440px. Report-only, like Plugin Check: it prints FINDING lines and uploads screenshots,
+    # and fails only if the check itself cannot run. Turning findings into a gate is an owner decision.
+    name: Screen check at five widths and by keyboard (report-only)
+    # Same pinned image as the clean ZIP job: Playwright 1.56.1 has no Chromium build for newer Ubuntu.
+    runs-on: ubuntu-24.04
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
+      WP_DIR: ${{ github.workspace }}/wp-site
+      WP_URL: http://127.0.0.1:8080
+      DB_NAME: wp_screen_ci
+      DB_USER: wpscreen
+      DB_PASS: wpscreenpass
+      SCREEN_CHECK_USER: fdadmin
+      SCREEN_CHECK_PASS: fdadmin-screen-pass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI, WordPress and Playwright
+        run: |
+          mkdir -p "$(dirname "$WP_CLI")" /tmp/tzsem-screen
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
+          unzip -q wordpress.zip && mv wordpress "$WP_DIR"
+          npm install --prefix /tmp/tzsem-screen --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers /tmp/tzsem-screen/node_modules/.bin/playwright install --with-deps chromium
+      - name: Install WordPress and the release ZIP
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
+          php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
+          php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
+          php "$WP_CLI" --allow-root core install --url=$WP_URL --title="Screen check" --admin_user=$SCREEN_CHECK_USER --admin_password=$SCREEN_CHECK_PASS --admin_email=admin@example.test --skip-email
+          php "$WP_CLI" --allow-root core is-installed
+          ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          mkdir -p "$(dirname "$ZIP")"
+          bash "$GITHUB_WORKSPACE/tools/release/build-zip.sh" "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
+          php "$WP_CLI" --allow-root plugin install "$ZIP" --activate
+          php "$WP_CLI" --allow-root plugin is-active titan-zero-scheduling-enquiries-manager
+          PUBLIC=""
+          for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_callback_form tzsem_ai_answer_box; do
+            ID="$(php "$WP_CLI" --allow-root post create --post_type=page --post_status=publish --post_title="$sc" --post_content="[$sc]" --porcelain)"
+            if [[ ! "$ID" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::WordPress did not return a positive post ID for $sc" >&2
+              exit 1
+            fi
+            PUBLIC="$PUBLIC${PUBLIC:+,}$sc=$ID"
+            if [ "$sc" = tz_sem_booking_page ]; then
+              php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            fi
+          done
+          echo "SCREEN_CHECK_PUBLIC=$PUBLIC" >> "$GITHUB_ENV"
+      - name: Load every screen at five widths and walk it by keyboard
+        run: |
+          set -o pipefail
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root server --host=127.0.0.1 --port=8080 > "$RUNNER_TEMP/wp-server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fs -o /dev/null "$WP_URL/wp-login.php" && break; sleep 1; done
+          SCREEN_CHECK_URL="$WP_URL" SCREEN_CHECK_OUT="$GITHUB_WORKSPACE/screen-check" \
+            NODE_PATH=/tmp/tzsem-screen/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers \
+            node "$GITHUB_WORKSPACE/tests/runtime/screen-check.cjs" | tee "$GITHUB_WORKSPACE/screen-check.log"
+      - name: PHP notices, warnings and fatals from the plugin on every screen (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="screen check"
+      - name: Upload screenshots and findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-check-report
+          path: |
+            screen-check
+            screen-check.log
+          if-no-files-found: warn
+ "$LOG" || { echo "cancel assistant privacy test did not run to a clean summary"; exit 1; }
+          grep -q '^Summary (legacy-gateway-containment-wp): 14 passed, 0 failed
+          # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
+          grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: the portal forgery checks must have run to their summary with no failure.
+          grep -q '^Summary (portal-csrf-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "portal-csrf-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: the customer photo upload checks must have run to their summary with no failure.
+          grep -q '^Summary (booking-uploads-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "booking-uploads-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #581: privacy export and erase against the installed tables must have run to their summary with no failure.
+          grep -q '^Summary (local-privacy-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-privacy-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Issue #589: quote requests for Titan Zero must have run to their summary with no failure.
+          grep -q '^Summary (quote-request-share-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "quote-request-share-wp-tests.php did not run to a clean summary"; exit 1; }
+          # Both canonical management API suites must run to their exact summaries.
+          grep -q '^Summary (local-rest-api-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "local-rest-api-wp-tests.php did not run to a clean summary"; exit 1; }
+          grep -q '^Summary (rest-api-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "rest-api-wp-tests.php did not run to a clean summary"; exit 1; }
+      - name: Cancel/reschedule assistant and service finder runtime checks (issue #191)
+        run: |
+          cd "$WP_DIR"
+          set -o pipefail
+          LOG="$RUNNER_TEMP/runtime-191.log"
+          : > "$LOG"
+          # These two files print PASS and FAIL lines and do not set an exit status, so the step gates on the log.
+          for f in cancel-reschedule-assistant-tests.php cancel-assistant-api-tests.php service-finder-runtime.php; do
+            echo "== $f"
+            php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/$f" 2>&1 | tee -a "$LOG"
+          done
+          if grep -q '^FAIL ' "$LOG"; then echo "Runtime checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          test "$(grep -c '^PASS ' "$LOG")" -gt 0 || { echo "No PASS lines: the files did not run"; exit 1; }
+      - name: Database integration tests (scratch databases on the service container)
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
+          cd "$GITHUB_WORKSPACE"
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_lane_test php -d error_reporting=-1 tests/integration/contact-db-tests.php
+          TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_triage_test php -d error_reporting=-1 tests/integration/enquiry-triage-db-test.php
+      - name: Opt-in uninstall check (destructive, own process, last on this site)
+        run: |
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/uninstall-wipe-check.php" --user=1
+      - name: Upgrade and downgrade from 3.0.128, then the customer journeys on the upgraded site (own disposable site, issue #462)
+        env:
+          # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
+        run: |
+          # The helper scripts connect as root over TCP to the service container (credentials as the service sets them).
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          chmod 600 "$HOME/.my.cnf"
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-e2e.log"
+          set -o pipefail
+          echo "Upgrade site: WordPress ${TZSEM_RT_WP_VERSION:-latest} on PHP ${{ matrix.php }}"
+          # UPGRADE_E2E=1: after the upgrade checks, the upgraded site is served on its own port and the same oversell,
+          # customer-cancel and customer-reschedule HTTP scripts as the fresh-site step run against it, then the downgrade runs.
+          UPGRADE_E2E=1 UPGRADE_E2E_PORT=8090 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          if grep -q '^FAIL ' "$LOG"; then echo "Checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          if [ -n "$TZSEM_RT_WP_VERSION" ]; then
+            grep -q "^WordPress core for the disposable site: $TZSEM_RT_WP_VERSION" "$LOG" || { echo "The upgrade site did not use WordPress $TZSEM_RT_WP_VERSION"; exit 1; }
+          fi
+          # The journeys must have run on the upgraded site (between the upgrade and the downgrade), not been skipped.
+          for check in 'PASS \[upgraded\] web server answers on the upgraded site' 'PASS A18 the first booking for a free slot is stored' 'PASS A18 a second booking for a full slot is refused' 'PASS A18 a different free slot is still bookable' 'PASS B13 confirmed POST cancels the booking' 'PASS B13 the customer event is dispatched from the outbox' 'PASS B13 replayed confirmation is refused' 'PASS R5 confirmed POST saves the change' 'PASS R7 both reschedule events are dispatched' 'PASS R9 one reminder is queued for the new start'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run on the upgraded site: $check"; exit 1; }
+          done
+          # The seeded 3.0.128 bookings read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Seeded bookings were checked $n time(s), expected 2"; exit 1; }
+      - name: Upgrade and downgrade from 3.0.128 on a network with two sites (issue #430)
+        env:
+          TZSEM_RT_WP_VERSION: ${{ matrix.upgrade_wp != 'latest' && matrix.upgrade_wp || '' }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          LOG="$RUNNER_TEMP/upgrade-network.log"
+          set -o pipefail
+          UPGRADE_MULTISITE=1 TZSEM_RT_DB_HOST=127.0.0.1 TZSEM_RT_DB_GRANT_HOST='%' WP_CLI="php $WP_CLI" bash tests/runtime/upgrade-from-3.0.128.sh 2>&1 | tee "$LOG"
+          # The second site must have been seeded, upgraded and read back, not skipped.
+          for check in 'PASS \[site 2\] second site created' 'PASS \[site 2\] seed'; do
+            grep -q "^$check" "$LOG" || { echo "Did not pass or did not run: $check"; exit 1; }
+          done
+          # Its bookings must read back byte-identical after the upgrade and again after the downgrade.
+          n=$(grep -c '^PASS \[site 2\] bookings survive' "$LOG" || true)
+          [ "$n" -ge 2 ] || { echo "Second-site bookings were checked $n time(s), expected 2"; exit 1; }
+      - name: Server log on failure
+        if: failure()
+        run: tail -n 200 server.log || true
+      - name: PHP notices, warnings and fatals from the plugin (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, ${{ matrix.db_label }}"
+
+  db-integration:
+    name: DB integration (MariaDB 10.11, PHP 8.3)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      TZSEM_TEST_DB_HOST: 127.0.0.1
+      TZSEM_TEST_DB_USER: root
+      TZSEM_TEST_DB_PASS: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli
+      - name: Create scratch databases
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS tzsem_lane_test; CREATE DATABASE IF NOT EXISTS tzsem_triage_test;"
+      - name: Contact action and SMS conversation DB tests
+        run: TZSEM_TEST_DB_NAME=tzsem_lane_test php tests/integration/contact-db-tests.php
+      - name: Enquiry triage DB tests
+        run: TZSEM_TEST_DB_NAME=tzsem_triage_test php tests/integration/enquiry-triage-db-test.php
+
+  wordpress-multisite:
+    # Issue #389: the multisite network runs on the same PHP and WordPress matrix as the single-site job.
+    name: WordPress multisite runtime (WP ${{ matrix.wp }}, PHP ${{ matrix.php }}, MariaDB 10.11)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: "8.3", wp: "latest" }
+          - { php: "8.1", wp: "latest" }
+          - { php: "8.2", wp: "latest" }
+          - { php: "8.4", wp: "latest" }
+          - { php: "8.3", wp: "6.6" }
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      TZSEM_RT_DB_HOST: 127.0.0.1
+      TZSEM_RT_DB_GRANT_HOST: "%"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI
+        run: bash tests/runtime/download-wp-cli.sh "$RUNNER_TEMP/wp-cli.phar"
+      - name: MySQL client credentials for the runtime scripts (CI service only)
+        run: |
+          printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
+          chmod 600 "$HOME/.my.cnf"
+      - name: Multisite runtime suite (provisions a disposable network, then tears it down)
+        env:
+          WP_CLI: php ${{ runner.temp }}/wp-cli.phar
+          # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.
+          TZSEM_RT_WP_VERSION: ${{ matrix.wp != 'latest' && matrix.wp || '' }}
+          TZSEM_RT_DEBUG_LOG: ${{ runner.temp }}/wp-debug.log
+        run: bash tests/runtime/run-wp-runtime.sh --multisite
+      - name: PHP notices, warnings and fatals from the plugin on the network (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="multisite WP ${{ matrix.wp }}, PHP ${{ matrix.php }}"
+
+  clean-install-zip:
+    # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
+    name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: diagnostic-disposable-root
+          MARIADB_DATABASE: tzsem_sentinel
+          MARIADB_USER: fixture
+          MARIADB_PASSWORD: tzsem-fixture-only
+        volumes:
+          - /tmp/tzsem-sentinel-mariadb:/run/mysqld
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
+        run: |
+          mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          bash tests/runtime/download-wp-cli.sh /tmp/tzsem-private-assets/wp-cli.phar
+          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
+          unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
+          cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
+          npm install --prefix /tmp/tzsem-private-assets --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers /tmp/tzsem-private-assets/node_modules/.bin/playwright install --with-deps chromium
+          chmod -R a+rX /tmp/tzsem-private-assets
+      - name: Run unchanged fresh and upgraded ZIP assertions inside private egress-denied scope
+        run: |
+          ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
+          SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+          test "${#SHA}" = 64
+          OUTER_UTS="$(readlink /proc/self/ns/uts)"
+          OUTER_HOSTNAME="$(hostname)"
+          sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
+            TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
+            CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
+            PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
+            /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"
+
+  plugin-check:
+    # Issue #444 (item 9): WordPress Plugin Check on a real site. Report-only: it uploads the CSV and prints
+    # ERROR and WARNING counts but does not fail the job, because main still carries known Plugin Check ERRORs
+    # (docs/WORDPRESS-ORG-READINESS.md, section 1). Turning it into a gate is an owner decision.
+    name: Plugin Check report (WP latest, PHP 8.3, MariaDB 10.11)
+    runs-on: ubuntu-latest
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
+      WP_DIR: ${{ github.workspace }}/wp-site
+      WP_PORT: "8080"
+      WP_URL: http://localhost:8080
+      DB_NAME: wp_pc_ci
+      DB_USER: wppc
+      DB_PASS: wppcpass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI and WordPress
+        run: |
+          mkdir -p "$(dirname "$WP_CLI")"
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
+          unzip -q wordpress.zip && mv wordpress "$WP_DIR"
+      - name: Create database and install WordPress
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
+          php "$WP_CLI" --allow-root core install --url=$WP_URL --title="FD PC CI" --admin_user=fdadmin --admin_password=fdadmin-test-pass --admin_email=admin@example.test --skip-email
+      - name: Build and install the release ZIP for Plugin Check
+        run: |
+          ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          mkdir -p "$(dirname "$ZIP")"
+          bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
+          printf 'source_commit=%s\n' "$(git rev-parse HEAD)" > "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
+          (cd "$(dirname "$ZIP")" && sha256sum "$(basename "$ZIP")") >> "$GITHUB_WORKSPACE/plugin-check-provenance.txt"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install plugin-check --activate
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin install "$ZIP" --activate
+      - name: Run Plugin Check and write the report
+        run: |
+          set -o pipefail
+          cd "$WP_DIR"
+          REPORT="$RUNNER_TEMP/plugin-check.csv"
+          php "$WP_CLI" --allow-root --path="$WP_DIR" plugin check titan-zero-scheduling-enquiries-manager --format=csv > "$REPORT" || true
+          echo "Plugin Check rows (ERROR): $(grep -c ',ERROR,' "$REPORT" || true)"
+          echo "Plugin Check rows (WARNING): $(grep -c ',WARNING,' "$REPORT" || true)"
+          echo "Plugin Check ERROR rows (shown so the run log names them):"
+          grep ',ERROR,' "$REPORT" || true
+          echo "Plugin Check WARNING rows (shown so the run log names them):"
+          grep ',WARNING,' "$REPORT" || true
+          cp "$REPORT" "$GITHUB_WORKSPACE/plugin-check.csv"
+      - name: Upload Plugin Check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-check-report
+          path: |
+            plugin-check.csv
+            plugin-check-provenance.txt
+          if-no-files-found: warn
+
+  screen-check:
+    # Issue #558: every Front Desk screen in a real browser at 320, 375, 768, 1024 and 1440px, and a keyboard
+    # walk at 375 and 1440px. Report-only, like Plugin Check: it prints FINDING lines and uploads screenshots,
+    # and fails only if the check itself cannot run. Turning findings into a gate is an owner decision.
+    name: Screen check at five widths and by keyboard (report-only)
+    # Same pinned image as the clean ZIP job: Playwright 1.56.1 has no Chromium build for newer Ubuntu.
+    runs-on: ubuntu-24.04
+    needs: php-lint
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      WP_CLI: /tmp/tzsem-ci/wp-cli.phar
+      WP_DIR: ${{ github.workspace }}/wp-site
+      WP_URL: http://127.0.0.1:8080
+      DB_NAME: wp_screen_ci
+      DB_USER: wpscreen
+      DB_PASS: wpscreenpass
+      SCREEN_CHECK_USER: fdadmin
+      SCREEN_CHECK_PASS: fdadmin-screen-pass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, xml, mbstring, curl, zip, gd, intl
+      - name: Get WP-CLI, WordPress and Playwright
+        run: |
+          mkdir -p "$(dirname "$WP_CLI")" /tmp/tzsem-screen
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
+          curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
+          unzip -q wordpress.zip && mv wordpress "$WP_DIR"
+          npm install --prefix /tmp/tzsem-screen --no-save --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers /tmp/tzsem-screen/node_modules/.bin/playwright install --with-deps chromium
+      - name: Install WordPress and the release ZIP
+        run: |
+          mysql -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE $DB_NAME DEFAULT CHARACTER SET utf8mb4; CREATE USER '$DB_USER'@'%' IDENTIFIED BY '$DB_PASS'; GRANT ALL ON $DB_NAME.* TO '$DB_USER'@'%'; FLUSH PRIVILEGES;"
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root config create --dbname=$DB_NAME --dbuser=$DB_USER --dbpass=$DB_PASS --dbhost=127.0.0.1:3306 --skip-check
+          php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
+          php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
+          php "$WP_CLI" --allow-root core install --url=$WP_URL --title="Screen check" --admin_user=$SCREEN_CHECK_USER --admin_password=$SCREEN_CHECK_PASS --admin_email=admin@example.test --skip-email
+          php "$WP_CLI" --allow-root core is-installed
+          ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
+          mkdir -p "$(dirname "$ZIP")"
+          bash "$GITHUB_WORKSPACE/tools/release/build-zip.sh" "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
+          php "$WP_CLI" --allow-root plugin install "$ZIP" --activate
+          php "$WP_CLI" --allow-root plugin is-active titan-zero-scheduling-enquiries-manager
+          PUBLIC=""
+          for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_callback_form tzsem_ai_answer_box; do
+            ID="$(php "$WP_CLI" --allow-root post create --post_type=page --post_status=publish --post_title="$sc" --post_content="[$sc]" --porcelain)"
+            if [[ ! "$ID" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::WordPress did not return a positive post ID for $sc" >&2
+              exit 1
+            fi
+            PUBLIC="$PUBLIC${PUBLIC:+,}$sc=$ID"
+            if [ "$sc" = tz_sem_booking_page ]; then
+              php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            fi
+          done
+          echo "SCREEN_CHECK_PUBLIC=$PUBLIC" >> "$GITHUB_ENV"
+      - name: Load every screen at five widths and walk it by keyboard
+        run: |
+          set -o pipefail
+          cd "$WP_DIR"
+          php "$WP_CLI" --allow-root server --host=127.0.0.1 --port=8080 > "$RUNNER_TEMP/wp-server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fs -o /dev/null "$WP_URL/wp-login.php" && break; sleep 1; done
+          SCREEN_CHECK_URL="$WP_URL" SCREEN_CHECK_OUT="$GITHUB_WORKSPACE/screen-check" \
+            NODE_PATH=/tmp/tzsem-screen/node_modules PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-screen/browsers \
+            node "$GITHUB_WORKSPACE/tests/runtime/screen-check.cjs" | tee "$GITHUB_WORKSPACE/screen-check.log"
+      - name: PHP notices, warnings and fatals from the plugin on every screen (fails on a fatal or warning)
+        if: always()
+        run: php tests/runtime/debug-log-report.php "$RUNNER_TEMP/wp-debug.log" --fail-on=warning --label="screen check"
+      - name: Upload screenshots and findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-check-report
+          path: |
+            screen-check
+            screen-check.log
+          if-no-files-found: warn
+ "$LOG" || { echo "legacy gateway containment test did not run to a clean summary"; exit 1; }
           # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
           grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #581: the portal forgery checks must have run to their summary with no failure.

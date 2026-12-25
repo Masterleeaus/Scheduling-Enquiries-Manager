@@ -84,13 +84,20 @@ final class TZSEM_Addon_Loader {
         return array();
     }
 
+    /** Legacy missed-call integrations remain manageable only while already enabled. */
+    public static function selection_allowed( $id, $existing ) {
+        return 'tzsem-MissedCall' !== $id || ( is_array( $existing ) && in_array( 'tzsem-MissedCall', $existing, true ) );
+    }
+
     /** Existing transitional selections must survive a catalog-only save. */
     public static function preserve_compatibility_selections( $existing, $selected ) {
         $existing = is_array( $existing ) ? $existing : array();
         $selected = is_array( $selected ) ? $selected : array();
         $allowed = array_keys( self::domain_ids() );
         $compatibility = self::compatibility_ids();
-        $visible = array_values( array_intersect( $allowed, $selected ) );
+        $visible = array_values( array_filter( array_intersect( $allowed, $selected ), static function ( $id ) use ( $existing ) {
+            return self::selection_allowed( $id, $existing );
+        } ) );
         $retained = array_values( array_intersect( $compatibility, $existing ) );
         return array_values( array_unique( array_merge( $visible, $retained ) ) );
     }

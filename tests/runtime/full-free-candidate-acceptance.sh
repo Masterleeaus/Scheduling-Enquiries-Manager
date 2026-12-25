@@ -165,7 +165,24 @@ for item in "${wp_cases[@]}"; do
     TZSEM_DISPOSABLE_WP_FIXTURE=1 run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
     grep -q '^Summary (cancel-assistant-oracle-wp): 30 passed, 0 failed$' "$tmp/cancel-assistant-oracle-wp-tests.php.log"
   elif [[ "${item%%:*}" = legacy-gateway-containment-wp-tests.php ]]; then
-    TZSEM_DISPOSABLE_WP_FIXTURE=1 run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
+    # Only this disposable CLI process may need the mounted add-on classes explicitly.
+    TZSEM_DISPOSABLE_WP_FIXTURE=1 TZSEM_LEGACY_FIXTURE_CLONE="$clone" TZSEM_LEGACY_FIXTURE_FILE="$here/legacy-gateway-containment-wp-tests.php" run_checked "${item%%:*}" "${item#*:}" wpc eval '
+      $root=realpath(ABSPATH); $clone=getenv("TZSEM_LEGACY_FIXTURE_CLONE");
+      if(!defined("WP_CLI")||!WP_CLI||"1"!==getenv("TZSEM_DISPOSABLE_WP_FIXTURE")||!is_string($root)||!is_string($clone)||$root!==realpath($clone)||!preg_match("~^/tmp/tzsem-full\\.[A-Za-z0-9]+/wp$~D",$root)){throw new RuntimeException("legacy fixture clone required");}
+      $mounted=$root."/wp-content/plugins/titan-zero-scheduling-enquiries-manager";
+      if(realpath($mounted)!==$mounted){throw new RuntimeException("legacy fixture mount required");}
+      wp_set_current_user(1);
+      $company=class_exists("TZSEM_Scoped_Store")&&TZSEM_Scoped_Store::company_id()>0;
+      $cap=current_user_can("manage_options");
+      printf("LEGACY_FIXTURE_PREFLIGHT company=%d owner=%d onboarding=%d missed_call=%d curl=%d\n",(int)$company,(int)$cap,(int)class_exists("TZSEM_Onboarding"),(int)class_exists("TZSEM_MissedCall"),(int)function_exists("curl_init"));
+      if(!$company||!$cap){throw new RuntimeException("legacy fixture owner scope required");}
+      foreach(array("TZSEM_Onboarding"=>"addons/core/onboarding.addon.php","TZSEM_MissedCall"=>"addons/messaging/missed-call.addon.php") as $class=>$relative){
+        if(!class_exists($class,false)){ $file=$mounted."/".$relative; if(realpath($file)!==$file||!is_readable($file)){throw new RuntimeException("legacy fixture dependency missing");} require_once $file; }
+        if(!class_exists($class,false)){throw new RuntimeException("legacy fixture dependency unavailable");}
+      }
+      echo "LEGACY_FIXTURE_PREFLIGHT mounted_dependencies=1\n";
+      require getenv("TZSEM_LEGACY_FIXTURE_FILE");
+    ' --user=1
     grep -q '^Summary (legacy-gateway-containment-wp): 14 passed, 0 failed$' "$tmp/legacy-gateway-containment-wp-tests.php.log"
   else
     run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1

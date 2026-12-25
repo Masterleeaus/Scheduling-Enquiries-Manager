@@ -3,7 +3,7 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main, verify/free-installed-acceptance-20261224]
+    branches: [main, dot/free-legacy-scope-exact-acceptance-20261225]
   workflow_dispatch:
     inputs:
       full_free_acceptance:
@@ -541,7 +541,7 @@ jobs:
     # Issue #609: isolate the whole fixture and its measured resolver from the shared runner.
     name: Clean install of the built free ZIP (WP latest, PHP 8.3, MariaDB 10.11)
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && 90 || 35 }}
+    timeout-minutes: ${{ github.ref == 'refs/heads/dot/free-legacy-scope-exact-acceptance-20261225' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && 90 || 35 }}
     needs: php-lint
     services:
       mariadb:
@@ -566,12 +566,12 @@ jobs:
           php-version: "8.3"
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
       - name: Verify dedicated test-only acceptance source
-        if: ${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) }}
+        if: ${{ github.ref == 'refs/heads/dot/free-legacy-scope-exact-acceptance-20261225' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) }}
         shell: bash
         run: |
           set -euo pipefail
           BASE=78c5ac7a80426fbe14e8d129bcf9a177c5df6788
-          test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
+          test "$GITHUB_REF" = refs/heads/dot/free-legacy-scope-exact-acceptance-20261225
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
           test "$(git rev-parse "$BASE^{tree}")" = 0cbc2c109eccf6a32a9b4e6085ca7165bb7bdf95
@@ -610,7 +610,7 @@ jobs:
           ZIP="$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
-          if [ "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224 ]; then
+          if [ "$GITHUB_REF" = refs/heads/dot/free-legacy-scope-exact-acceptance-20261225 ]; then
             test "$SHA" = d47eb2fd74cb6ffdc93e35ff9d81979abb018370b9df86a37e32deec46e176eb
           fi
           printf 'FREE_ACCEPTANCE_ZIP_SHA256=%s\n' "$SHA"
@@ -620,7 +620,7 @@ jobs:
           sudo unshare --net --mount --uts --propagation private -- env -i PATH="$PATH" HOME=/root \
             TZSEM_OUTER_UTS="$OUTER_UTS" TZSEM_OUTER_HOSTNAME="$OUTER_HOSTNAME" \
             TZSEM_OUTER_NET="$OUTER_NET" TZSEM_FULL_SOURCE_SHA="$GITHUB_SHA" \
-            TZSEM_FULL_FREE_ACCEPTANCE="${{ github.ref == 'refs/heads/verify/free-installed-acceptance-20261224' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && '1' || '0' }}" \
+            TZSEM_FULL_FREE_ACCEPTANCE="${{ github.ref == 'refs/heads/dot/free-legacy-scope-exact-acceptance-20261225' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full_free_acceptance)) && '1' || '0' }}" \
             CANDIDATE_ZIP_SHA="$SHA" NODE_PATH=/tmp/tzsem-private-assets/node_modules \
             PLAYWRIGHT_BROWSERS_PATH=/tmp/tzsem-private-assets/browsers \
             /usr/bin/python3 tests/runtime/private-fresh-wp-candidate.py "$ZIP" "$RUNNER_TEMP/private-zip/wordpress" /tmp/tzsem-private-assets/wp-cli.phar "$RUNNER_TEMP/private-zip/pristine-wordpress"

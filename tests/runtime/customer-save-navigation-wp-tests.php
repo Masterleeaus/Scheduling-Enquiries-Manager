@@ -38,6 +38,13 @@ $valid_route=static function($r,$expected){
 try {
     wp_set_current_user(1); $company=(int)TZSEM_Scoped_Store::company_id();
     if($company<1 || !current_user_can('tz_sem_access') || !has_action('admin_post_tzsem_customer_save',array('TZSEM_Customer_Admin','save')) || defined('TZSEM_CONNECTED_BOOKING_FORMS')) throw new RuntimeException('fixture scope or action unavailable');
+    if (!class_exists('TZSEM_UI_Graphics',false)) {
+        // WP-CLI does not enter the admin-only production bootstrap. Load the exact installed dependency.
+        $graphics_file=WP_PLUGIN_DIR.'/titan-zero-scheduling-enquiries-manager/includes/class-tzsem-ui-graphics.php';
+        if(!is_file($graphics_file)) throw new RuntimeException('installed admin graphics dependency missing');
+        require_once $graphics_file;
+        if(!class_exists('TZSEM_UI_Graphics',false)) throw new RuntimeException('installed admin graphics dependency did not define its class');
+    }
     $foreign_company=$company+1000000;
     if(!TZSEM_Local_Customers::create(array('name'=>$before_name))) throw new RuntimeException('before fixture');
     if(1!==$wpdb->insert($forms_table,array('company_id'=>$company,'form_name'=>$tag.' calendar'))) throw new RuntimeException('calendar fixture');

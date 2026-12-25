@@ -138,7 +138,7 @@ jobs:
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           if [ "$WP_VERSION" = "latest" ]; then WP_ZIP_URL=https://wordpress.org/latest.zip; else WP_ZIP_URL="https://wordpress.org/wordpress-$WP_VERSION.zip"; fi
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip "$WP_ZIP_URL"
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
@@ -500,7 +500,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
       - name: Get WP-CLI
-        run: curl -sS -o "$RUNNER_TEMP/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+        run: bash tests/runtime/download-wp-cli.sh "$RUNNER_TEMP/wp-cli.phar"
       - name: MySQL client credentials for the runtime scripts (CI service only)
         run: |
           printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
@@ -548,7 +548,7 @@ jobs:
         run: |
           mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
           bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
-          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o /tmp/tzsem-private-assets/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh /tmp/tzsem-private-assets/wp-cli.phar
           curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
           unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
           cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
@@ -601,7 +601,7 @@ jobs:
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
       - name: Create database and install WordPress
@@ -677,7 +677,7 @@ jobs:
       - name: Get WP-CLI, WordPress and Playwright
         run: |
           mkdir -p "$(dirname "$WP_CLI")" /tmp/tzsem-screen
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
           npm install --prefix /tmp/tzsem-screen --no-save --no-audit --no-fund playwright@1.56.1
@@ -690,15 +690,23 @@ jobs:
           php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
           php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="Screen check" --admin_user=$SCREEN_CHECK_USER --admin_password=$SCREEN_CHECK_PASS --admin_email=admin@example.test --skip-email
+          php "$WP_CLI" --allow-root core is-installed
           ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
           mkdir -p "$(dirname "$ZIP")"
           bash "$GITHUB_WORKSPACE/tools/release/build-zip.sh" "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
           php "$WP_CLI" --allow-root plugin install "$ZIP" --activate
+          php "$WP_CLI" --allow-root plugin is-active titan-zero-scheduling-enquiries-manager
           PUBLIC=""
           for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_callback_form tzsem_ai_answer_box; do
             ID="$(php "$WP_CLI" --allow-root post create --post_type=page --post_status=publish --post_title="$sc" --post_content="[$sc]" --porcelain)"
+            if [[ ! "$ID" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::WordPress did not return a positive post ID for $sc" >&2
+              exit 1
+            fi
             PUBLIC="$PUBLIC${PUBLIC:+,}$sc=$ID"
-            [ "$sc" = tz_sem_booking_page ] && php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            if [ "$sc" = tz_sem_booking_page ]; then
+              php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            fi
           done
           echo "SCREEN_CHECK_PUBLIC=$PUBLIC" >> "$GITHUB_ENV"
       - name: Load every screen at five widths and walk it by keyboard

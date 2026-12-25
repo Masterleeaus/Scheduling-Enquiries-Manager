@@ -59,11 +59,10 @@
     "status": "target packaging only; no approved live price, checkout or sales activation",
     "one_company_subscription": true,
     "public_segments": [
-      "Free — Smart Tasks",
-      "Solo Operator",
-      "Small Team",
-      "Large Team",
-      "Multi-Location / Multi-Site"
+      "Free",
+      "Plus",
+      "Team",
+      "Enterprise"
     ],
     "default_ai_funding": null,
     "intended_default_ai_funding": "managed",

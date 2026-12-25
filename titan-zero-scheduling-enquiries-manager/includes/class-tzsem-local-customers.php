@@ -34,7 +34,13 @@ final class TZSEM_Local_Customers {
         if ( $company < 1 ) { return array(); }
         $limit = max( 1, min( 200, absint( $args['limit'] ?? 50 ) ) );
         $like = '%' . $wpdb->esc_like( (string) $needle ) . '%';
-        return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE company_id = %d AND (name LIKE %s OR email LIKE %s OR phone LIKE %s) ORDER BY id DESC LIMIT %d', self::table(), $company, $like, $like, $like, $limit ), ARRAY_A );
+        $before = $args['before_id'] ?? 0;
+        if ( is_int( $before ) && $before > 0 ) {
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE company_id = %d AND id < %d AND (name LIKE %s OR email LIKE %s OR phone LIKE %s) ORDER BY id DESC LIMIT %d', self::table(), $company, $before, $like, $like, $like, $limit ), ARRAY_A );
+        } else {
+            $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE company_id = %d AND (name LIKE %s OR email LIKE %s OR phone LIKE %s) ORDER BY id DESC LIMIT %d', self::table(), $company, $like, $like, $like, $limit ), ARRAY_A );
+        }
+        return is_array( $rows ) && empty( $wpdb->last_error ) ? $rows : null;
     }
     public static function update( $id, $fields ) {
         global $wpdb;

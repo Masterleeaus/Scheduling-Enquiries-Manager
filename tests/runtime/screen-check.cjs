@@ -34,11 +34,12 @@ function note(kind, screen, width, detail) {
 function slug(s) { return s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60); }
 
 async function login(page) {
-  await page.goto(`${base}/wp-login.php`);
+  await page.goto(`${base}/wp-login.php`+(process.env.TZSEM_OFFLINE_BROWSER==='1'?'?redirect_to='+encodeURIComponent(base+'/wp-admin/admin.php?page=tzsem'):''));
   await page.fill('#user_login', user);
   await page.fill('#user_pass', pass);
   await Promise.all([page.waitForNavigation(), page.click('#wp-submit')]);
   if (!page.url().includes('/wp-admin')) throw new Error('admin login failed');
+  if (process.env.TZSEM_OFFLINE_BROWSER==='1') { const actual=new URL(page.url()), expected=new URL(base+'/wp-admin/admin.php?page=tzsem'); if (actual.origin!==expected.origin || actual.pathname!==expected.pathname || actual.search!==expected.search) throw new Error('offline login did not land on the local plugin route'); }
 }
 
 async function adminScreens(page) {
@@ -180,21 +181,55 @@ async function keyboardWalk(page, screen, width) {
   }
   if (stops >= MAX_TABS) note('long-tab-order', screen.name, width, `more than ${MAX_TABS} tab stops in the screen`);
   // Controls a mouse user can reach but the keyboard cannot.
-  const unreachable = await page.evaluate(sel => {
+  const reachability = await page.evaluate(({ sel, booking, visitedKeys }) => {
     const root = document.querySelector(sel) || document.body;
-    const out = [];
-    for (const el of root.querySelectorAll('[onclick], [data-action], .button, [role="button"]')) {
+    const out = [], disabledNav = [];
+    const selector = '[onclick], [data-action], .button, [role="button"]' +
+      (booking ? ', .fieldCalendar a.ui-datepicker-prev, .fieldCalendar a.ui-datepicker-next' : '');
+    for (const el of root.querySelectorAll(selector)) {
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
       const tag = el.tagName.toLowerCase();
+      const calendar = booking && el.matches('a.ui-datepicker-prev, a.ui-datepicker-next') && el.closest('.fieldCalendar');
+      if (calendar) {
+        const dir = el.classList.contains('ui-datepicker-prev') ? 'previous' : 'next';
+        const role = el.getAttribute('role');
+        const aria = el.getAttribute('aria-disabled');
+        const label = (el.getAttribute('aria-label') || '').trim();
+        const disabled = el.classList.contains('ui-state-disabled');
+        const hasActivation = ['href', 'onclick', 'data-handler', 'data-action', 'data-event'].some(k => el.hasAttribute(k));
+        if (disabled && role === 'button' && aria === 'true' && el.tabIndex === -1 && !hasActivation && label &&
+            !visitedKeys.includes(el.dataset.tzsemSc)) {
+          // Verify disabled navigation cannot activate on either keyboard action.
+          const monthState = () => Array.from(calendar.querySelectorAll('.ui-datepicker-title')).map(title =>
+            [title.textContent, ...Array.from(title.querySelectorAll('select'), s => s.value)]);
+          const before = JSON.stringify(monthState());
+          const blocked = before !== '[]' && ['Enter', ' '].every(key => {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+            return !el.dispatchEvent(event) && event.defaultPrevented && el.isConnected &&
+              JSON.stringify(monthState()) === before;
+          });
+          if (blocked) { disabledNav.push(dir); continue; }
+        }
+        // Do not let the disabled-navigation exception hide an active or malformed control.
+        if (disabled || role !== 'button' || aria !== 'false' || el.tabIndex !== 0 || !label ||
+            el.getAttribute('data-handler') !== (dir === 'previous' ? 'prev' : 'next') ||
+            !visitedKeys.includes(el.dataset.tzsemSc)) {
+          out.push('datepicker ' + dir + ' navigation lacks verified disabled semantics or active keyboard reachability');
+          continue;
+        }
+      }
       const natural = ['a', 'button', 'input', 'select', 'textarea', 'summary'].includes(tag) && !(tag === 'a' && !el.hasAttribute('href'));
       if (!natural && el.tabIndex < 0) {
         out.push(`${tag}${el.id ? '#' + el.id : ''}${el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''} "${(el.innerText || '').trim().slice(0, 30)}"`);
       }
     }
-    return out.slice(0, 8);
-  }, screen.scope);
-  for (const u of unreachable) note('not-keyboard-reachable', screen.name, width, u);
+    return { unreachable: out.slice(0, 8), disabledNav };
+  }, { sel: screen.scope, booking: screen.name === 'public: tz_sem_booking_page', visitedKeys: [...visited] });
+  for (const u of reachability.unreachable) note('not-keyboard-reachable', screen.name, width, u);
+  for (const dir of reachability.disabledNav) {
+    process.stdout.write(`VERIFIED_DISABLED_DATEPICKER_NAV [${screen.name} @${width}px] ${dir} (aria-disabled=true, tabindex=-1, no activation handler, Enter/Space suppressed)\n`);
+  }
   return stops;
 }
 
@@ -227,8 +262,18 @@ async function checkScreen(context, screen) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const offline = process.env.TZSEM_OFFLINE_BROWSER === '1';
+  const nonlocal = [];
+  if (offline && !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('loopback fixture required');
+  const watch = context => {
+    if (offline) context.on('request', request => {
+      const target = new URL(request.url());
+      if (['http:', 'https:'].includes(target.protocol) && target.origin !== new URL(base).origin) nonlocal.push(target.origin);
+    });
+  };
+  const browser = await chromium.launch(offline ? {args: ['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run']} : {});
   const context = await browser.newContext({ reducedMotion: 'reduce' });
+  watch(context);
   const page = await context.newPage();
   await login(page);
   const screens = [...(await adminScreens(page)), ...publicScreens()];
@@ -236,11 +281,13 @@ async function checkScreen(context, screen) {
   process.stdout.write(`Checking ${screens.length} screens at ${WIDTHS.join(', ')}px; keyboard at ${KEYBOARD_WIDTHS.join(', ')}px\n`);
   // Public pages are checked as a visitor, without the admin bar.
   const visitor = await browser.newContext({ reducedMotion: 'reduce' });
+  watch(visitor);
   for (const s of screens) {
     try { await checkScreen(s.public ? visitor : context, s); } catch (e) { note('check-error', s.name, 0, String(e.message || e).slice(0, 200)); }
   }
   await visitor.close();
   await browser.close();
+  if (offline && nonlocal.length) throw new Error('external browser requests attempted');
   fs.writeFileSync(path.join(outDir, 'screen-check.json'), JSON.stringify({ screens: screens.map(s => s.name), findings }, null, 1));
   const byKind = {};
   for (const f of findings) byKind[f.kind] = (byKind[f.kind] || 0) + 1;

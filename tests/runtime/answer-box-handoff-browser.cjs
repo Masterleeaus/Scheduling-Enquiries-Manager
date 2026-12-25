@@ -11,15 +11,24 @@ async function main() {
   const enquiry = new URL(process.env.TZSEM_ENQUIRY_PAGE);
   assert(['127.0.0.1','localhost'].includes(base.hostname));
   for (const url of [answer,booking,enquiry]) assert.equal(url.origin,base.origin);
-  const browser = await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN ? {executablePath:process.env.CHROMIUM_BIN,args:['--no-sandbox']} : {})});
+  const offline = process.env.TZSEM_OFFLINE_BROWSER === '1';
+  const browser = await chromium.launch({headless:true,
+    ...(process.env.CHROMIUM_BIN ? {executablePath:process.env.CHROMIUM_BIN} : {}),
+    args:['--no-sandbox',...(offline?['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run']:[])]});
+
   try {
     const ctx=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:900}});
     const blocked=[];
-    await ctx.route('**/*',route=>{
-      const url=new URL(route.request().url());
-      if(url.origin===base.origin || url.protocol==='data:') return route.continue();
-      blocked.push(url.origin);return route.abort();
-    });
+    if (offline) {
+      // The full fixture enforces OS-level loopback-only egress, so observe rather than intercept.
+      ctx.on('request',request=>{const url=new URL(request.url());if (['http:','https:'].includes(url.protocol) && url.origin!==base.origin) blocked.push(url.origin);});
+    } else {
+      await ctx.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin===base.origin || url.protocol==='data:') return route.continue();
+        blocked.push(url.origin);return route.abort();
+      });
+    }
     const page=await ctx.newPage();
     await page.goto(answer.href);
     const widget=page.locator('.tzsem-ai-box');
@@ -60,7 +69,7 @@ async function main() {
     assert.equal(page.url(),enquiry.href);
     console.log('PASS keyboard enquiry link lands on actual tracked local page');
     assert.deepEqual(blocked,[],'unexpected external browser network attempt');
-    console.log('PASS zero external browser requests (all non-loopback destinations blocked)');
+    console.log(offline?'PASS Answer Box made zero external browser requests (observed, not blocked)':'PASS zero external browser requests (all non-loopback destinations blocked)');
     await ctx.close();
   } finally {await browser.close();}
 }

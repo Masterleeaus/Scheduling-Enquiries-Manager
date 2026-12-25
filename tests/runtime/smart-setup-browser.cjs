@@ -63,6 +63,32 @@ async function main() {
     await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
     await verifyStage('Preview and launch');
     console.log('PASS all smart setup steps saved without JavaScript in disposable installed ZIP');
+    // Revisit setup after a real first save. Editing suggestions must not delete saved profile services or block launch.
+    await page.goto(base + '/wp-admin/admin.php?page=tzsem-setup&step=quick-start');
+    await verifyStage('Your business');
+    await Promise.all([page.waitForURL('**step=quick-review**'), setup.getByRole('button', {name:'Continue'}).click()]);
+    await verifyStage('Review configuration');
+    const priorServices = await setup.locator('textarea[name="services"]').inputValue();
+    assert(priorServices.includes('Regular clean') && priorServices.includes('Deep clean'), 'saved service names are suggested on revisit');
+    await setup.locator('textarea[name="services"]').fill('End of lease clean');
+    await setup.locator('select[name="calendar"]').selectOption('0');
+    await setup.locator('select[name="intake_mode"]').selectOption('request');
+    await Promise.all([page.waitForURL('**step=quick-launch**'), setup.getByRole('button', {name:'Continue'}).click()]);
+    await verifyStage('Preview and launch');
+    await Promise.all([page.waitForNavigation(), setup.getByRole('button', {name:'Save configuration'}).click()]);
+    await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
+    await verifyStage('Preview and launch');
+    await page.goto(base + '/wp-admin/admin.php?page=tzsem-setup&step=quick-start');
+    await Promise.all([page.waitForURL('**step=quick-review**'), setup.getByRole('button', {name:'Continue'}).click()]);
+    const mergedServices = await setup.locator('textarea[name="services"]').inputValue();
+    assert(['Regular clean', 'Deep clean', 'End of lease clean'].every(name => mergedServices.includes(name)), 'existing and newly saved service names remain available after revisit');
+    await setup.locator('select[name="calendar"]').selectOption('0');
+    await setup.locator('select[name="intake_mode"]').selectOption('request');
+    await Promise.all([page.waitForURL('**step=quick-launch**'), setup.getByRole('button', {name:'Continue'}).click()]);
+    await Promise.all([page.waitForNavigation(), setup.getByRole('button', {name:'Save configuration'}).click()]);
+    await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
+    console.log('PASS smart setup revisit saves edited suggestions without discarding existing profile services');
+
     await context.close();
   } finally {
     await browser.close();

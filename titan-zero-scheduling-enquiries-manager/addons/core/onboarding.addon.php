@@ -238,13 +238,16 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
         }
 
         /** Writes local business and service details. Legacy gateway fields are intentionally ignored. */
-        public static function apply_details( array $d, array $services, $inbound_secret = '' )
+        public static function apply_details( array $d, array $services, $inbound_secret = '', &$committed_profile = null )
         {
+            $committed_profile = null;
             $d = self::booking_only_details( $d );
             $result = TZSEM_Pack_Mutation::run( 'setup_details', '', static function ( $ctx ) use ( $d, $services ) {
                 return self::apply_pack_details( $ctx, $d, $services );
             } );
             if ( is_wp_error( $result ) ) { return $result->get_error_message(); }
+            // The atomic pack writer returns the exact committed profile, including preserved names.
+            $committed_profile = $result;
             return self::apply_nonpack_details( $d, $result, $inbound_secret );
         }
 
@@ -1045,9 +1048,10 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
             // Use existing profile writer, without enabling hosted services, SMS or installing example prices.
             $details = array( 'business_name' => $draft['name'], 'service_area' => $draft['area'], 'opening_hours' => $draft['hours'] );
             $services = array_map( static function ( $name ) { return array( 'name' => $name ); }, $draft['services'] );
-            $error = self::apply_details( $details, $services );
+            $committed_profile = null;
+            $error = self::apply_details( $details, $services, '', $committed_profile );
             $profile = TZSEM_Scoped_Store::get( 'tz_sem_business_profile', array() );
-            if ( '' !== $error || ! is_array( $profile ) || ( $profile['name'] ?? '' ) !== $draft['name'] || ( $profile['area'] ?? '' ) !== $draft['area'] || ( $profile['services'] ?? '' ) !== implode( ', ', $draft['services'] ) || ( '' !== $draft['hours'] && TZSEM_Scoped_Store::get( self::HOURS_KEY, '' ) !== $draft['hours'] ) ) {
+            if ( '' !== $error || ! is_array( $committed_profile ) || ! is_array( $profile ) || $profile !== $committed_profile || ( $profile['name'] ?? '' ) !== $draft['name'] || ( $profile['area'] ?? '' ) !== $draft['area'] || ( '' !== $draft['hours'] && TZSEM_Scoped_Store::get( self::HOURS_KEY, '' ) !== $draft['hours'] ) ) {
                 self::go( 'quick-launch', __( 'Business details could not be verified. Please retry.', 'titan-zero-scheduling-enquiries-manager' ) );
             }
             if ( 'other' !== $draft['vertical'] ) {
@@ -1194,7 +1198,7 @@ if ( ! class_exists( 'TZSEM_Onboarding' ) )
                 } elseif ( 'quick-review' === $step ) {
                     echo '<input type="hidden" name="tz_sem_setup_action" value="quick_review">';
                     echo '<p><label>' . esc_html__( 'Suggested service names — edit or remove any that do not apply', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea class="large-text" rows="6" name="services">' . esc_textarea( implode( "\n", $draft['services'] ?? array() ) ) . '</textarea></label></p>';
-                    echo '<p class="description">' . esc_html__( 'Review the suggested names here. Add real bookable services with confirmed prices and durations on the next screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+                    echo '<p class="description">' . esc_html__( 'Review suggested names here. Existing saved services are retained. Add or edit bookable services with confirmed prices and durations on the next screen.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
                     echo '<p><label>' . esc_html__( 'Opening hours (optional)', 'titan-zero-scheduling-enquiries-manager' ) . '<br><textarea class="large-text" rows="3" name="opening_hours">' . esc_textarea( $draft['hours'] ?? '' ) . '</textarea></label></p>';
                     echo '<p><label>' . esc_html__( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ) . '<br><select name="calendar"><option value="0">' . esc_html__( 'Default for new calendars', 'titan-zero-scheduling-enquiries-manager' ) . '</option>';
                     foreach ( TZSEM_Booking_Page::calendar_choices() as $id => $name ) { echo '<option value="' . (int) $id . '"' . selected( (int) ( $draft['calendar'] ?? 0 ), (int) $id, false ) . '>' . esc_html( $name ) . '</option>'; }

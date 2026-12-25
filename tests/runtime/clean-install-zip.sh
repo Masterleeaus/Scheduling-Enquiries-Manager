@@ -112,5 +112,9 @@ echo "Summary: $FAILS failed"
 if [ "${RUN_CANDIDATE_BROWSER_E2E:-0}" = 1 ]; then
   : "${CANDIDATE_ZIP_SHA:?set CANDIDATE_ZIP_SHA from the candidate ZIP build}"
   CANDIDATE_ZIP="$ZIP" CANDIDATE_STAGE=fresh WP_ROOT="$WP" WP_URL="$WP_URL" WP_CLI="$WP_CLI" \
-    bash "$HERE/free-candidate-browser-journey.sh"
+    bash "$HERE/free-candidate-browser-journey.sh" || exit $?
+fi
+if [ "${TZSEM_FULL_FREE_ACCEPTANCE:-0}" = 1 ]; then
+  CANDIDATE_ZIP="$ZIP" CANDIDATE_STAGE=fresh WP_ROOT="$WP" WP_URL="$WP_URL" WP_CLI="$WP_CLI" \
+    TZSEM_FULL_STAGE_ROOT="$(realpath -e "$WP")" bash "$HERE/full-free-candidate-acceptance.sh" || exit $?
 fi

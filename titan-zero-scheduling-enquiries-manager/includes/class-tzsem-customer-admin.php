@@ -92,6 +92,30 @@ final class TZSEM_Customer_Admin {
             echo '<div><label for="tzsem-customer-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label><textarea class="large-text" id="tzsem-customer-' . esc_attr( $key ) . '" name="' . esc_attr( $key ) . '" rows="3" maxlength="' . ( 'address' === $key ? '2000' : '5000' ) . '">' . esc_textarea( $customer[ $key ] ?? '' ) . '</textarea></div>';
         }
         echo '</div><div class="tzsem-actions"><button class="button button-primary" type="submit">' . esc_html__( 'Save customer', 'titan-zero-scheduling-enquiries-manager' ) . '</button></div></form></div>';
+        // Existing local customers can open the existing read-only Add Booking route.
+        if ( $customer && class_exists( 'TZSEM_Booking_View' ) && class_exists( 'TZSEM_Connected_Booking' ) ) {
+            $calendar_names = TZSEM_Booking_View::calendar_names();
+            $local_calendars = array();
+            foreach ( $calendar_names as $calendar_id => $calendar_name ) {
+                if ( TZSEM_Connected_Booking::local_write_allowed( $calendar_id ) ) {
+                    $local_calendars[ $calendar_id ] = $calendar_name;
+                }
+            }
+            echo '<div class="tzsem-card"><h2>' . esc_html__( 'Add booking', 'titan-zero-scheduling-enquiries-manager' ) . '</h2>';
+            if ( ! TZSEM_Booking_View::calendar_names_available() ) {
+                echo '<p>' . esc_html__( 'Calendars could not be loaded. Reload this page.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            } elseif ( ! $local_calendars ) {
+                echo '<p>' . esc_html__( 'No local booking calendar is available. Connected calendars use Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ) . '</p>';
+            } else {
+                echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '"><input type="hidden" name="page" value="tzsem"><input type="hidden" name="addbk" value="1"><input type="hidden" name="tz_sem_customer_id" value="' . esc_attr( $customer['id'] ) . '">';
+                echo '<label for="tzsem-customer-calendar">' . esc_html__( 'Calendar', 'titan-zero-scheduling-enquiries-manager' ) . '</label> <select id="tzsem-customer-calendar" name="cal" required>';
+                foreach ( $local_calendars as $calendar_id => $calendar_name ) {
+                    echo '<option value="' . esc_attr( $calendar_id ) . '">' . esc_html( $calendar_name ) . '</option>';
+                }
+                echo '</select> <button class="button" type="submit">' . esc_html__( 'Open add booking', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
+            }
+            echo '</div>';
+        }
         echo '<h2>' . esc_html__( 'Existing customers', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Name', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Email', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Phone', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Action', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter, no mutation.
         $raw_before = isset( $_GET['customer_before'] ) && is_string( $_GET['customer_before'] ) ? sanitize_text_field( wp_unslash( $_GET['customer_before'] ) ) : '';

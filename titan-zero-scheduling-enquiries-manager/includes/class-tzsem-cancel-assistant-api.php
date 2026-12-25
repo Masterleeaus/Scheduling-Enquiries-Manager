@@ -68,13 +68,7 @@ final class TZSEM_Cancel_Assistant_API {
             $lookup = TZSEM_Customer_Cancellation::public_booking_lookup( $wpdb, $booking_id );
             $row    = 'found' === $lookup['status'] ? $lookup['row'] : null;
             if ( is_object( $row ) ) {
-                $owner = TZSEM_Customer_Cancellation::public_form_ownership( $row );
-                $company = ( isset( $owner['status'] ) && 'matched' === $owner['status'] ) ? (int) $owner['company'] : 0;
-                $facts['booking_found']      = true;
-                $facts['booking_company_id'] = $company;
-                // The public route has no workspace session, so the request is scoped to the booking's own owner.
-                $facts['request_company_id'] = $company;
-                $facts['ownership_verified'] = TZSEM_Cancel_Reschedule_Assistant::ownership_verified( array(
+                $verified = TZSEM_Cancel_Reschedule_Assistant::ownership_verified( array(
                     'booking_id' => $booking_id,
                     'email'      => $email,
                     'token'      => $token,
@@ -82,9 +76,17 @@ final class TZSEM_Cancel_Assistant_API {
                     'version'    => TZSEM_Customer_Cancellation::row_version( $row ),
                     'expires'    => $expires,
                 ) );
-                // A link is bound to the email on the booking. Any other email fails closed.
-                if ( TZSEM_Customer_Cancellation::normalize_email( $email ) !== TZSEM_Customer_Cancellation::normalize_email( isset( $row->notifyto ) ? $row->notifyto : '' ) ) {
-                    $facts['ownership_verified'] = false;
+                // A public caller must prove the exact booking version and stored recipient
+                // before the form owner is resolved or any booking-existence facts are exposed.
+                if ( $verified && TZSEM_Customer_Cancellation::normalize_email( $email ) === TZSEM_Customer_Cancellation::normalize_email( isset( $row->notifyto ) ? $row->notifyto : '' ) ) {
+                    $owner = TZSEM_Customer_Cancellation::public_form_ownership( $row );
+                    if ( isset( $owner['status'], $owner['company'] ) && 'matched' === $owner['status'] && is_int( $owner['company'] ) && $owner['company'] > 0 ) {
+                        $company = $owner['company'];
+                        $facts['booking_found']      = true;
+                        $facts['booking_company_id'] = $company;
+                        $facts['request_company_id'] = $company;
+                        $facts['ownership_verified'] = true;
+                    }
                 }
             }
         }

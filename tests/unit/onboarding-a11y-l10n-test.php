@@ -77,7 +77,12 @@ foreach ( $lines as $n => $line ) {
 	}
 }
 $check( $selects >= 3, 'select controls found in the wizard', (string) $selects );
-$check( $inputs >= 10, 'text, url, password and number inputs found in the wizard', (string) $inputs );
+// The three retired gateway inputs are intentionally absent; retain every local input from the wizard.
+$check( $inputs >= 8, 'text, url, password and number inputs found in the wizard', (string) $inputs );
+$local_inputs = array( 'booking_link', 'web_url', 'kb_q[', 'kb_nq[', 'cat_label[', 'cat_price[', 'business_name', 'service_area' );
+$missing_local = array_filter( $local_inputs, static function ( $name ) use ( $src ) { return false === strpos( $src, 'name="' . $name ); } );
+$check( array() === $missing_local, 'all eight local input families remain in the wizard', implode( ', ', $missing_local ) );
+$check( false === strpos( $src, 'name="missed_call_on"' ) && false === strpos( $src, 'name="sms_url"' ) && false === strpos( $src, 'name="sms_auth_header"' ) && false === strpos( $src, 'name="sms_auth_value"' ), 'retired missed-call gateway controls are not in ordinary setup' );
 $check( array() === $unnamed_select, 'every select has a label or aria-label', implode( ', ', $unnamed_select ) );
 $check( array() === $unnamed_input, 'every text, url, password and number input has a label or aria-label', implode( ', ', $unnamed_input ) );
 $check( array() === $tables_no_scope, 'every table header cell has a scope attribute', implode( ', ', $tables_no_scope ) );

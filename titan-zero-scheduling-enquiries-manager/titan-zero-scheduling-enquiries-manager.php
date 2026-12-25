@@ -3,7 +3,7 @@
 
 /*
 Plugin Name: Titan Zero Scheduling & Enquiries Manager
-Description: Bookings, calendars, booking pages and missed-call text-back for service businesses. Works on its own, with optional Titan Zero services.
+Description: Local bookings, enquiries, customer records, calendars and Smart Tasks for cleaning businesses. Optional Titan Zero hosted services.
 Version: 3.1.0
 Requires at least: 6.6
 Requires PHP: 7.4

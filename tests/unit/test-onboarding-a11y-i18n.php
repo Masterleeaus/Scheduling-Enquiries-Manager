@@ -89,7 +89,7 @@ function tzsem_test_onboarding_a11y_i18n() {
 	tzsem_assert( (bool) preg_match( '/notice-error"><p>\' \. esc_html\( rawurldecode\( \$setup_error \) \)/', $src ), 'redirect error notice is escaped' );
 
 	// Every redirect error message is translated. A variable is allowed only when it is filled from a validator that
-	// returns translated text (missed-call settings_error() or apply_nonpack_details()), checked below.
+	// returns translated text from the local details writer; legacy missed-call validation remains separately checked below.
 	preg_match_all( '/self::go\(\s*\d+\s*,\s*(.+?)\s*\);/', $src, $gm );
 	$untranslated = array();
 	foreach ( $gm[1] as $arg ) {
@@ -100,7 +100,7 @@ function tzsem_test_onboarding_a11y_i18n() {
 	preg_match_all( '/\$err\s*=\s*([A-Za-z_:]+)\(/', $src, $em );
 	$err_sources = array_values( array_unique( $em[1] ) );
 	sort( $err_sources );
-	tzsem_assert( array( 'TZSEM_MissedCall::settings_error', 'self::apply_nonpack_details' ) === $err_sources, 'redirect $err comes only from translated validators | ' . implode( ', ', $err_sources ) );
+	tzsem_assert( array( 'self::apply_nonpack_details' ) === $err_sources, 'redirect $err comes only from translated validators | ' . implode( ', ', $err_sources ) );
 
 	// The validators behind those messages return no bare English literal.
 	$mc_src   = (string) file_get_contents( $root . '/addons/messaging/missed-call.addon.php' );

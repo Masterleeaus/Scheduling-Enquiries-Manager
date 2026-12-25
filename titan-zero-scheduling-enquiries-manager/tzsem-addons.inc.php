@@ -18,61 +18,7 @@ if ( ! is_user_logged_in() || ! current_user_can( 'tz_sem_access' ) ) {
 
 global $wpdb, $tzsem_addons_active_list, $tzsem_addons_objs_list;
 
-$tzsem_message = "";
-
-// Add-on selections are state changes: never accept them from query strings.
-if ( isset( $_GET['b'] ) || isset( $_GET['tz_sem_addons_active_list'] ) ) {
-    wp_die( esc_html__( 'Add-on changes must be submitted using POST.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 405 ) );
-}
-// Only the add-on selection form is handled here. Add-on settings forms post to this page too and check their own nonces.
-if ( 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) && 'save_addons' === tzsem_request_text( 'post', 'tzsem_action' ) ) {
-    require_once __DIR__ . '/includes/class-tzsem-admin-write-guard.php';
-    TZSEM_Admin_Write_Guard::enforce( 100, 32768 );
-    if ( ! current_user_can( 'tz_sem_access' ) || ! is_user_logged_in() ) {
-        wp_die( esc_html__( 'Insufficient permission to manage add-ons.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
-    }
-    if ( 'save_addons' !== tzsem_request_text( 'post', 'tzsem_action' ) ||
-         ! wp_verify_nonce( tzsem_request_text( 'post', 'anonce' ), 'tz_sem_actions_list' ) ) {
-        wp_die( esc_html__( 'Invalid add-on change request.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
-    }
-    $tzsem_raw_selected = array();
-    if ( isset( $_POST['tz_sem_addons_active_list'] ) ) {
-        $tzsem_raw_selected = is_array( $_POST['tz_sem_addons_active_list'] )
-            ? array_map( 'sanitize_text_field', wp_unslash( $_POST['tz_sem_addons_active_list'] ) )
-            : false;
-    }
-    if ( ! is_array( $tzsem_raw_selected ) || count( $tzsem_raw_selected ) > 80 ) {
-        wp_die( esc_html__( 'Invalid add-on selection.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) );
-    }
-    $tzsem_allowed_addons = TZSEM_Addon_Loader::domain_ids();
-    $tzsem_local_selected = array();
-    foreach ( $tzsem_raw_selected as $tzsem_local_raw_id ) {
-        if ( ! is_string( $tzsem_local_raw_id ) || strlen( $tzsem_local_raw_id ) > 128 ) {
-            wp_die( esc_html__( 'Invalid add-on identifier.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) );
-        }
-        $tzsem_local_id = $tzsem_local_raw_id; // Already unslashed and sanitized when read above.
-        if ( ! isset( $tzsem_allowed_addons[ $tzsem_local_id ], $tzsem_addons_objs_list[ $tzsem_local_id ] ) ||
-             ! is_object( $tzsem_addons_objs_list[ $tzsem_local_id ] ) ) {
-            wp_die( esc_html__( 'Unknown add-on identifier.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 400 ) );
-        }
-        $tzsem_cat = (string) $tzsem_addons_objs_list[ $tzsem_local_id ]->category;
-        if ( '' === $tzsem_cat || ' ' !== $tzsem_cat[0] ) {
-            wp_die( esc_html__( 'This add-on cannot be enabled in this version.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 403 ) );
-        }
-        $tzsem_local_selected[] = $tzsem_local_id;
-    }
-    $tzsem_existing_active = TZSEM_Scoped_Store::get( 'tz_sem_addons_active_list', array() );
-    $tzsem_local_selected = TZSEM_Addon_Loader::preserve_compatibility_selections( $tzsem_existing_active, array_values( array_unique( $tzsem_local_selected ) ) );
-    if ( false === TZSEM_Scoped_Store::update( 'tz_sem_addons_active_list', $tzsem_local_selected ) ) {
-        // A no-op update is allowed only if persisted selections match the intended value.
-        $tzsem_saved = TZSEM_Scoped_Store::get( 'tz_sem_addons_active_list', array() );
-        if ( $tzsem_saved !== $tzsem_local_selected ) {
-            wp_die( esc_html__( 'Unable to save add-on settings.', 'titan-zero-scheduling-enquiries-manager' ), '', array( 'response' => 500 ) );
-        }
-    }
-    $tzsem_addons_active_list = TZSEM_Scoped_Store::get( 'tz_sem_addons_active_list', array() );
-    $tzsem_message = __( 'Add-on settings updated.', 'titan-zero-scheduling-enquiries-manager' );
-}
+$tzsem_message = TZSEM_Addon_Loader::selection_saved() ? __( 'Add-on settings updated.', 'titan-zero-scheduling-enquiries-manager' ) : '';
 
 $tzsem_nonce = wp_create_nonce( 'tz_sem_actions_list' );
 
@@ -93,13 +39,14 @@ foreach ( TZSEM_Addon_Loader::manifest() as $tzsem_local_file => $tzsem_local_en
     }
 }
 $tzsem_scheduling_domains = TZSEM_Addon_Loader::domain_ids();
+$tzsem_catalog_active = TZSEM_Scoped_Store::get( 'tz_sem_addons_active_list', array() );
 // Sort every add-on into one of the page's sections.
 // The plugin lists only the add-ons it ships.
 $tzsem_included = array();  // switches listed under "Included features"
 $tzsem_cards    = array();  // optional add-ons shown as cards
 foreach ( (array) $tzsem_addons_objs_list as $tzsem_local_id => $tzsem_obj )
 {
-	if ( ! isset( $tzsem_scheduling_domains[ $tzsem_local_id ] ) ) { continue; }
+	if ( ! isset( $tzsem_scheduling_domains[ $tzsem_local_id ] ) || ! TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id, $tzsem_catalog_active ) ) { continue; }
 	$tzsem_cat = (string) $tzsem_obj->category;
 	if ( 'Add-ons included in this plugin version' === trim( $tzsem_cat ) )
 		$tzsem_included[ $tzsem_local_id ] = $tzsem_obj;
@@ -156,8 +103,8 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 	<section class="tzsemad-ad-card" aria-labelledby="tzsemad-ad-optional">
 		<div class="tzsemad-ad-sechead">
 			<div>
-				<h2 id="tzsemad-ad-optional"><?php esc_html_e( 'Booking and telephone add-ons', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
-				<p><?php esc_html_e( 'Each add-on expands what it does and what it needs before activation.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+				<h2 id="tzsemad-ad-optional"><?php esc_html_e( 'Booking and communication add-ons', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
+				<p><?php esc_html_e( 'Choose optional booking and communication features. Existing missed-call integrations are legacy, not part of Titan Zero hosted services; new activation is not offered.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
 			</div>
 			<span class="tzsemad-pill"><?php echo esc_html( $tzsem_available . ' ' . __( 'available', 'titan-zero-scheduling-enquiries-manager' ) ); ?></span>
 		</div>
@@ -241,7 +188,7 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 		<h2 id="tzsemad-ad-settings" style="margin:0 0 6px;font-size:18px;"><?php esc_html_e( 'Add-on settings', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
 		<p class="tzsemad-ad-subnote"><?php esc_html_e( 'Open an add-on to change its settings. Turn an add-on on first to see its settings.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
 		<?php foreach ( (array) $tzsem_addons_objs_list as $tzsem_local_id => $tzsem_settings_obj ) :
-            if ( ! isset( $tzsem_scheduling_domains[ $tzsem_local_id ] ) ) { continue; } ?>
+            if ( ! isset( $tzsem_scheduling_domains[ $tzsem_local_id ] ) || ! TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id, $tzsem_catalog_active ) ) { continue; } ?>
 		<details class="tzsemad-addon-details" id="tzsemad-addon-<?php echo esc_attr( sanitize_html_class( $tzsem_local_id ) ); ?>">
 			<summary><?php echo esc_html( $tzsem_settings_obj->get_addon_name() ); ?> <span style="color:#a4acba;font-weight:normal;">&mdash; <?php echo $tzsem_settings_obj->addon_is_active() ? esc_html__( 'on', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'off', 'titan-zero-scheduling-enquiries-manager' ); ?></span></summary>
 			<div style="margin-top:10px;">

@@ -49,11 +49,40 @@ try {
     $unowned_token=$token_for($rows['unowned'],$emails['unowned'],$future);
     if(!preg_match('/^[a-f0-9]{64}$/D',$own_token)||!preg_match('/^[a-f0-9]{64}$/D',$foreign_token)||!preg_match('/^[a-f0-9]{64}$/D',$unowned_token))throw new RuntimeException('fixture signing failed');
     $base=array('message'=>'Please cancel my appointment','booking_id'=>$missing_id,'email'=>'guess@example.test','expires'=>(string)$future,'token'=>str_repeat('a',64));
-    $respond=static function($overrides=array(),$message=null,$method='POST') use ($base,$route){
+    $respond=static function($overrides=array(),$message=null,$method='POST',$diagnostic=false) use ($base,$route,$wpdb){
         $params=array_merge($base,$overrides);if(null!==$message)$params['message']=$message;
         $request=new WP_REST_Request($method,$route);
         $request->set_header('content-type','application/x-www-form-urlencoded');
-        $request->set_body(http_build_query($params,'','&',PHP_QUERY_RFC3986));
+        $body=http_build_query($params,'','&',PHP_QUERY_RFC3986);
+        $request->set_body($body);
+        // Real HTTP POST supplies PHP's parsed form data separately from the raw request body.
+        // Synthetic WP_REST_Request must populate both; WordPress only parses non-POST bodies lazily.
+        if('POST'===$method){
+            parse_str($body,$parsed);
+            $request->set_body_params($parsed);
+            $actual=$request->get_params();
+            if($actual!==$parsed){
+                echo "INFO cancel oracle WP request flags: parsed_exact=0\n";
+                throw new RuntimeException('synthetic POST parameter mismatch');
+            }
+            if($diagnostic){
+                $lookup=TZSEM_Customer_Cancellation::public_booking_lookup($wpdb,TZSEM_Customer_Cancellation::normalize_booking_id($actual['booking_id']??0));
+                $found='found'===$lookup['status']&&is_object($lookup['row']);
+                $row=$found?$lookup['row']:null;
+                $signature=$found&&TZSEM_Cancel_Reschedule_Assistant::ownership_verified(array(
+                    'booking_id'=>TZSEM_Customer_Cancellation::normalize_booking_id($actual['booking_id']??0),
+                    'email'=>$actual['email']??'',
+                    'token'=>$actual['token']??'',
+                    'secret'=>wp_salt('auth'),
+                    'version'=>TZSEM_Customer_Cancellation::row_version($row),
+                    'expires'=>TZSEM_Customer_Cancellation::normalize_expiry($actual['expires']??0),
+                ));
+                $recipient=$found&&TZSEM_Customer_Cancellation::normalize_email($actual['email']??'')===TZSEM_Customer_Cancellation::normalize_email($row->notifyto??'');
+                $owner=$signature&&$recipient?TZSEM_Customer_Cancellation::public_form_ownership($row):array();
+                $matched=isset($owner['status'],$owner['company'])&&'matched'===$owner['status']&&is_int($owner['company'])&&$owner['company']>0;
+                printf("INFO cancel oracle WP request flags: parsed_exact=1 lookup=%d signature=%d recipient=%d owner=%d\n",(int)$found,(int)$signature,(int)$recipient,(int)$matched);
+            }
+        }
         $reply=rest_do_request($request);
         if(!is_object($reply)||!method_exists($reply,'get_status')||!method_exists($reply,'get_data'))throw new RuntimeException('REST response unavailable');
         return array('status'=>$reply->get_status(),'data'=>$reply->get_data());
@@ -83,10 +112,22 @@ try {
     $check($owner_reads===$before_owners,'no form owner lookup for missing or invalid capability');
     $before_owners=$owner_reads;
     $cancel=$respond($valid);$reschedule=$respond($valid,'Please reschedule my booking');$handoff=$respond($valid,'What are your hours?');
-    $check(200===$cancel['status']&&'send_cancel_link'===($cancel['data']['action']??null),'valid signed own cancel guidance retained');
-    $check(200===$reschedule['status']&&'send_reschedule_link'===($reschedule['data']['action']??null),'valid signed own reschedule guidance retained');
-    $check(200===$handoff['status']&&'handoff_to_staff'===($handoff['data']['action']??null),'valid signed unrelated intent retains staff handoff');
-    $check($owner_reads===$before_owners+3,'owner resolved exactly once per verified own link');
+    $cancel_ok=200===$cancel['status']&&'send_cancel_link'===($cancel['data']['action']??null);
+    $reschedule_ok=200===$reschedule['status']&&'send_reschedule_link'===($reschedule['data']['action']??null);
+    $handoff_ok=200===$handoff['status']&&'handoff_to_staff'===($handoff['data']['action']??null);
+    $owner_ok=$owner_reads===$before_owners+3;
+    $check($cancel_ok,'valid signed own cancel guidance retained');
+    $check($reschedule_ok,'valid signed own reschedule guidance retained');
+    $check($handoff_ok,'valid signed unrelated intent retains staff handoff');
+    $check($owner_ok,'owner resolved exactly once per verified own link');
+    if(!$cancel_ok||!$reschedule_ok||!$handoff_ok||!$owner_ok){
+        // Capture fixed flags only; the diagnostic is outside the measured owner lookup count.
+        printf("INFO cancel oracle WP response flags: cancel_status=%d cancel_action=%d reschedule_status=%d reschedule_action=%d handoff_status=%d handoff_action=%d owner_count=%d\n",
+            (int)(200===$cancel['status']),(int)('send_cancel_link'===($cancel['data']['action']??null)),
+            (int)(200===$reschedule['status']),(int)('send_reschedule_link'===($reschedule['data']['action']??null)),
+            (int)(200===$handoff['status']),(int)('handoff_to_staff'===($handoff['data']['action']??null)),(int)$owner_ok);
+        $respond($valid,null,'POST',true);
+    }
     $check($respond(array('booking_id'=>$foreign_id,'email'=>$emails['foreign'],'token'=>$foreign_token))===$missing,'valid foreign link refused in standalone context');
     $check($respond(array('booking_id'=>$unowned_id,'email'=>$emails['unowned'],'token'=>$unowned_token))===$missing,'valid link without owner refused');
     // Only this disposable row changes, then restore it before preservation comparison.

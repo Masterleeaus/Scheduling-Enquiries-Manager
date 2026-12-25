@@ -564,7 +564,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
-          test "$(git rev-parse "$BASE^{tree}")" = 9ddef7b988c1840be3dbf4bc4ffecd5e012e12b6
+          test "$(git rev-parse "$BASE^{tree}")" = 5f786afa6fedeea8f3bcaa7f40d14b3e12b9aab3
           test -z "$(git status --porcelain --untracked-files=no)"
           expected=$(printf '%s\n' \
             $'M\t.github/workflows/tests.yml' \

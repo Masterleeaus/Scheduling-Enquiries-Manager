@@ -46,7 +46,7 @@ $render = static function ( $filter ) {
 try {
     wp_set_current_user( 1 );
     // Fresh installed fixture has no eligible records; no lazy triage table creation is needed.
-    $old_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE company_id=%d AND status IN ('new','reviewed') AND first_response_utc IS NULL AND received_utc >= '1970-01-01 00:00:00' AND received_utc <= %s", $table, $company, gmdate( 'Y-m-d H:i:s', time() - 86400 ) ) );
+    $old_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE company_id=%d AND status IN ('new','reviewed') AND (first_response_utc IS NULL OR CAST(first_response_utc AS CHAR) = '0000-00-00 00:00:00') AND received_utc >= '1970-01-01 00:00:00' AND received_utc <= %s", $table, $company, gmdate( 'Y-m-d H:i:s', time() - 86400 ) ) );
     if ( 0 === $old_count ) {
         add_filter( 'query', $write_watch );
         $check( 'fresh empty queue is empty without schema or enquiry writes', array() === TZSEM_Enquiry_Review::unanswered_for_company( $company ) && 0 === $writes );
@@ -62,9 +62,30 @@ try {
     $create( 'held', 40, 'new', 'held' );
     $create( 'confirmed', 40, 'new', 'confirmed' );
     $create( 'spam', 40, 'new', 'none', false, null, 'spam' );
-    $create( 'foreign', 40, 'new', 'none', false, $company + 1000 );
+    $foreign = $create( 'foreign', 40, 'new', 'none', false, $company + 1000 );
+    $legacy = $create( 'legacy-zero', 31 );
+    $legacy_held = $create( 'legacy-held', 40, 'new', 'held' );
+    $legacy_recent = $create( 'legacy-recent', 23 );
+    $legacy_closed = $create( 'legacy-closed', 40, 'closed' );
+    // Only the disposable fixture session is allowed to seed legacy zero timestamps.
+    // Restore the actual mode before exercising any production query.
+    $sql_mode = $wpdb->get_var( 'SELECT @@SESSION.sql_mode' );
+    if ( ! is_string( $sql_mode ) || ! empty( $wpdb->last_error ) ) { throw new RuntimeException( 'Cannot read fixture mode' ); }
+    $fixture_mode = implode( ',', array_diff( explode( ',', $sql_mode ), array( 'NO_ZERO_DATE', 'NO_ZERO_IN_DATE' ) ) );
+    try {
+        if ( false === $wpdb->query( $wpdb->prepare( 'SET SESSION sql_mode = %s', $fixture_mode ) ) ) { throw new RuntimeException( 'Cannot set fixture mode' ); }
+        foreach ( array( $legacy, $legacy_held, $legacy_recent, $legacy_closed, $foreign ) as $legacy_id ) {
+            $fixture_company = $legacy_id === $foreign ? $company + 1000 : $company;
+            if ( 1 !== $wpdb->update( $table, array( 'first_response_utc' => '0000-00-00 00:00:00' ), array( 'id' => $legacy_id, 'company_id' => $fixture_company ) ) ) {
+                throw new RuntimeException( 'Cannot seed legacy response fixture' );
+            }
+        }
+    } finally {
+        if ( false === $wpdb->query( $wpdb->prepare( 'SET SESSION sql_mode = %s', $sql_mode ) ) ) { throw new RuntimeException( 'Cannot restore fixture mode' ); }
+    }
+    if ( $sql_mode !== $wpdb->get_var( 'SELECT @@SESSION.sql_mode' ) || ! empty( $wpdb->last_error ) ) { throw new RuntimeException( 'Fixture mode not restored' ); }
     $check( 'normal new/reviewed status remains unchanged', in_array( $older, array_map( 'intval', array_column( TZSEM_Enquiry_Review::list_for_company( $company, 'new' ), 'id' ) ), true ) );
-    $expected = array( $oldest, $older, $restored, $untriaged );
+    $expected = array( $legacy, $oldest, $older, $restored, $untriaged );
     $owned_ids = array_column( $ids, 'id' );
     $filtered_ids = static function ( $rows ) use ( $owned_ids ) {
         return is_array( $rows ) ? array_values( array_intersect( array_map( 'intval', array_column( $rows, 'id' ) ), $owned_ids ) ) : array();
@@ -118,6 +139,15 @@ try {
     catch ( RuntimeException $e ) { $check( 'subscriber page denied', 'fixture_wp_die' === $e->getMessage() ); }
     finally { remove_filter( 'wp_die_handler', $die ); }
     $check( 'queue inspection wrote no enquiry/triage rows', 0 === $writes );
+    // Explicit owner log, not a queue GET or an outbound message.
+    wp_set_current_user( 1 );
+    $first = gmdate( 'Y-m-d H:i:s', time() - 60 );
+    $check( 'legacy zero date can be logged once', true === TZSEM_Enquiry_Outcomes::record_first_response( $company, $legacy, $first ) );
+    $check( 'second legacy reply cannot overwrite first', false === TZSEM_Enquiry_Outcomes::record_first_response( $company, $legacy, gmdate( 'Y-m-d H:i:s' ) ) );
+    $check( 'logged timestamp preserved', $first === $wpdb->get_var( $wpdb->prepare( 'SELECT first_response_utc FROM %i WHERE id = %d AND company_id = %d', $table, $legacy, $company ) ) );
+    $check( 'foreign zero date cannot be logged', false === TZSEM_Enquiry_Outcomes::record_first_response( $company, $foreign, $first ) );
+    $check( 'foreign zero date remains unchanged', '0000-00-00 00:00:00' === $wpdb->get_var( $wpdb->prepare( 'SELECT CAST(first_response_utc AS CHAR) FROM %i WHERE id = %d AND company_id = %d', $table, $foreign, $company + 1000 ) ) );
+    $check( 'logged legacy enquiry leaves unanswered queue', ! in_array( $legacy, $filtered_ids( TZSEM_Enquiry_Review::unanswered_for_company( $company ) ), true ) );
     $check( 'no mail or external HTTP attempted', 0 === $mail_count && 0 === $http_count );
 } finally {
     remove_filter( 'query', $write_watch );

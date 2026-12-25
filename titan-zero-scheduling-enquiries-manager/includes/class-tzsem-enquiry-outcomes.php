@@ -102,7 +102,7 @@ final class TZSEM_Enquiry_Outcomes {
 		if ( $company_id < 1 || $enquiry_id < 1 || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $when_utc ) ) { return false; }
 		if ( ! self::available() ) { return false; }
 		$updated = $wpdb->query( $wpdb->prepare(
-			'UPDATE %i SET first_response_utc = %s WHERE id = %d AND company_id = %d AND first_response_utc IS NULL',
+			"UPDATE %i SET first_response_utc = %s WHERE id = %d AND company_id = %d AND (first_response_utc IS NULL OR CAST(first_response_utc AS CHAR) = '0000-00-00 00:00:00')",
 			$wpdb->prefix . TZSEM_Tables::ENQUIRIES, $when_utc, $enquiry_id, $company_id
 		) );
 		return 1 === $updated;

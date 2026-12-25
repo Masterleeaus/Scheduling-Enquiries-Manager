@@ -297,8 +297,9 @@ final class TZSEM_Connected_Booking {
                  ! TZSEM_Central_Tenant::is_company_uuid( $receipt['id'] ?? null ) ||
                  ! is_int( $receipt['version'] ?? null ) || $receipt['version'] < 1 ||
                  ! in_array( $receipt['status'] ?? null, array( 'confirmed', 'cancelled', 'waitlisted', 'completed', 'no_show' ), true ) ) { return $failure; }
-            // A replay may return a current non-confirmed booking. Never claim it is confirmed.
-            return array( 'status' => 'confirmed' === $receipt['status'] ? 'confirmed' : 'existing', 'id' => $receipt['id'] );
+            // A replay may return a later version at a different time. Only an unchanged
+            // confirmed version 1 establishes the original submitted slot.
+            return array( 'status' => 'confirmed' === $receipt['status'] && 1 === $receipt['version'] ? 'confirmed' : 'existing', 'id' => $receipt['id'] );
         } catch ( Throwable $e ) { return $failure; }
     }
 }

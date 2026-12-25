@@ -20,11 +20,11 @@ function wp_safe_remote_post( $url, $args ) {
     $secret = $options[ TZSEM_Central_Tenant::SECRET_OPTION ];
     check( TZSEM_Central_Tenant::sign( $secret, $headers['X-TZFD-Timestamp'], $headers['X-TZFD-Nonce'], $args['body'] ) === $headers['X-TZFD-Signature'], 'request signed with current site credential' );
     check( ! isset( $request['company_id'], $request['booking']['price'] ), 'no caller tenant or price' );
-    $requests[] = array( 'key' => $request['idempotency_key'], 'nonce' => $headers['X-TZFD-Nonce'] );
+    $requests[] = array( 'key' => $request['idempotency_key'], 'nonce' => $headers['X-TZFD-Nonce'], 'body' => $args['body'] );
     if ( 'offline' === $mode ) { return array( 'status' => 503, 'body' => '', 'headers' => array() ); }
     $body = json_encode( array( 'contract' => $request['contract'], 'site' => $request['site'],
         'idempotency_key' => 'wrong_key' === $mode ? 'unrelated' : $request['idempotency_key'], 'status' => 'ok',
-        'booking' => array( 'id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'status' => 'cancelled' === $mode ? 'cancelled' : 'confirmed', 'version' => 1 ) ) );
+        'booking' => array( 'id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'status' => 'cancelled' === $mode ? 'cancelled' : 'confirmed', 'version' => 'moved' === $mode ? 2 : 1 ) ) );
     $ts = (string) time();
     $nonce = 'wrong_nonce' === $mode ? str_repeat( 'a', 32 ) : $headers['X-TZFD-Nonce'];
     return array( 'status' => 200, 'body' => $body, 'headers' => array(
@@ -80,6 +80,13 @@ $options[ TZSEM_Central_Tenant::SECRET_OPTION ] = str_repeat( 'c', 64 );
 check( 'confirmed' === $submit()['status'] && $requests[2]['key'] === $requests[0]['key'], 'credential rotation retains identity' );
 foreach ( array( 'wrong_key', 'wrong_nonce', 'tampered' ) as $mode ) { check( 'unconfirmed' === $submit()['status'], 'reject ' . $mode ); }
 $mode = 'cancelled'; check( 'existing' === $submit()['status'], 'replayed cancellation not confirmed' );
+$mode = 'moved'; check( 'existing' === $submit()['status'], 'replayed moved confirmed booking is not the original slot' );
+$last = end( $requests );
+check( $last['key'] === $requests[0]['key'] && $last['nonce'] !== $requests[0]['nonce'], 'moved replay same identity fresh nonce' );
+$options[ TZSEM_Central_Tenant::OPTION ]['pairing_origin'] = 'https://titanzero.pro';
+check( 'existing' === TZSEM_Connected_Booking::recover( array( 'body' => $requests[0]['body'] ), $mapping )['status'], 'recovery of changed booking requires reconciliation' );
+$last = end( $requests );
+check( $last['body'] === $requests[0]['body'] && $last['key'] === $requests[0]['key'] && $last['nonce'] !== $requests[0]['nonce'], 'recovery sends exact original body with fresh nonce' );
 $before = count( $requests );
 unset( $options[ TZSEM_Central_Tenant::OPTION ] );
 check( 'unconfirmed' === $submit()['status'] && $before === count( $requests ), 'disconnected no network' );

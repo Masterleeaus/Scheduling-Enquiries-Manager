@@ -59,7 +59,10 @@ final class TZSEM_Customer_Admin {
         }
         $result = $id ? TZSEM_Local_Customers::update( $id, $fields ) : TZSEM_Local_Customers::create( $fields );
         $status = $result ? 'saved' : 'error';
-        wp_safe_redirect( add_query_arg( array( 'page' => 'tz-customers', 'tzsem_status' => $status ), admin_url( 'admin.php' ) ) );
+        $redirect_args = array( 'page' => 'tz-customers', 'tzsem_status' => $status );
+        // Continue with the persisted local customer, not an unverified submitted ID.
+        if ( $result ) { $redirect_args['customer'] = $id ? $id : (int) $result; }
+        wp_safe_redirect( add_query_arg( $redirect_args, admin_url( 'admin.php' ) ) );
         exit;
     }
     public static function page() {
@@ -92,6 +95,9 @@ final class TZSEM_Customer_Admin {
             echo '<div><label for="tzsem-customer-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label><textarea class="large-text" id="tzsem-customer-' . esc_attr( $key ) . '" name="' . esc_attr( $key ) . '" rows="3" maxlength="' . ( 'address' === $key ? '2000' : '5000' ) . '">' . esc_textarea( $customer[ $key ] ?? '' ) . '</textarea></div>';
         }
         echo '</div><div class="tzsem-actions"><button class="button button-primary" type="submit">' . esc_html__( 'Save customer', 'titan-zero-scheduling-enquiries-manager' ) . '</button></div></form></div>';
+        if ( $customer ) {
+            echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tz-customers' ) ) . '">' . esc_html__( 'Add another customer', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
+        }
         // Existing local customers can open the existing read-only Add Booking route.
         if ( $customer && class_exists( 'TZSEM_Booking_View' ) && class_exists( 'TZSEM_Connected_Booking' ) ) {
             $calendar_names = TZSEM_Booking_View::calendar_names();

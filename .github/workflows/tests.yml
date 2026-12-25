@@ -347,11 +347,16 @@ jobs:
           : > "$LOG"
           for f in $files; do
             echo "== $f"
-            php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            if [ "$(basename "$f")" = customer-save-navigation-wp-tests.php ]; then
+              TZSEM_DISPOSABLE_WP_FIXTURE=1 php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            else
+              php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            fi
           done
           # Some of these files print FAIL lines and still exit 0 (quote-request-runtime-tests.php and
           # security-runtime-tests.php have no exit status), so the step gates on the log like the runtime step.
           if grep -q '^FAIL ' "$LOG"; then echo "Extra WordPress checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          grep -q '^Summary (customer-save-navigation-wp): 10 passed, 0 failed$' "$LOG" || { echo "customer save action did not run to a clean summary"; exit 1; }
           # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
           grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #581: the portal forgery checks must have run to their summary with no failure.

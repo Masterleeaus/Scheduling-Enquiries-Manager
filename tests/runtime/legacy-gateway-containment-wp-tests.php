@@ -80,10 +80,11 @@ try{
  $put($draft_key,$draft);$review=$http($setup_path.'9');
  $r=$http($setup_path.'9',array('tz_sem_setup_action'=>'finish','tz_sem_setup_nonce'=>$nonce($review,'tz_sem_setup_nonce')));
  $check($step($r,'done')&&$row($gateway_key)===$legacy_gateway&&$row($log_key)===$legacy_log&&$value($active_key)===$legacy,'upgraded actual stale-draft finish preserves legacy active state, settings and history');
- $selected=in_array('tzsem-Reminder',$legacy,true)?array_values(array_diff($legacy,array('tzsem-Reminder'))):array_merge($legacy,array('tzsem-Reminder'));
- $r=$http($addons_path,array('tzsem_action'=>'save_addons','anonce'=>$nonce($http($addons_path),'anonce'),'tz_sem_addons_active_list'=>$selected));
+ $requested=array_merge($legacy,array('tzsem-Reminder'));
+ $selected=array('tzsem-DashboardWidget','tzsem-Reminder','tzsem-MissedCall','tzsem-Onboarding');
+ $r=$http($addons_path,array('tzsem_action'=>'save_addons','anonce'=>$nonce($http($addons_path),'anonce'),'tz_sem_addons_active_list'=>$requested));
  $check(200===$r['status']&&$value($active_key)===$selected&&$row($gateway_key)===$legacy_gateway&&$row($log_key)===$legacy_log,'actual unrelated add-on save preserves selected legacy gateway');
- $off=array_values(array_diff($selected,array('tzsem-MissedCall')));
+ $off=array('tzsem-DashboardWidget','tzsem-Reminder','tzsem-Onboarding');
  $r=$http($addons_path,array('tzsem_action'=>'save_addons','anonce'=>$nonce($http($addons_path),'anonce'),'tz_sem_addons_active_list'=>$off));
  $check(200===$r['status']&&$value($active_key)===$off&&$row($gateway_key)===$legacy_gateway&&$row($log_key)===$legacy_log,'actual legacy disable preserves saved settings and history');
  $off_get=$http($addons_path);$r=$http($addons_path,array('tzsem_action'=>'save_addons','anonce'=>$nonce($off_get,'anonce'),'tz_sem_addons_active_list'=>array_merge($off,array('tzsem-MissedCall'))));

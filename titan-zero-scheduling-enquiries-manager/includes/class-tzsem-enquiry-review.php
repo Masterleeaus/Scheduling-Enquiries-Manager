@@ -65,7 +65,7 @@ final class TZSEM_Enquiry_Review {
         // On a fresh site with no eligible enquiry, the lazily created triage table may not exist.
         // Prove that there is nothing to review locally first; do not create or migrate data on a GET.
         $candidate = $wpdb->get_var( $wpdb->prepare(
-            "SELECT id FROM %i WHERE company_id = %d AND status IN ('new','reviewed') AND first_response_utc IS NULL AND received_utc >= '1970-01-01 00:00:00' AND received_utc <= %s LIMIT 1",
+            "SELECT id FROM %i WHERE company_id = %d AND status IN ('new','reviewed') AND (first_response_utc IS NULL OR CAST(first_response_utc AS CHAR) = '0000-00-00 00:00:00') AND received_utc >= '1970-01-01 00:00:00' AND received_utc <= %s LIMIT 1",
             $table, $company_id, $cutoff
         ) );
         if ( ! empty( $wpdb->last_error ) ) {
@@ -76,7 +76,7 @@ final class TZSEM_Enquiry_Review {
         // A LEFT JOIN keeps older, genuinely untriaged enquiries visible for human review.
         // An unavailable triage source instead fails closed, rather than including known spam unknowingly.
         $rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT e.* FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.company_id = %d AND e.status IN ('new','reviewed') AND e.first_response_utc IS NULL AND e.received_utc >= '1970-01-01 00:00:00' AND e.received_utc <= %s AND (t.enquiry_id IS NULL OR (t.spam_state IN ('none','restored') AND (t.primary_intent <> 'spam' OR t.spam_state = 'restored'))) ORDER BY e.received_utc ASC, e.id ASC LIMIT %d",
+            "SELECT e.* FROM %i e LEFT JOIN %i t ON t.company_id = e.company_id AND t.enquiry_id = e.id WHERE e.company_id = %d AND e.status IN ('new','reviewed') AND (e.first_response_utc IS NULL OR CAST(e.first_response_utc AS CHAR) = '0000-00-00 00:00:00') AND e.received_utc >= '1970-01-01 00:00:00' AND e.received_utc <= %s AND (t.enquiry_id IS NULL OR (t.spam_state IN ('none','restored') AND (t.primary_intent <> 'spam' OR t.spam_state = 'restored'))) ORDER BY e.received_utc ASC, e.id ASC LIMIT %d",
             $table, $triage, $company_id, $cutoff, $limit
         ) );
         if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {

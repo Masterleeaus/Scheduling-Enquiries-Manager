@@ -142,7 +142,7 @@ function tzsem_test_report_paths_permission_isolation() {
 	tzsem_assert( false !== strpos( $link, "'SELECT COUNT(*) FROM %i WHERE id = %d AND company_id = %d', \$wpdb->prefix . TZSEM_Tables::BOOKINGS" ), 'link: the booking must belong to the same company' );
 	tzsem_assert( false !== strpos( $link, "'SELECT COUNT(*) FROM %i WHERE id = %d AND company_id = %d', \$enquiries" ), 'link: the enquiry must belong to the same company' );
 	tzsem_assert( false !== strpos( $link, "array( 'id' => \$enquiry_id, 'company_id' => \$company_id )" ), 'link: the update is limited to the company row' );
-	tzsem_assert( false !== strpos( $fn( $outcomes, 'record_first_response' ), 'WHERE id = %d AND company_id = %d AND first_response_utc IS NULL' ), 'first reply: only the first reply is kept, within the company' );
+	tzsem_assert( false !== strpos( $fn( $outcomes, 'record_first_response' ), "WHERE id = %d AND company_id = %d AND (first_response_utc IS NULL OR CAST(first_response_utc AS CHAR) = '0000-00-00 00:00:00')" ), 'first reply: only the first reply is kept, within the company' );
 	tzsem_assert( false !== strpos( $fn( $outcomes, 'maybe_upgrade' ), "current_user_can( 'manage_options' )" ), 'schema step runs only for an administrator' );
 	tzsem_assert( false !== strpos( $outcomes, "const SCHEMA_OPTION  = 'tzsem_enquiry_outcomes_schema';" ), 'schema marker option starts with tzsem_, so uninstall erases it' );
 

@@ -366,7 +366,7 @@ final class TZSEM_Setup_Page {
 		// Issue #558: name the screen that exists; the old copy pointed to an Integrations tab that is not in the plugin.
 		// No link here: links to optional services stay off until the administrator opts in (issue #366).
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Assistant (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
-			. esc_html__( 'Optional hosted assistance and drafts require verified access, pairing and consent on the Intelligence screen. Local approved answers and rules work independently.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
+			. esc_html__( 'Optional hosted assistance and drafts require verified access and pairing; record consent on the Intelligence screen. Local approved answers and rules work independently.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '<li><strong>' . esc_html__( 'Titan Zero AI Agent Team (hosted, paid).', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> '
 			. esc_html__( 'Optional hosted team work requires verified access and owner-granted permissions in Titan Zero. Local operations do not depend on it.', 'titan-zero-scheduling-enquiries-manager' ) . '</li>';
 		echo '</ul>';

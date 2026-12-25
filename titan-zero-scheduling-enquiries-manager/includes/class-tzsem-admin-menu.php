@@ -188,7 +188,8 @@ final class TZSEM_Admin_Menu {
         add_submenu_page( self::PARENT, __( 'Services', 'titan-zero-scheduling-enquiries-manager' ), __( 'Services', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::SERVICES, self::ui_wrap( array( __CLASS__, 'page_services' ), self::SERVICES ) );
         // Enquiries belongs to the independent Scheduling & Enquiries Manager menu.
         add_submenu_page( self::PARENT, __( 'Enquiries', 'titan-zero-scheduling-enquiries-manager' ), __( 'Enquiries', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::ENQUIRIES, self::ui_wrap( array( 'TZSEM_Enquiry_Review', 'page' ), self::ENQUIRIES ) );
-        add_submenu_page( self::PARENT, __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::ADDONS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::ADDONS ) );
+        $addons_hook = add_submenu_page( self::PARENT, __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), __( 'Add-ons', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::ADDONS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::ADDONS ) );
+        if ( is_string( $addons_hook ) && '' !== $addons_hook ) { add_action( 'load-' . $addons_hook, array( 'TZSEM_Addon_Loader', 'handle_selection_request' ) ); }
         add_submenu_page( self::PARENT, __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), __( 'Settings', 'titan-zero-scheduling-enquiries-manager' ), 'tz_sem_access', self::SETTINGS, self::ui_wrap( array( 'TZSEM_Admin_Menu', 'route_scheduling' ), self::SETTINGS ) );
 
         // Help is in the menu (#558), last, after Settings.

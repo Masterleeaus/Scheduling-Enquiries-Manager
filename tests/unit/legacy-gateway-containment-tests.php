@@ -2,7 +2,14 @@
 /** Source-only setup/legacy selection regression: actual onboarding class and loader, fake local stores only. */
 define('ABSPATH',__DIR__);
 function add_action(){}
-function sanitize_text_field($v){return trim(strip_tags((string)$v));}
+function sanitize_text_field($v){return is_scalar($v)?trim(strip_tags((string)$v)):'';}
+function wp_unslash($v){return is_array($v)?array_map('wp_unslash',$v):(is_string($v)?stripslashes($v):$v);}
+function is_admin(){return true;}
+function is_user_logged_in(){return $GLOBALS['fixture_logged'];}
+function current_user_can($cap){return 'tz_sem_access'===$cap&&$GLOBALS['fixture_cap'];}
+function wp_verify_nonce($nonce,$action){return 'synthetic-valid'===$nonce&&'tz_sem_actions_list'===$action;}
+function esc_html__($text,$domain){return $text;}
+function wp_die($message,$title='',$args=array()){throw new RuntimeException('fixture rejection',(int)($args['response']??500));}
 function is_wp_error($v){return false;}
 final class FakePackContext{
  public $data=array();
@@ -18,8 +25,10 @@ final class TZSEM_Vertical_Packs {
  public static function default_vars(){return array('service_area'=>'');}
 }
 final class TZSEM_Scoped_Store {
- public static $data=array();
- public static function update($k,$v){self::$data[$k]=$v;return true;}
+ public static $data=array(),$reads=0,$writes=0,$company=1,$write_ok=true;
+ public static function get($k,$d){++self::$reads;return self::$data[$k]??$d;}
+ public static function company_id(){return self::$company;}
+ public static function update($k,$v){++self::$writes;if(!self::$write_ok)return false;self::$data[$k]=$v;return true;}
 }
 final class TZSEM_MissedCall {
  public static function defaults(){return array('inbound_secret'=>'','sms_url'=>'','sms_auth_header'=>'Authorization','sms_auth_value'=>'','booking_url'=>'','message'=>'synthetic');}
@@ -61,7 +70,45 @@ $readme=file_get_contents($root.'readme.txt');
 ck(strpos($on,'name="missed_call_on"')===false&&strpos($on,'name="sms_url"')===false&&strpos($on,'name="sms_auth_value"')===false,'ordinary detailed wizard no gateway controls');
 ck(strpos($on,"save_global_settings( 'missed_call'")===false&&strpos($on,'TZSEM_Signed_Request::new_secret()')===false,'ordinary wizard has no gateway writes or secret generation');
 ck(strpos($on,"rest_url( 'titan-zero-scheduling-enquiries-manager/v1/missed-call' )")===false,'done wizard no webhook endpoint');
-ck(substr_count($ad,'TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id,')===3,'POST guard plus both catalogue/setting display gates');
+$loader=file_get_contents($root.'includes/class-tzsem-addon-loader.php');
+$menu=file_get_contents($root.'includes/class-tzsem-admin-menu.php');
+ck(substr_count($ad,'TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id,')===2&&substr_count($loader,'TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id,')===1&&strpos($ad,'TZSEM_Scoped_Store::update( \'tz_sem_addons_active_list\'')===false&&strpos($ad,'TZSEM_Addon_Loader::selection_saved()')!==false,'one pre-render POST guard plus both display gates, no selection mutation in renderer');
+ck(strpos($menu,"$".'addons_hook = add_submenu_page( self::PARENT,')!==false&&strpos($menu,"add_action( 'load-' . ".'$addons_hook'.", array( 'TZSEM_Addon_Loader', 'handle_selection_request' ) )")!==false,'actual canonical Add-ons load hook registers before admin rendering');
 ck(strpos($header,'Description: Local bookings, enquiries, customer records, calendars and Smart Tasks for cleaning businesses.')!==false,'public header accurately local cleaning scope');
 ck(strpos($readme,'New installations do not offer missed-call automation.')!==false&&strpos($readme,'Existing legacy local SMS gateway and phone-system integration')!==false,'readme describes new exclusion and retained legacy integration');
+
+// Exercise actual pre-render handler with synthetic requests; no WordPress or remote calls.
+$dashboard='tzsem-DashboardWidget';
+$tzsem_addons_objs_list[$dashboard]=(object)array('category'=>' Included');
+$tzsem_addons_objs_list[$reminder]=(object)array('category'=>' Included');
+$tzsem_addons_objs_list[$missed]=(object)array('category'=>' Legacy');
+$tzsem_addons_objs_list[$onboarding]=(object)array('category'=>' Setup');
+function selection_case($before,$post,$get=array(),$method='POST',$cap=true,$logged=true,$company=1,$write_ok=true){
+ $GLOBALS['fixture_cap']=$cap;$GLOBALS['fixture_logged']=$logged;
+ TZSEM_Scoped_Store::$company=$company;TZSEM_Scoped_Store::$write_ok=$write_ok;
+ TZSEM_Scoped_Store::$data['tz_sem_addons_active_list']=$before;
+ TZSEM_Scoped_Store::$reads=TZSEM_Scoped_Store::$writes=0;
+ $_POST=$post;$_GET=$get;$_SERVER['REQUEST_METHOD']=$method;unset($_SERVER['CONTENT_LENGTH']);
+ if(!method_exists('TZSEM_Addon_Loader','handle_selection_request'))return array(599,$before,0,0,false);
+ $property=new ReflectionProperty('TZSEM_Addon_Loader','selection_saved');$property->setAccessible(true);$property->setValue(null,false);
+ try{TZSEM_Addon_Loader::handle_selection_request();$status=200;}catch(RuntimeException $e){$status=$e->getCode();}
+ return array($status,TZSEM_Scoped_Store::$data['tz_sem_addons_active_list'],TZSEM_Scoped_Store::$reads,TZSEM_Scoped_Store::$writes,TZSEM_Addon_Loader::selection_saved());
+}
+function selection_post($ids,$nonce='synthetic-valid'){return array('tzsem_action'=>'save_addons','anonce'=>$nonce,'tz_sem_addons_active_list'=>$ids);}
+$fresh=array($onboarding,$dashboard);$legacy=array($onboarding,$dashboard,$missed);$canonical=array($dashboard,$reminder,$missed,$onboarding);$off=array($dashboard,$reminder,$onboarding);
+ck(selection_case($fresh,array(),array('b'=>'1'),'GET')===array(405,$fresh,0,0,false),'pre-render GET denied without reading or writing scope');
+ck(selection_case($fresh,selection_post(array($missed),'invalid'))===array(403,$fresh,0,0,false),'pre-render bad nonce denied before scope read/write');
+ck(selection_case($fresh,selection_post(array($missed)),array(),'POST',false)===array(403,$fresh,0,0,false),'pre-render missing capability denied before scope read/write');
+ck(selection_case($fresh,selection_post(array($missed)),array(),'POST',true,false)===array(403,$fresh,0,0,false),'pre-render missing login denied before scope read/write');
+ck(selection_case($fresh,selection_post(array($missed)),array(),'POST',true,true,0)===array(403,$fresh,0,0,false),'pre-render missing company denied before scope read/write');
+ck(selection_case($fresh,selection_post($missed))===array(400,$fresh,0,0,false),'pre-render malformed selection denied before scope read/write');
+ck(selection_case($fresh,selection_post(array('unknown')))===array(400,$fresh,1,0,false),'pre-render unknown manifest ID denied before write');
+ck(selection_case($fresh,selection_post(array_merge($fresh,array($missed))))===array(403,$fresh,1,0,false),'pre-render fresh legacy forged activation denied before write');
+ck(selection_case($legacy,selection_post(array_merge($legacy,array($reminder))))===array(200,$canonical,2,1,true),'pre-render valid unsorted legacy save preserves active gateway and canonical order');
+ck(selection_case($canonical,selection_post($canonical),array(),'POST',true,true,1,false)===array(200,$canonical,3,1,true),'pre-render persisted no-op remains successful');
+ck(selection_case($canonical,selection_post($off))===array(200,$off,2,1,true),'pre-render explicit legacy disable persists only remaining add-ons');
+ck(selection_case($off,selection_post(array_merge($off,array($missed))))===array(403,$off,1,0,false),'pre-render disabled legacy reactivation denied without write');
+ck(selection_case($legacy,array('tz_sem_save_missed_call'=>'1'))===array(200,$legacy,0,0,false),'other add-on setting form remains delegated to its existing handler');
+ck(selection_case($legacy,selection_post($off),array(),'POST',true,true,1,false)===array(500,$legacy,2,1,false),'pre-render failed persistence cannot report success');
+
 echo "Summary (legacy-gateway-containment): $pass passed, $fail failed\n";exit($fail?1:0);

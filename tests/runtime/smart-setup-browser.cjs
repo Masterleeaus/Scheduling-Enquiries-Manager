@@ -78,15 +78,37 @@ async function main() {
     await Promise.all([page.waitForNavigation(), setup.getByRole('button', {name:'Save configuration'}).click()]);
     await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
     await verifyStage('Preview and launch');
+    console.log('PASS smart setup second save reached persisted success screen');
     await page.goto(base + '/wp-admin/admin.php?page=tzsem-setup&step=quick-start');
+    await verifyStage('Your business');
     await Promise.all([page.waitForURL('**step=quick-review**'), setup.getByRole('button', {name:'Continue'}).click()]);
+    await verifyStage('Review configuration');
     const mergedServices = await setup.locator('textarea[name="services"]').inputValue();
     assert(['Regular clean', 'Deep clean', 'End of lease clean'].every(name => mergedServices.includes(name)), 'existing and newly saved service names remain available after revisit');
+    console.log('PASS smart setup revisit reads back existing and new service names');
     await setup.locator('select[name="calendar"]').selectOption('0');
     await setup.locator('select[name="intake_mode"]').selectOption('request');
     await Promise.all([page.waitForURL('**step=quick-launch**'), setup.getByRole('button', {name:'Continue'}).click()]);
-    await Promise.all([page.waitForNavigation(), setup.getByRole('button', {name:'Save configuration'}).click()]);
-    await setup.getByText('Business details and booking confirmation settings saved.', {exact:true}).waitFor();
+    await verifyStage('Preview and launch');
+    const savedNotice = setup.getByText('Business details and booking confirmation settings saved.', {exact:true});
+    assert.equal(await savedNotice.count(), 0, 'third review is not yet saved');
+    const [saveResponse] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return response.request().method() === 'POST' && url.origin === new URL(base).origin &&
+          url.pathname === '/wp-admin/admin.php' && url.searchParams.get('page') === 'tzsem-setup' &&
+          url.searchParams.get('step') === 'quick-launch';
+      }),
+      setup.getByRole('button', {name:'Save configuration'}).click()
+    ]);
+    assert([302, 303].includes(saveResponse.status()), 'third save POST must redirect');
+    const redirect = new URL(saveResponse.headers().location, base);
+    assert.equal(redirect.origin, new URL(base).origin);
+    assert.equal(redirect.pathname, '/wp-admin/admin.php');
+    assert.equal(redirect.searchParams.get('page'), 'tzsem-setup');
+    assert.equal(redirect.searchParams.get('step'), 'quick-launch');
+    assert.equal(redirect.searchParams.has('error'), false, 'third save must not redirect with an error');
+    await savedNotice.waitFor();
     console.log('PASS smart setup revisit saves edited suggestions without discarding existing profile services');
 
     await context.close();

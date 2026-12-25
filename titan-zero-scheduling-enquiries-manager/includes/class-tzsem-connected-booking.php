@@ -49,18 +49,54 @@ final class TZSEM_Connected_Booking {
         return hash( 'sha256', $row['form_structure'] . "\0" . $row['cu_user_email_field'] );
     }
 
+    public static function reviewed_form( $row ) {
+        $parsed = json_decode( str_replace( array( '&qquot;', "\n", "\r" ), array( '\\"', '\\n', '' ), (string) $row['form_structure'] ), true );
+        if ( ! is_array( $parsed ) || ! is_array( $parsed[0] ?? null ) ) { return false; }
+        $field = null; $names = array(); $phones = array();
+        foreach ( $parsed[0] as $f ) {
+            if ( ! is_array( $f ) || ! is_string( $f['name'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_]{1,100}$/D', $f['name'] ) ) { continue; }
+            if ( 'fapp' === ( $f['ftype'] ?? null ) ) { if ( null !== $field ) { return false; } $field = $f; }
+            if ( 'ffile' === ( $f['ftype'] ?? null ) ) { return false; } // No silent discard of customer photographs.
+            if ( 'ftext' === ( $f['ftype'] ?? null ) ) { $names[$f['name']] = $f['title'] ?? $f['name']; $phones[$f['name']] = $f['title'] ?? $f['name']; }
+        }
+        if ( ! is_array( $field['services'] ?? null ) || ! $names || ! $field['services'] || count( $field['services'] ) > 50 ) { return false; }
+        $services = array();
+        foreach ( $field['services'] as $s ) {
+            if ( ! is_array( $s ) || ! is_scalar( $s['idx'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', (string) $s['idx'] ) || isset( $services[(string) $s['idx']] ) || ! is_numeric( $s['duration'] ?? null ) || (float) $s['duration'] !== (float) (int) $s['duration'] || (int) $s['duration'] < 1 || (int) ( $s['capacity'] ?? 0 ) !== 1 ) { return false; }
+            $services[(string) $s['idx']] = array( 'name' => (string) ( $s['name'] ?? '' ), 'duration' => (int) $s['duration'] );
+        }
+        return array( 'field' => $field['name'], 'services' => $services, 'names' => $names, 'phones' => $phones );
+    }
+    /** Derive duration from the reviewed local form, never add it to the immutable recovery mapping. */
+    public static function reviewed_durations( $row, $mapping ) {
+        if ( ! is_array( $row ) || ! is_string( $row['form_structure'] ?? null ) ) { return false; }
+        $form = self::reviewed_form( $row );
+        if ( ! $form || ! is_array( $mapping ) || ( $mapping['field'] ?? null ) !== $form['field'] || ! is_array( $mapping['services'] ?? null ) || ! $mapping['services'] ) { return false; }
+        $out = array();
+        foreach ( $mapping['services'] as $id => $native ) {
+            if ( ! isset( $form['services'][$id] ) || ! TZSEM_Central_Tenant::is_company_uuid( $native ) ) { return false; }
+            $minutes = $form['services'][$id]['duration'];
+            if ( ! is_int( $minutes ) || $minutes < 5 || $minutes > 480 ) { return false; }
+            $out[$id] = $minutes;
+        }
+        return $out;
+    }
+
     /** Read/new-create policy only; original recovery separately checks the immutable mapping. */
-    public static function validated_mapping( $db, $form_id ) {
+    public static function validated_mapping( $db, $form_id, &$durations = null ) {
+        $durations = null;
         $mapping = self::fresh_mapping( $db, $form_id );
         if ( ! is_array( $mapping ) ) { return $mapping; }
-        // Legacy operator mappings are an explicit wp-config authority. They may also opt into the pin.
-        if ( defined( self::FORMS ) && ! isset( $mapping['form_revision'] ) ) { return $mapping; }
-        if ( ! is_string( $mapping['form_revision'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $mapping['form_revision'] ) ||
-            ! is_int( $mapping['local_company_id'] ?? null ) || $mapping['local_company_id'] < 1 ) { return false; }
+        // Explicit legacy wp-config mappings still require the actual scoped form duration. They alone may omit the revision pin.
+        $legacy = defined( self::FORMS ) && ! isset( $mapping['form_revision'] );
+        if ( ! is_int( $mapping['local_company_id'] ?? null ) || $mapping['local_company_id'] < 1 ||
+            ( ! $legacy && ( ! is_string( $mapping['form_revision'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $mapping['form_revision'] ) ) ) ) { return false; }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Revalidate exact current form rather than stale settings.
         $row = $db->get_row( $db->prepare( 'SELECT form_structure,cu_user_email_field FROM %i WHERE id=%d AND company_id=%d', $db->prefix . TZSEM_Tables::FORMS, $form_id, $mapping['local_company_id'] ), ARRAY_A );
         $revision = self::form_revision( $row );
-        return empty( $db->last_error ) && is_string( $revision ) && hash_equals( $mapping['form_revision'], $revision ) ? $mapping : false;
+        if ( ! empty( $db->last_error ) || ! is_string( $revision ) || ( ! $legacy && ! hash_equals( $mapping['form_revision'], $revision ) ) ) { return false; }
+        $durations = self::reviewed_durations( $row, $mapping );
+        return false === $durations ? false : $mapping;
     }
 
     /** Lock all affected forms in sorted order; check routing from the live DB before any local write. */
@@ -164,6 +200,12 @@ final class TZSEM_Connected_Booking {
         return $booking;
     }
 
+    /** Check elapsed UTC duration; local wall-clock subtraction is unsafe across DST changes. */
+    public static function booking_duration_matches( $booking, $minutes ) {
+        if ( ! is_array( $booking ) || ! is_int( $minutes ) || $minutes < 5 || $minutes > 480 || ! is_string( $booking['starts_at'] ?? null ) || ! is_string( $booking['ends_at'] ?? null ) ) { return false; }
+        try { $a = new DateTimeImmutable( $booking['starts_at'] ); $b = new DateTimeImmutable( $booking['ends_at'] ); return $b->getTimestamp() - $a->getTimestamp() === $minutes * 60; } catch ( Throwable $e ) { return false; }
+    }
+
     /** Stable across requests and pairing-secret rotation; one non-autoloaded random site key, no PII journal. */
     private static function identity_key() {
         $key = get_option( self::KEY_OPTION, '' );
@@ -175,11 +217,13 @@ final class TZSEM_Connected_Booking {
     }
 
     /** Return only verified receipts; every other outcome is uncertain and forbids local fallback. */
-    public static function submit( $mapping, $form_id, $company_id, array $params, $email, $recovery_token = null ) {
+    public static function submit( $mapping, $form_id, $company_id, array $params, $email, $recovery_token = null, $reviewed_durations = null ) {
         $failure = array( 'status' => 'unconfirmed' );
         try {
             $booking = self::payload( $mapping, $company_id, $params, $email );
             if ( false === $booking || ! is_int( $form_id ) || $form_id < 1 ) { return $failure; }
+            $sid = (string) $params['apps'][0]['sid'];
+            if ( ! is_array( $reviewed_durations ) || ! self::booking_duration_matches( $booking, $reviewed_durations[$sid] ?? null ) ) { return $failure; }
             $site = TZSEM_AI_Pairing::current_site_id();
             $binding = TZSEM_Central_Tenant::resolve( $site );
             if ( ! defined( self::FORMS ) ) {

@@ -66,12 +66,13 @@ final class TZSEM_Connected_Booking_Read {
         try { $d = new DateTimeImmutable( $value ); return $d->format( 'Y-m-d\TH:i:s.v\Z' ) === $value ? $d : false; } catch ( Throwable $e ) { return false; }
     }
     /** IDs are read from the reviewed server-side map; never trust native IDs from a public request. */
-    public static function availability( array $mapping, $local_service, $from, $to ) {
+    public static function availability( array $mapping, $local_service, $from, $to, $expected_minutes = null ) {
+        if ( ! is_int( $expected_minutes ) || $expected_minutes < 5 || $expected_minutes > 480 || ! is_string( $local_service ) ) { return false; }
         $calendar = $mapping['calendar_id'] ?? null; $service = $mapping['services'][ (string) $local_service ] ?? null;
         $a = self::utc( $from ); $b = self::utc( $to );
         if ( ! TZSEM_Central_Tenant::is_company_uuid( $calendar ) || ! TZSEM_Central_Tenant::is_company_uuid( $service ) || false === $a || false === $b || $b <= $a || $b->getTimestamp() - $a->getTimestamp() > 604800 ) { return false; }
         $out = self::read( self::AVAILABILITY, 'booking-availability', 'supercharged.booking.availability', array( 'calendar_id' => $calendar, 'service_id' => $service, 'from' => $from, 'to' => $to ) );
-        if ( ! is_array( $out ) || count( $out ) !== 10 || ( $out['company_uuid'] ?? null ) !== ( $mapping['company_uuid'] ?? null ) || ( $out['calendar_id'] ?? null ) !== $calendar || ( $out['service_id'] ?? null ) !== $service || ( $out['timezone'] ?? null ) !== ( $mapping['timezone'] ?? null ) || ( $out['from'] ?? null ) !== $from || ( $out['to'] ?? null ) !== $to || ! is_int( $out['duration_minutes'] ?? null ) || $out['duration_minutes'] <= 0 || ! is_array( $out['slots'] ?? null ) || count( $out['slots'] ) > 500 ) { return false; }
+        if ( ! is_array( $out ) || count( $out ) !== 10 || ( $out['company_uuid'] ?? null ) !== ( $mapping['company_uuid'] ?? null ) || ( $out['calendar_id'] ?? null ) !== $calendar || ( $out['service_id'] ?? null ) !== $service || ( $out['timezone'] ?? null ) !== ( $mapping['timezone'] ?? null ) || ( $out['from'] ?? null ) !== $from || ( $out['to'] ?? null ) !== $to || ( $out['duration_minutes'] ?? null ) !== $expected_minutes || ! is_array( $out['slots'] ?? null ) || count( $out['slots'] ) > 500 ) { return false; }
         $previous = null;
         foreach ( $out['slots'] as $slot ) {
             if ( ! is_array( $slot ) || count( $slot ) !== 2 ) { return false; }
@@ -82,7 +83,7 @@ final class TZSEM_Connected_Booking_Read {
         return $out['slots'];
     }
     /** Only local date, local form/service and reviewed mapping are exposed by the public slot route. */
-    public static function public_day( array $mapping, $local_service, $day ) {
+    public static function public_day( array $mapping, $local_service, $day, $expected_minutes = null ) {
         if ( ! is_string( $day ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $day ) ||
              ! is_string( $local_service ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $local_service ) ||
              ! is_string( $mapping['timezone'] ?? null ) ) { return false; }
@@ -94,7 +95,7 @@ final class TZSEM_Connected_Booking_Read {
             if ( $start < $today || $start > $today->modify( '+366 days' ) ) { return false; }
             $end = $start->modify( '+1 day' );
             $utc = new DateTimeZone( 'UTC' );
-            $slots = self::availability( $mapping, $local_service, $start->setTimezone( $utc )->format( 'Y-m-d\TH:i:s.v\Z' ), $end->setTimezone( $utc )->format( 'Y-m-d\TH:i:s.v\Z' ) );
+            $slots = self::availability( $mapping, $local_service, $start->setTimezone( $utc )->format( 'Y-m-d\TH:i:s.v\Z' ), $end->setTimezone( $utc )->format( 'Y-m-d\TH:i:s.v\Z' ), $expected_minutes );
             if ( false === $slots ) { return false; }
             $result = array();
             foreach ( $slots as $slot ) {

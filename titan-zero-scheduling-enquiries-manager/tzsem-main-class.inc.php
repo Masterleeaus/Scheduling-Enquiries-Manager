@@ -1696,7 +1696,8 @@ public function render_form_admin( $atts ) {
             // A connected form never presents local availability or exposes native identifiers.
             if ( 'mv' !== $tzsem_requested_action ) {
                 require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
-                $tzsem_map = TZSEM_Connected_Booking::validated_mapping( $wpdb, $formid );
+                $tzsem_durations = null;
+                $tzsem_map = TZSEM_Connected_Booking::validated_mapping( $wpdb, $formid, $tzsem_durations );
                 if ( null !== $tzsem_map || 'get_native_slots' === $tzsem_requested_action ) {
                     header( 'Content-Type: application/json; charset=UTF-8' );
                     header( 'Cache-Control: no-store, private' );
@@ -1708,7 +1709,8 @@ public function render_form_admin( $atts ) {
                         echo '{"connected":true}'; exit;
                     }
                     require_once __DIR__ . '/includes/class-tzsem-connected-booking-read.php';
-                    $tzsem_native = TZSEM_Connected_Booking_Read::public_day( $tzsem_map, tzsem_request_text( 'post', 'service' ), tzsem_request_text( 'post', 'date' ) );
+                    $tzsem_local_service = tzsem_request_text( 'post', 'service' );
+                    $tzsem_native = TZSEM_Connected_Booking_Read::public_day( $tzsem_map, $tzsem_local_service, tzsem_request_text( 'post', 'date' ), is_string( $tzsem_local_service ) ? ( $tzsem_durations[$tzsem_local_service] ?? null ) : null );
                     if ( false === $tzsem_native ) { status_header( 503 ); echo '{"connected":true,"available":false}'; exit; }
                     echo wp_json_encode( array( 'connected' => true, 'available' => true, 'slots' => $tzsem_native ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON response.
                     exit;
@@ -2280,7 +2282,8 @@ public function render_form_admin( $atts ) {
         // Explicit connected forms use only the canonical Supercharged writer.
         // This branch precedes local capacity locks, insert and local confirmation hooks.
         require_once __DIR__ . '/includes/class-tzsem-connected-booking.php';
-        $tzsem_connected = TZSEM_Connected_Booking::validated_mapping( $wpdb, (int) $this->item );
+        $tzsem_reviewed_durations = null;
+        $tzsem_connected = TZSEM_Connected_Booking::validated_mapping( $wpdb, (int) $this->item, $tzsem_reviewed_durations );
         if ( null !== $tzsem_connected || '' !== tzsem_request_text( 'post', 'tzsem_recovery_token' ) ) {
             if ( $tzsem_upload_pending ) {
                 echo esc_html__( 'Connected bookings do not yet support photo attachments. Contact the business to arrange photo delivery; no new booking was submitted.', 'titan-zero-scheduling-enquiries-manager' );
@@ -2293,7 +2296,7 @@ public function render_form_admin( $atts ) {
                  TZSEM_Intake_Mode::MODE_INSTANT === $tzsem_intake_mode ) {
                 $tzsem_remote = TZSEM_Connected_Booking::submit(
                     $tzsem_connected, (int) $this->item, (int) TZSEM_Scoped_Store::company_id(),
-                    $tzsem_local_params, $sanitized_email, tzsem_request_text( 'post', 'tzsem_recovery_token' )
+                    $tzsem_local_params, $sanitized_email, tzsem_request_text( 'post', 'tzsem_recovery_token' ), $tzsem_reviewed_durations
                 );
             }
             if ( 'confirmed' === $tzsem_remote['status'] ) {

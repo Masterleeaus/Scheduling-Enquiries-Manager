@@ -55,9 +55,9 @@ This records the exact earlier source; it is not the current release ZIP. The ZI
 - #678 and #679 respectively passed all 22 jobs plus Smart browser and actual Plugin Check 0 errors/0 warnings. All seven installed configurations on #679 passed 55 setup and 6 independent-connection lock-loss checks, including no recreation of revoked history.
 - #680 exact source `66b42e23` merged into `eff5aef`, [Tests 51553256764](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51553256764) 22/22; exact ZIP `dfd57551dbe700091ec88842e90adf606b031c3c4c2837c989d107f025d6f73b` printed by both clean-install and Plugin Check, report 0 errors/0 warnings. Seven real WordPress configurations each portal CSRF22/0 and IP21/0 (301 checks); independent database winner/stale loser, no mail or HTTP.
 - #682 exact refreshed source `3683fcdb` merged as `c0826f89` with no file difference. [Tests 51559033015](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51559033015) passed 22/22; Plugin Check reported 0 errors/0 warnings, and screen-check reported 47 screens with zero findings. The clean-install job and [Smart setup browser 51559033000](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51559033000) recorded ZIP `ad93887be82d7b1bee78697dbc96b3b2d127466dc6efa21acf3c33a26b0d5e78`; upgrade/back passed 97/97, zero gaps. The generated bundle matched its source and both real local form-builder loader browser fixtures passed with zero browser network attempts or JS errors. This removes the uncertain inherited executable serializer and restores mapped notices; it is not an independent legal audit or final expanded/connected certification.
-- #683 follow-up updates disclosure wording and shared UTC archive normalization. Repository main `8ff33bf4734b13c65b2e83940f77ca86b6d68a80` is the exact Free source verified below; neither earlier ZIP nor older diagnostics are substituted for this result.
+- #683 follow-up updates disclosure wording and shared UTC archive normalization. Repository main `8ff33bf4734b13c65b2e83940f77ca86b6d68a80` is the earlier exact Free source verified below; its result remains historical for the current archive.
 
-### Final exact standalone and connected Free engineering evidence (native-wide/deployment/release pending)
+### Earlier exact standalone and connected Free engineering evidence (historical archive; native-wide/deployment/release pending)
 
 Exact repository source `8ff33bf4734b13c65b2e83940f77ca86b6d68a80`, diagnostic head
 `caa16cc34501a016a5c843c9106494feb42c74ae`. The diagnostic differs from source by nine CI/test paths only;
@@ -66,7 +66,7 @@ completed 22/22, including the following exact archive verification.
 
 | Gate | Observed result |
 |---|---|
-| Final repository source and exact package SHA-256/member count | SHA-256 `c821dafb3ea3ef58e92b489fcd4383860427a85a3ccd0bc5675ab2266693f2f1`, 828 members |
+| Earlier repository source and exact package SHA-256/member count | SHA-256 `c821dafb3ea3ef58e92b489fcd4383860427a85a3ccd0bc5675ab2266693f2f1`, 828 members |
 | Hosted clean-install/upgrade and full matrix; actual Plugin Check | 22/22; [Plugin Check 0 errors/0 warnings](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317031) on the same ZIP |
 | Reproducibility under UTC and Australia/Melbourne; build wrapper and provenance/source checks | [Cross-timezone and wrapper check](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317101) printed the same ZIP SHA-256; earlier exact serializer removal/source and packaged notice checks retained |
 | Expanded same-ZIP fresh/upgraded installed Free journeys | [Job 159370317156](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51564687778/job/159370317156) PASS both stages: portal CSRF 22/0 each, seven no-JS setup opt-in/clear markers each with zero observed browser external requests, 47 screens/0 findings each, PHP fatal/warning/notice/deprecated 0 each, original stage DB unchanged each. Upgrade 3.0.128 → 3.1.0 → 3.0.128: 471 passed, 0 failed, 0 gaps |
@@ -90,11 +90,49 @@ The diagnostic restricted the PHP/browser fixture UID to loopback using OS egres
 Node writer used a test-only loopback fetch guard. No model or provider call or production data was used;
 this is not an unrestricted global OS/network-counter certification, live connection or paid admission proof.
 
-Standalone and connected Free repository/package engineering acceptance are verified at these exact pins.
+Standalone and connected Free repository/package engineering acceptance were verified at these exact historical pins; they do not certify the newer readme archive or current native source.
 Native-wide launch, hosting/deployment and live operator prerequisites remain separate and pending. Paid
 sales, managed AI, Stripe settlement, quote sharing, provider acceptance and other held optional capabilities
 remain outside this Free proof. One explicit owner release decision and submission steps still remain;
 no live deployment, WordPress.org approval or public release is claimed.
+
+### Current exact standalone and connected Free engineering evidence (native-wide/deployment/release pending)
+
+Repository source `1e5cfc5fe1f4757bf82b1143de090b76dec7397e`, plugin tree `2f02a16ec717e832b59e0f1af58539d3d26d5243`, and test-only head
+`7e4060ac9a2235de66d74fb4feb64b6854b2574c` (11 CI/test paths only with identical packaged plugin tree). Current 3.1.0 ZIP SHA-256
+`8cf0ab5882f2890af5b283a00218593470ea0d2ff51279270fffcc773622375b`. The only packaged change since the prior connected proof is readme wording:
+controlled 3.0.128 migration versus unrelated forks, no promise of cross-slug auto-update, and private photo-storage
+operator guidance. Consent, paid disclosures, runtime and version are unchanged.
+
+| Gate | Observed result |
+|---|---|
+| Complete exact hosted matrix | [Tests 51576921048](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048): 22/22 passed |
+| Same exact ZIP and actual Plugin Check | [Expanded clean-install/upgrade job 159410599326](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048/job/159410599326) and [Plugin Check job 159410599343](https://github.com/Masterleeaus/Scheduling-Enquiries-Manager/actions/runs/51576921048/job/159410599343): same SHA-256, 0 errors/0 warnings |
+| Fresh and upgraded standalone installation | Each clone passed the required local suites, no-JavaScript owner setup POST/opt-in/off/clear, 47 screens/0 findings, zero PHP fatal/warning/notice/deprecated, and original source DB unchanged |
+| Actual Answer Box (#627) | Each clone seeded an approved local FAQ using its real owner authority and tracked booking/enquiry pages; no-JavaScript keyboard approved answer, mobile/tablet width, uncertain/sensitive question refusal, actual tracked booking/enquiry link navigation, zero observed external browser requests |
+| Network-denied standalone Free | 20 measured clone phases each reported zero external WordPress/Titan attempts; DNS UDP/TCP and IPv4/IPv6 non-loopback rejected attempts zero, separate loopback core/CLI controls not counted as external |
+| Upgrade and rollback | 3.0.128 → 3.1.0 → 3.0.128: 478 passed, 0 failed, 0 gaps. No unsolicited background WP-Cron in the deterministic upgraded HTTP fixture; temporary cron configuration restored absent |
+| Current exact plugin/native connected Free | [Diagnostic #477 run 51581508237, job 159424423341](https://github.com/Masterleeaus/Titan-Zero/actions/runs/51581508237/job/159424423341) PASS against the same new ZIP and current native source pin below; earlier c821 evidence remains historical |
+| Hosting/operator, native-wide and release gates | Separate; private photo storage, actual production deployment, paid/Stripe/provider/quote activation and WordPress.org submission not performed |
+
+#627 is closed within this bounded local acceptance; the optional guided panel remains disabled by default and
+no new settings switch or activation was introduced.
+
+**Current exact connected Free diagnostic.** Native repository main `f6d98dbd49071e4dc023415ce85201f564310590`, diagnostic
+`9f6747cd43bc58873eabd0a63ffe9d98288f9354`, plugin main `1e5cfc5fe1f4757bf82b1143de090b76dec7397e`. Both repository source refs were still current when verified.
+The hosted [diagnostic #477](https://github.com/Masterleeaus/Titan-Zero/actions/runs/51581508237/job/159424423341) rebuilt and installed SHA-256
+`8cf0ab5882f2890af5b283a00218593470ea0d2ff51279270fffcc773622375b`, identical to the current standalone Free archive. Four actual disposable installed stages passed:
+
+- `INSTALLED_WP_PUBLIC_BROWSER_READY`: exact ZIP form rendered controls, selected an offered slot and reloaded; no submission or CAPTCHA interaction in that browser subcheck.
+- `INSTALLED_WP_TRANSPORT_OK`: actual WordPress HTTP sent one signed-shaped request; it remained unconfirmed and wrote no local booking. This subcheck had no native PostgreSQL receiver.
+- `INSTALLED_WP_NATIVE_PG_PUBLIC_OK`: actual owner signed Free pairing and reviewed mapping, public POST with lost response then recovery AJAX. Exactly one scoped native booking and receipt after exact retry; replay/revocation denied; no local booking rows or mail attempts.
+- `INSTALLED_WP_POST_DISCONNECT_LOCAL_OK`: unmapped local booking created and rescheduled once, mapped form retained, zero WordPress HTTP/Titan transport attempts, native receipt unchanged.
+
+The PHP/browser fixture UID used scoped OS loopback-only egress controls and the native Node writer used a test-only
+loopback fetch guard. This is not unrestricted global all-process OS/network-counter certification, production
+connection, provider, model, paid, Stripe or quote-sharing proof. Standalone and connected Free engineering
+acceptance are verified at these exact pins; native-wide launch, live hosting/operator prerequisites and public
+submission remain separate. One explicit owner release decision remains separate from routine engineering verification.
 
 ### Earlier follow-up evidence (historical; superseded for the current ZIP)
 
@@ -148,7 +186,7 @@ separate candidate requiring its own hosted checks and review.
 
 At that historical follow-up, the hosted matrix and eight then-existing advisory warnings were pending.
 The eight advisories were subsequently superseded by #671 and the later exact 0-error/0-warning reports above.
-The final exact standalone and connected Free source/package evidence is above. Native-wide launch,
+The current standalone and connected Free source/package evidence is above. Native-wide launch,
 deployment/hosting/privacy prerequisites and the owner's release decision/WordPress.org submission remain pending. No public approval,
 production deployment, paid sales activation or managed/voice/quote activation is claimed.
 
@@ -236,12 +274,12 @@ upgraded site, then went back to 3.0.128. A two-site network ran the same. The s
 ## 6. Open items
 
 1. Historical cumulative ZIP Plugin Check had 0 errors and eight advisory warnings; those were superseded
-   by #671 and later verified 0/0 reports, including the final exact Free archive above. The expanded standalone
-   Free gate passed, as did the exact connected Free diagnostic. Native-wide/deployment gates remain.
+   by #671 and later verified 0/0 reports, including the current exact Free archive above. The expanded standalone
+   Free gate passed, as did the current exact 8cf0 connected diagnostic. The earlier c821 result remains historical. Native-wide/deployment gates remain.
    Plugin Check is report-only, not WordPress.org approval.
 2. The enquiry consent wording is resolved on main; do not restore a placeholder or shorten the approved statement.
 3. Both package entry points use the same builder. The #683 UTC-normalization follow-up proved
-   cross-timezone reproduction and the exact final Free SHA in the diagnostic run above.
+   cross-timezone reproduction for the earlier package; current exact hash and matching clean-install/Plugin Check are above.
 4. Existing public-root photo migration, no-public-alias verification, private storage retention and unresolved
    receipt handling are operator gates. Keep photo intake fail-closed where those prerequisites are absent.
 5. Branch protection on `main` is not asserted by this evidence.

@@ -340,7 +340,7 @@ final class TZSEM_AI_Services_Page {
         echo '<p><strong>' . esc_html__( 'Titan Zero connection:', 'titan-zero-scheduling-enquiries-manager' ) . '</strong> ' . esc_html( self::pairing_health_text( $health ) ) . ' <a href="#tzsem-intelligence-connection">' . esc_html__( 'Connection settings', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p>';
         echo '<div class="tzsem-intelligence-grid">';
         self::render_local_intelligence_card();
-        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Signed capability — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $assistant ? __( 'Ready to request drafts', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['assistant'] ) ? __( 'Assistant capability not confirmed', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
+        echo '<section class="tzsem-card"><h2>' . esc_html__( 'Assistant', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Signed capability — reactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request a draft or assistance when you need it. Review the response before taking action.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $assistant ? __( 'Site prerequisites met; Titan Zero must authorize each request', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['assistant'] ) ? __( 'Assistant capability not confirmed', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
         if ( $owner ) { self::intelligence_link( TZSEM_Paid_AI_Workspace::PAGE, __( 'Open Assistant workspace', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options' ); }
         echo '<a href="#tzsem-intelligence-consent">' . esc_html__( 'Hosted permissions', 'titan-zero-scheduling-enquiries-manager' ) . '</a></p></section>';
         echo '<section class="tzsem-card"><h2>' . esc_html__( 'Team', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><p><strong>' . esc_html__( 'Signed capability — proactive', 'titan-zero-scheduling-enquiries-manager' ) . '</strong></p><p>' . esc_html__( 'Request specialist team work. Manage schedules in Titan Zero and review permitted actions and approvals here.', 'titan-zero-scheduling-enquiries-manager' ) . '</p><p>' . esc_html( ! $owner ? __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' ) : ( $team ? __( 'Hosted request prerequisites met; team grants still apply', 'titan-zero-scheduling-enquiries-manager' ) : ( empty( $resolved['agent_team'] ) ? __( 'Team capability not confirmed', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Check pairing, consent and required scopes', 'titan-zero-scheduling-enquiries-manager' ) ) ) ) . '</p><p>';
@@ -595,9 +595,9 @@ final class TZSEM_AI_Services_Page {
                 </fieldset>
                 <p><label>
                     <input type="checkbox" name="answer_box_fallback" value="1" <?php checked( TZSEM_AI_Connector::answer_box_fallback_enabled() ); ?> />
-                    <?php esc_html_e( 'Allow the public Answer Box to ask Titan Zero when local answers do not match (requires faq.read consent).', 'titan-zero-scheduling-enquiries-manager' ); ?>
+                    <?php esc_html_e( 'Allow the public Answer Box to ask Titan Zero when local answers do not match (requires faq.read consent and a current signed Assistant or Team capability).', 'titan-zero-scheduling-enquiries-manager' ); ?>
                 </label></p>
-                <p class="description"><?php esc_html_e( 'Unmatched visitor questions may be sent to the hosted service. Approved local answers are used first; sensitive questions and unavailable or exhausted hosted services still use the local handoff.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+                <p class="description"><?php esc_html_e( 'Unmatched visitor questions may be sent only when hosted access is verified. This setting alone does not enable hosted requests on Free. Approved local answers are used first; sensitive questions and unavailable or exhausted hosted services still use the local handoff.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
                 <p class="description"><?php echo esc_html( $setup['confirmation'] ); ?></p>
                 <p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save consent', 'titan-zero-scheduling-enquiries-manager' ); ?></button></p>
             </form>
@@ -689,8 +689,8 @@ final class TZSEM_AI_Services_Page {
                     <input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
                     <?php wp_nonce_field( self::NONCE ); ?>
                     <p>
-                        <button type="submit" class="button button-secondary"><?php esc_html_e( 'Switch this site to Free', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
-                        <span class="description"><?php esc_html_e( 'Stops hosted AI on this site. Nothing local is deleted.', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
+                        <button type="submit" class="button button-secondary"><?php esc_html_e( 'Turn off hosted AI on this site', 'titan-zero-scheduling-enquiries-manager' ); ?></button>
+                        <span class="description"><?php esc_html_e( 'Revokes hosted AI consent and clears the cached plan on this site. Nothing local is deleted. It does not cancel your company subscription or change billing; manage those in Titan Zero.', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
                     </p>
                 </form>
             <?php endif; ?>

@@ -91,8 +91,8 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 
     <section class="tzsemad-ad-card" aria-label="<?php echo esc_attr__( 'Bundled module inventory', 'titan-zero-scheduling-enquiries-manager' ); ?>">
         <h2><?php esc_html_e( 'Bundled module inventory', 'titan-zero-scheduling-enquiries-manager' ); ?></h2>
-        <?php /* translators: 1: number of bundled module files, 2: number of configurable features. */ ?>
-        <p><?php echo esc_html( sprintf( __( '%1$d bundled module files; %2$d configurable features.', 'titan-zero-scheduling-enquiries-manager' ), count( TZSEM_Addon_Loader::manifest() ), count( $tzsem_scheduling_domains ) ) ); ?></p>
+        <?php /* translators: 1: number of bundled module files, 2: number of registered add-on identifiers. */ ?>
+        <p><?php echo esc_html( sprintf( __( '%1$d bundled module files; %2$d registered add-on identifiers.', 'titan-zero-scheduling-enquiries-manager' ), count( TZSEM_Addon_Loader::manifest() ), count( $tzsem_scheduling_domains ) ) ); ?></p>
         <?php if ( ! empty( $tzsem_compatibility_inventory ) ) : ?>
         <details><summary><?php esc_html_e( 'View preserved compatibility modules', 'titan-zero-scheduling-enquiries-manager' ); ?></summary>
             <ul><?php foreach ( $tzsem_compatibility_inventory as $tzsem_local_entry ) : ?><li><?php echo esc_html( ucwords( str_replace( '-', ' ', $tzsem_local_entry['name'] ) ) ); ?> — <?php echo esc_html( $tzsem_local_entry['domain'] ); ?></li><?php endforeach; ?></ul>
@@ -214,7 +214,7 @@ $tzsem_wizard_active = isset( $tzsem_addons_objs_list['tzsemad-Onboarding'] ) &&
 		</div>
 	</section>
 
-	<p class="tzsemad-ad-foot"><?php esc_html_e( 'Add-on availability depends on your plan and connected services.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
+	<p class="tzsemad-ad-foot"><?php esc_html_e( 'Local add-ons do not require a subscription. Separately configured third-party integrations need their own service; only already enabled legacy missed-call integrations remain manageable.', 'titan-zero-scheduling-enquiries-manager' ); ?></p>
 
 	<div class="tzsemad-ad-actions">
 		<button type="button" class="button button-primary tzsemad-btn-primary" data-tzsem-action="save-addons"><?php esc_html_e( 'Save add-on changes', 'titan-zero-scheduling-enquiries-manager' ); ?></button>

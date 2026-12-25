@@ -24,7 +24,7 @@ socket='/tmp/tzsem-sentinel-mariadb/mysqld.sock'
 [[ -S "$socket" && "$(realpath -e "$socket")" = "$socket" ]]
 grep -Fqx "socket=$socket" "$TZSEM_FULL_MYSQL_DEFAULTS"
 grep -Fqx 'protocol=socket' "$TZSEM_FULL_MYSQL_DEFAULTS"
-wp_cases=('quote-request-share-wp-tests.php:quote-request-share-wp' 'booking-uploads-wp-tests.php:booking-uploads-wp' 'portal-csrf-wp-tests.php:portal-csrf-wp' 'portal-identity-erasure-wp-tests.php:portal-identity-erasure-wp' 'portal-session-switch-tests.php:portal-session-switch-tests' 'local-privacy-wp-tests.php:local-privacy-wp' 'booking-report-runtime-tests.php:booking-report-runtime' 'report-outcomes-runtime-tests.php:report-outcomes-runtime' 'faq-answers-admin-wp-tests.php:faq-answers-admin-wp' 'customer-save-navigation-wp-tests.php:customer-save-navigation-wp')
+wp_cases=('quote-request-share-wp-tests.php:quote-request-share-wp' 'booking-uploads-wp-tests.php:booking-uploads-wp' 'portal-csrf-wp-tests.php:portal-csrf-wp' 'portal-identity-erasure-wp-tests.php:portal-identity-erasure-wp' 'portal-session-switch-tests.php:portal-session-switch-tests' 'local-privacy-wp-tests.php:local-privacy-wp' 'booking-report-runtime-tests.php:booking-report-runtime' 'report-outcomes-runtime-tests.php:report-outcomes-runtime' 'faq-answers-admin-wp-tests.php:faq-answers-admin-wp' 'customer-save-navigation-wp-tests.php:customer-save-navigation-wp' 'cancel-assistant-oracle-wp-tests.php:cancel-assistant-oracle-wp')
 http_cases=('booking-uploads-http-tests.sh:booking-uploads-http' 'portal-cache-http-tests.sh:portal-cache-http')
 for item in "${wp_cases[@]}" "${http_cases[@]}" booking-uploads-http-fixture.php free-local-ops-egress-check.php full-free-report-csv-browser.cjs answer-box-handoff-browser.cjs answer-box-handoff-browser-fixture.php setup-optin-browser.cjs smart-setup-browser.cjs screen-check.cjs debug-log-report.php; do
   [[ -f "$here/${item%%:*}" ]] || { echo "FAIL [$CANDIDATE_STAGE] required suite missing: ${item%%:*}"; exit 1; }
@@ -161,6 +161,9 @@ for item in "${wp_cases[@]}"; do
   elif [[ "${item%%:*}" = customer-save-navigation-wp-tests.php ]]; then
     TZSEM_DISPOSABLE_WP_FIXTURE=1 run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
     grep -q '^Summary (customer-save-navigation-wp): 10 passed, 0 failed$' "$tmp/customer-save-navigation-wp-tests.php.log"
+  elif [[ "${item%%:*}" = cancel-assistant-oracle-wp-tests.php ]]; then
+    TZSEM_DISPOSABLE_WP_FIXTURE=1 run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
+    grep -q '^Summary (cancel-assistant-oracle-wp): 30 passed, 0 failed$' "$tmp/cancel-assistant-oracle-wp-tests.php.log"
   else
     run_checked "${item%%:*}" "${item#*:}" wpc eval-file "$here/${item%%:*}" --user=1
   fi

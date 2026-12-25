@@ -48,17 +48,33 @@ final class TZSEM_Connected_Booking_Read {
         } catch ( Throwable $e ) { return false; }
     }
 
-    public static function catalogue() {
-        $out = self::read( self::CATALOGUE, 'booking-catalogue', 'supercharged.booking.catalogue' );
-        if ( ! is_array( $out ) || count( $out ) !== 5 || ! is_array( $out['calendars'] ?? null ) || ! is_array( $out['services'] ?? null ) || count( $out['calendars'] ) > 100 || count( $out['services'] ) > 100 ) { return false; }
+    /** Canonical, validated owner-visible catalogue. Order is not part of the review. */
+    public static function catalogue_projection( $out ) {
+        if ( ! is_array( $out ) || count( $out ) !== 5 || ( $out['contract'] ?? null ) !== self::CATALOGUE ||
+             ! TZSEM_AI_Pairing::valid_site_id( $out['site'] ?? null ) || ! TZSEM_Central_Tenant::is_company_uuid( $out['company_uuid'] ?? null ) ||
+             ! is_array( $out['calendars'] ?? null ) || ! is_array( $out['services'] ?? null ) || count( $out['calendars'] ) > 100 || count( $out['services'] ) > 100 ) { return false; }
+        if ( array_values( $out['calendars'] ) !== $out['calendars'] || array_values( $out['services'] ) !== $out['services'] ) { return false; }
+        $calendars = array(); $services = array();
         foreach ( $out['calendars'] as $row ) {
-            if ( ! is_array( $row ) || count( $row ) !== 3 || ! TZSEM_Central_Tenant::is_company_uuid( $row['id'] ?? null ) || ! is_string( $row['name'] ?? null ) || ! is_string( $row['timezone'] ?? null ) ) { return false; }
+            if ( ! is_array( $row ) || count( $row ) !== 3 || ! TZSEM_Central_Tenant::is_company_uuid( $row['id'] ?? null ) || ! is_string( $row['name'] ?? null ) || '' === trim( $row['name'] ) || ! is_string( $row['timezone'] ?? null ) ) { return false; }
             try { new DateTimeZone( $row['timezone'] ); } catch ( Throwable $e ) { return false; }
+            $id = strtolower( $row['id'] );
+            if ( isset( $calendars[$id] ) ) { return false; }
+            $calendars[$id] = array( 'id' => $row['id'], 'name' => $row['name'], 'timezone' => $row['timezone'] );
         }
         foreach ( $out['services'] as $row ) {
-            if ( ! is_array( $row ) || count( $row ) !== 3 || ! TZSEM_Central_Tenant::is_company_uuid( $row['id'] ?? null ) || ! is_string( $row['name'] ?? null ) || ! is_int( $row['duration_minutes'] ?? null ) || $row['duration_minutes'] <= 0 ) { return false; }
+            if ( ! is_array( $row ) || count( $row ) !== 3 || ! TZSEM_Central_Tenant::is_company_uuid( $row['id'] ?? null ) || ! is_string( $row['name'] ?? null ) || '' === trim( $row['name'] ) || ! is_int( $row['duration_minutes'] ?? null ) || $row['duration_minutes'] < 5 || $row['duration_minutes'] > 480 ) { return false; }
+            $id = strtolower( $row['id'] );
+            if ( isset( $services[$id] ) ) { return false; }
+            $services[$id] = array( 'id' => $row['id'], 'name' => $row['name'], 'duration_minutes' => $row['duration_minutes'] );
         }
-        return $out;
+        ksort( $calendars, SORT_STRING ); ksort( $services, SORT_STRING );
+        return array( 'contract' => self::CATALOGUE, 'site' => $out['site'], 'company_uuid' => $out['company_uuid'], 'calendars' => array_values( $calendars ), 'services' => array_values( $services ) );
+    }
+
+    public static function catalogue() {
+        $out = self::read( self::CATALOGUE, 'booking-catalogue', 'supercharged.booking.catalogue' );
+        return false === self::catalogue_projection( $out ) ? false : $out;
     }
 
     private static function utc( $value ) {

@@ -199,7 +199,24 @@ tzsem_la_ok('staff-admin: exact administrator revoke stores the change','revoked
 // Valid company-admin controls (form explicitly ignores valid location checkboxes).
 $company_grant=array('user_id'=>(string)$sub,'role'=>'company_admin','staff_id'=>'','location_ids'=>array('loc-n1'));
 tzsem_la_post('tzsem_staff_assign',$company_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));tzsem_la_ok('staff-admin: valid company admin form remains supported','assigned'===($q['tzsem_staff_notice']??'')&&$SA::allowed($co,$sub,'loc-n1','view_schedule'));
-tzsem_la_post('tzsem_staff_revoke',array('user_id'=>(string)$sub,'location_id'=>''));$q=tzsem_la_run(array($SAA,'handle_revoke'));tzsem_la_ok('staff-admin: explicitly empty all-location revoke remains supported','revoked'===($q['tzsem_staff_notice']??'')&&!$SA::allowed($co,$sub,'loc-n1','view_schedule'));
+$wide_before=$staff_snapshot();
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: targeted revoke with company-wide grant only changes nothing','nothing_to_revoke'===($q['tzsem_staff_notice']??'')&&$wide_before===$staff_snapshot());
+tzsem_la_post('tzsem_staff_assign',$valid_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));
+tzsem_la_ok('staff-admin: separate scoped grant can coexist with company-wide grant','assigned'===($q['tzsem_staff_notice']??'')&&2===count($SA::grants($co)['grants']));
+ob_start();$SAA::render();$mixed_staff_screen=ob_get_clean();
+tzsem_la_ok('staff-admin: company-wide revoke has its own explicit empty-target control',1===preg_match('~name="location_id" value=""[^>]*><button[^>]*>Revoke company-wide grant</button>~s',$mixed_staff_screen));
+tzsem_la_ok('staff-admin: targeted revoke still renders the exact location control',1===preg_match('~name="location_id" value="loc-n1"[^>]*><button[^>]*>Revoke at this location</button>~s',$mixed_staff_screen));
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$q=tzsem_la_run(array($SAA,'handle_revoke'));
+$remaining=$SA::grants($co)['grants'];tzsem_la_ok('staff-admin: targeted revoke removes scoped row but preserves existing company-wide grant','revoked'===($q['tzsem_staff_notice']??'')&&1===count($remaining)&&'company_admin'===$remaining[0]['role']);
+tzsem_la_post('tzsem_staff_assign',$valid_grant);$q=tzsem_la_run(array($SAA,'handle_assign'));
+$wide_before=$staff_snapshot();
+wp_set_current_user($sub);tzsem_la_post('tzsem_staff_revoke',array('user_id'=>(string)$sub,'location_id'=>''));$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: nonadministrator cannot use explicit company-wide revoke',isset($q['die'])&&$wide_before===$staff_snapshot());wp_set_current_user($admin);
+tzsem_la_post('tzsem_staff_revoke',array('user_id'=>(string)$sub,'location_id'=>''));$q=tzsem_la_run(array($SAA,'handle_revoke'));
+$remaining=$SA::grants($co)['grants'];tzsem_la_ok('staff-admin: explicitly empty company-wide revoke removes only that grant and preserves scoped access','revoked'===($q['tzsem_staff_notice']??'')&&1===count($remaining)&&'staff'===$remaining[0]['role']&&$SA::allowed($co,$sub,'loc-n1','view_schedule')&&!$SA::allowed($co,$sub,'loc-n1','manage_staff'));
+tzsem_la_post('tzsem_staff_revoke',$valid_revoke);$q=tzsem_la_run(array($SAA,'handle_revoke'));
+tzsem_la_ok('staff-admin: remaining scoped grant can be explicitly revoked','revoked'===($q['tzsem_staff_notice']??'')&&!$SA::allowed($co,$sub,'loc-n1','view_schedule'));
 tzsem_la_clear_post();
 
 // 3. Staff grants use the registry: registered and active only.

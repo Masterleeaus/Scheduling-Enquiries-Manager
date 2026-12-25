@@ -134,7 +134,7 @@ final class TZSEM_Delegated_Roles {
 
 	/**
 	 * Removes one location from a user's grant in a company. Removing the last location removes the grant.
-	 * Company admin grants are removed entirely. Used when a staff member leaves a site or changes role.
+	 * An empty location id explicitly removes company admin grants only; a location-scoped revoke never does.
 	 */
 	public static function revoke( $grants, $company_id, $user_id, $location_id ) {
 		$out = array();
@@ -146,7 +146,11 @@ final class TZSEM_Delegated_Roles {
 			}
 			$matches = $grant['company_id'] === $company_id && $grant['user_id'] === $user_id;
 			if ( ! $matches ) { $out[] = $grant; continue; }
-			if ( self::ROLE_COMPANY_ADMIN === $grant['role'] ) { continue; }
+			if ( self::ROLE_COMPANY_ADMIN === $grant['role'] ) {
+				if ( '' !== $location_id ) { $out[] = $grant; }
+				continue;
+			}
+			if ( '' === $location_id ) { $out[] = $grant; continue; }
 			$grant['location_ids'] = array_values( array_diff( $grant['location_ids'], array( $location_id ) ) );
 			if ( ! empty( $grant['location_ids'] ) ) { $out[] = $grant; }
 		}

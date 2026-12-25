@@ -80,7 +80,7 @@ final class TZSEM_Staff_Access_Admin {
 		if ( '0' === $company ) { self::back( 'no_business' ); }
 		$user_id  = self::user_id();
 		if ( false === $user_id ) { self::back( 'invalid_user_id' ); }
-		// The empty ID is intentional for the explicit all-locations revoke control only.
+		// The empty ID is intentional for the explicit company-wide grant revoke control only.
 		$location = isset( $_POST['location_id'] ) && is_string( $_POST['location_id'] ) ? filter_var( wp_unslash( $_POST['location_id'] ), FILTER_VALIDATE_REGEXP, array( 'options' => array( 'regexp' => '/\A[A-Za-z0-9_-]{0,64}\z/' ) ) ) : false;
 		if ( false === $location ) { self::back( 'invalid_location_id' ); }
 		$result   = TZSEM_Staff_Access::revoke( $company, get_current_user_id(), true, $user_id, $location, time() );
@@ -133,12 +133,10 @@ final class TZSEM_Staff_Access_Admin {
 			foreach ( $stored['grants'] as $g ) {
 				foreach ( ( empty( $g['location_ids'] ) ? array( '' ) : $g['location_ids'] ) as $loc ) {
 					echo '<tr><td>' . esc_html( (string) $g['user_id'] ) . '</td><td>' . esc_html( $g['role'] ) . '</td><td>' . esc_html( (string) ( $g['staff_id'] ?? '' ) ) . '</td><td>' . esc_html( self::location_label( $registry, $loc ) ) . '</td><td>';
-					if ( '' !== $loc ) {
-						echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-						wp_nonce_field( 'tzsem_staff_revoke', '_wpnonce' );
-						echo '<input type="hidden" name="action" value="tzsem_staff_revoke"><input type="hidden" name="user_id" value="' . esc_attr( (string) $g['user_id'] ) . '"><input type="hidden" name="location_id" value="' . esc_attr( $loc ) . '">';
-						echo '<button class="button-link-delete" type="submit">' . esc_html__( 'Revoke at this location', 'titan-zero-scheduling-enquiries-manager' ) . '</button></form>';
-					}
+					echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+					wp_nonce_field( 'tzsem_staff_revoke', '_wpnonce' );
+					echo '<input type="hidden" name="action" value="tzsem_staff_revoke"><input type="hidden" name="user_id" value="' . esc_attr( (string) $g['user_id'] ) . '"><input type="hidden" name="location_id" value="' . esc_attr( $loc ) . '">';
+					echo '<button class="button-link-delete" type="submit">' . ( '' === $loc ? esc_html__( 'Revoke company-wide grant', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'Revoke at this location', 'titan-zero-scheduling-enquiries-manager' ) ) . '</button></form>';
 					echo '</td></tr>';
 				}
 			}

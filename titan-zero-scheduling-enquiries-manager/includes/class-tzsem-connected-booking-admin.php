@@ -11,24 +11,7 @@ final class TZSEM_Connected_Booking_Admin {
         add_submenu_page( 'tzsem', __( 'Connected booking setup', 'titan-zero-scheduling-enquiries-manager' ), __( 'Connected booking', 'titan-zero-scheduling-enquiries-manager' ), 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
     }
     private static function owner() { return current_user_can( 'manage_options' ) && current_user_can( 'tz_sem_access' ) && TZSEM_Scoped_Store::company_id() > 0; }
-    private static function form( $row ) {
-        $parsed = json_decode( str_replace( array( '&qquot;', "\n", "\r" ), array( '\\"', '\\n', '' ), (string) $row['form_structure'] ), true );
-        if ( ! is_array( $parsed ) || ! is_array( $parsed[0] ?? null ) ) { return false; }
-        $field = null; $names = array(); $phones = array();
-        foreach ( $parsed[0] as $f ) {
-            if ( ! is_array( $f ) || ! is_string( $f['name'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_]{1,100}$/D', $f['name'] ) ) { continue; }
-            if ( 'fapp' === ( $f['ftype'] ?? null ) ) { if ( null !== $field ) { return false; } $field = $f; }
-            if ( 'ffile' === ( $f['ftype'] ?? null ) ) { return false; } // No silent discard of customer photographs.
-            if ( 'ftext' === ( $f['ftype'] ?? null ) ) { $names[$f['name']] = $f['title'] ?? $f['name']; $phones[$f['name']] = $f['title'] ?? $f['name']; }
-        }
-        if ( ! is_array( $field['services'] ?? null ) || ! $names || ! $field['services'] || count( $field['services'] ) > 50 ) { return false; }
-        $services = array();
-        foreach ( $field['services'] as $s ) {
-            if ( ! is_array( $s ) || ! is_scalar( $s['idx'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', (string) $s['idx'] ) || isset( $services[(string) $s['idx']] ) || ! is_numeric( $s['duration'] ?? null ) || (float) $s['duration'] !== (float) (int) $s['duration'] || (int) $s['duration'] < 1 || (int) ( $s['capacity'] ?? 0 ) !== 1 ) { return false; }
-            $services[(string) $s['idx']] = array( 'name' => (string) ( $s['name'] ?? '' ), 'duration' => (int) $s['duration'] );
-        }
-        return array( 'field' => $field['name'], 'services' => $services, 'names' => $names, 'phones' => $phones );
-    }
+    private static function form( $row ) { return TZSEM_Connected_Booking::reviewed_form( $row ); }
     private static function index( array $rows ) { $map = array(); foreach ( $rows as $row ) { $map[$row['id']] = $row; } return $map; }
     /** Initial mapping only. The local writer, blocked-time writer and this save share the authority mutex. */
     public static function save_initial( $db, $form_id, $company, array $expected_form, array $value ) {

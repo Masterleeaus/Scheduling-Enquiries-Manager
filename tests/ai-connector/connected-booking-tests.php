@@ -42,7 +42,7 @@ $params = array( 'apps' => array( array( 'field' => 'fieldname1', 'sid' => 'serv
 $options[ TZSEM_AI_Pairing::SITE_OPTION ] = 'site-a';
 $options[ TZSEM_Central_Tenant::OPTION ] = array( 'v' => 1, 'site_id' => 'site-a', 'company_uuid' => $company, 'expires_at' => time() + 3600, 'operations' => array( 'hosted.request' ) );
 $options[ TZSEM_Central_Tenant::SECRET_OPTION ] = str_repeat( 'b', 64 );
-$submit = function () use ( $mapping, $params ) { return TZSEM_Connected_Booking::submit( $mapping, 7, 1, $params, 'test@example.test' ); };
+$submit = function () use ( $mapping, $params ) { return TZSEM_Connected_Booking::submit( $mapping, 7, 1, $params, 'test@example.test', null, array('service-a'=>60) ); };
 check( null === TZSEM_Connected_Booking::mapping( 8 ), 'standalone form remains local' );
 check( array() === TZSEM_Connected_Booking::mapping( 7 ), 'explicit invalid mapping never becomes local' );
 check( false === TZSEM_Connected_Booking::payload( $mapping, 2, $params, 'test@example.test' ), 'local company mismatch' );
@@ -65,6 +65,14 @@ foreach ( array( '2025-10-05', '2027-10-03' ) as $gap ) {
     check( false === TZSEM_Connected_Booking::payload( $mapping, 1, $bad, 'test@example.test' ), 'gap midpoint rejected ' . $gap );
 }
 
+$bad=$params;$bad['apps'][0]['slot']='10:00/11:30';$before=count($requests);check('unconfirmed'===TZSEM_Connected_Booking::submit($mapping,7,1,$bad,'test@example.test',null,array('service-a'=>60))['status']&&count($requests)===$before,'wrong reviewed duration no send');
+// Existing wall-endpoint ambiguity rules are preserved; elapsed real minutes handle the transition.
+foreach(array(array('2027-10-03',60),array('2027-04-04',180)) as $transition){
+ $dst=$params;$dst['apps'][0]['date']=$transition[0];$dst['apps'][0]['slot']='01:30/03:30';
+ $actual=TZSEM_Connected_Booking::payload($mapping,1,$dst,'test@example.test');
+ check(TZSEM_Connected_Booking::booking_duration_matches($actual,$transition[1]),'DST elapsed exact minutes');
+ check(!TZSEM_Connected_Booking::booking_duration_matches($actual,$transition[1]===60?120:60),'DST wall-minute mismatch denied');
+}
 $mode = 'offline'; check( 'unconfirmed' === $submit()['status'], 'lost acknowledgement not confirmed' );
 $mode = 'ok'; check( 'confirmed' === $submit()['status'], 'verified remote receipt' );
 check( $requests[0]['key'] === $requests[1]['key'] && $requests[0]['nonce'] !== $requests[1]['nonce'], 'same persistent identity with fresh nonce' );

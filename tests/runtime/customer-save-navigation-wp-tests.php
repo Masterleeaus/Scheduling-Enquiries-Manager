@@ -10,19 +10,31 @@ $before_name=$tag.' before'; $new_name=$tag.' new'; $edited_name=$tag.' edited';
 $cust_table=$wpdb->prefix.'tzsem_local_customers'; $forms_table=$wpdb->prefix.TZSEM_Tables::FORMS;
 $check=static function($yes,$label) use (&$pass,&$fail) { if($yes){++$pass;echo "PASS customer save WP: $label\n";}else{++$fail;echo "FAIL customer save WP: $label\n";} };
 $find_ids=static function($name) use ($wpdb,$cust_table,&$company) { return array_map('intval',$wpdb->get_col($wpdb->prepare('SELECT id FROM %i WHERE company_id = %d AND name = %s',$cust_table,$company,$name))); };
-$redirect_filter=static function($location,$status){ throw new TZSEM_Test_Customer_Redirect($location,(int)$status); };
+$redirect_filter=static function($location,$status){
+    if(!is_string($location)||''===$location) throw new RuntimeException('expected a non-empty validated redirect');
+    throw new TZSEM_Test_Customer_Redirect($location,(int)$status);
+};
 $submit=static function($fields) use ($redirect_filter) {
     $_GET=array(); $_POST=array_merge(array('action'=>'tzsem_customer_save','tzsem_customer_nonce'=>wp_create_nonce('tzsem_customer_save')), $fields); $_REQUEST=$_POST;
     $_SERVER['REQUEST_METHOD']='POST'; $_SERVER['CONTENT_LENGTH']=(string)strlen(http_build_query($_POST));
-    add_filter('wp_redirect',$redirect_filter,PHP_INT_MAX,2);
+    // wp_safe_redirect validates first; capture before WP-CLI's default redirect suppressor.
+    add_filter('wp_redirect',$redirect_filter,PHP_INT_MIN,2);
     try { do_action('admin_post_tzsem_customer_save'); throw new RuntimeException('save action returned without redirect'); }
     catch(TZSEM_Test_Customer_Redirect $r) {
         $url=$r->getMessage(); parse_str((string)wp_parse_url($url,PHP_URL_QUERY),$args);
         return array('url'=>$url,'status'=>$r->getCode(),'args'=>$args);
-    } finally { remove_filter('wp_redirect',$redirect_filter,PHP_INT_MAX); }
+    } finally { remove_filter('wp_redirect',$redirect_filter,PHP_INT_MIN); }
 };
 $render=static function($args){ $_GET=$args;ob_start();try{TZSEM_Customer_Admin::page();return ob_get_clean();}catch(Throwable $e){ob_end_clean();throw $e;} };
-$valid_route=static function($r,$expected){return 302===$r['status'] && wp_parse_url($r['url'],PHP_URL_HOST)===wp_parse_url(admin_url('admin.php'),PHP_URL_HOST) && wp_parse_url($r['url'],PHP_URL_PATH)===wp_parse_url(admin_url('admin.php'),PHP_URL_PATH) && $r['args']===$expected;};
+$valid_route=static function($r,$expected){
+    $admin=admin_url('admin.php');
+    $status_ok=302===$r['status'];
+    $origin_ok=wp_parse_url($r['url'],PHP_URL_SCHEME)===wp_parse_url($admin,PHP_URL_SCHEME) && wp_parse_url($r['url'],PHP_URL_HOST)===wp_parse_url($admin,PHP_URL_HOST) && wp_parse_url($r['url'],PHP_URL_PORT)===wp_parse_url($admin,PHP_URL_PORT);
+    $path_ok=wp_parse_url($r['url'],PHP_URL_PATH)===wp_parse_url($admin,PHP_URL_PATH);
+    $args_ok=$r['args']===$expected;
+    if(!$status_ok || !$origin_ok || !$path_ok || !$args_ok) echo 'Fixture redirect mismatch: '.json_encode(array('status'=>$status_ok,'origin'=>$origin_ok,'path'=>$path_ok,'args'=>$args_ok))."\n";
+    return $status_ok && $origin_ok && $path_ok && $args_ok;
+};
 try {
     wp_set_current_user(1); $company=(int)TZSEM_Scoped_Store::company_id();
     if($company<1 || !current_user_can('tz_sem_access') || !has_action('admin_post_tzsem_customer_save',array('TZSEM_Customer_Admin','save')) || defined('TZSEM_CONNECTED_BOOKING_FORMS')) throw new RuntimeException('fixture scope or action unavailable');

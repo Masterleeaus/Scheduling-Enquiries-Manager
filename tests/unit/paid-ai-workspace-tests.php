@@ -179,6 +179,7 @@ function paid_notice( $assistant, $team ) {
     ob_start(); $m->invoke( null, $assistant, $team ); return ob_get_clean();
 }
 paid_check( 'available' === paid_status( 'agent.run' ) && null !== TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'fully entitled Team is available with a context' );
+paid_check( 'Site prerequisites met; Titan Zero must authorize each request.' === TZSEM_Paid_AI_Workspace::status_text( 'assistant.turn', 'available' ), 'Assistant readiness describes site prerequisites without promising remote execution' );
 $cases = array(
     array( 'owner', false, 'no_permission' ),
     array( 'status_override', array( 'enabled' => false ), 'not_connected' ),

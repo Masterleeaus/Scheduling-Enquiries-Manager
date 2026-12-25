@@ -12,9 +12,9 @@ Local bookings, enquiries, calendars and Smart Tasks for cleaning businesses. Op
 
 == Description ==
 
-A standalone WordPress booking workspace for reception staff, with local business context, customer records and service catalogue. Optional Titan Zero integrations extend it. Booking needs no other plugin, quotes or invoices.
+Standalone WordPress reception and booking workspace with customer records and services. Optional Titan Zero integration; booking needs no other plugin, quotes or invoices.
 
-Built for cleaning businesses, including residential, office, bond and specialist cleaning. Set services, hours, durations and capacity; customers choose available slots.
+For residential, office, bond and specialist cleaning businesses. Set service hours, durations and capacity; customers choose available slots.
 
 Main features
 
@@ -28,7 +28,7 @@ Main features
 
 * Built-in catalogue of 23 cleaning-service presets, with example services and reference answers. Review and edit every answer and price before installation. Existing and custom presets remain available for compatible setups.
 
-* Optional separately configured local third-party SMS gateway integration (not a Titan Zero subscription feature)
+* Existing enabled legacy local SMS gateways only; no new activation (not a subscription feature).
 
 * Dashboard widget with upcoming appointments
 
@@ -38,7 +38,7 @@ New installations do not offer missed-call automation. Existing enabled legacy m
 
 This free GPL plugin requires no paid upgrade or licence key. Availability reminders appear only on plugin screens and can be snoozed for 30 days; necessary operational warnings may appear elsewhere.
 
-Built-in presets contain examples; review services, answers and prices before publishing. Local setup needs no Workspace.
+Local setup needs no Workspace.
 
 == Installation ==
 

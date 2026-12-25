@@ -67,6 +67,7 @@ $on=file_get_contents($root.'addons/core/onboarding.addon.php');
 $ad=file_get_contents($root.'tzsem-addons.inc.php');
 $header=file_get_contents($root.'titan-zero-scheduling-enquiries-manager.php');
 $readme=file_get_contents($root.'readme.txt');
+$help=file_get_contents($root.'tzsem-help.inc.php');
 ck(strpos($on,'name="missed_call_on"')===false&&strpos($on,'name="sms_url"')===false&&strpos($on,'name="sms_auth_value"')===false,'ordinary detailed wizard no gateway controls');
 ck(strpos($on,"save_global_settings( 'missed_call'")===false&&strpos($on,'TZSEM_Signed_Request::new_secret()')===false,'ordinary wizard has no gateway writes or secret generation');
 ck(strpos($on,"rest_url( 'titan-zero-scheduling-enquiries-manager/v1/missed-call' )")===false,'done wizard no webhook endpoint');
@@ -76,6 +77,9 @@ ck(substr_count($ad,'TZSEM_Addon_Loader::selection_allowed( $tzsem_local_id,')==
 ck(strpos($menu,"$".'addons_hook = add_submenu_page( self::PARENT,')!==false&&strpos($menu,"add_action( 'load-' . ".'$addons_hook'.", array( 'TZSEM_Addon_Loader', 'handle_selection_request' ) )")!==false,'actual canonical Add-ons load hook registers before admin rendering');
 ck(strpos($header,'Description: Local bookings, enquiries, customer records, calendars and Smart Tasks for cleaning businesses.')!==false,'public header accurately local cleaning scope');
 ck(strpos($readme,'New installations do not offer missed-call automation.')!==false&&strpos($readme,'Existing legacy local SMS gateway and phone-system integration')!==false,'readme describes new exclusion and retained legacy integration');
+ck(strpos($readme,'Existing enabled legacy local SMS gateways only; no new activation')!==false,'public main features accurately disclose legacy-only SMS gateway');
+ck(strpos($help,'New activation or re-enabling is not offered.')!==false&&strpos($help,'when you turn this on')===false&&strpos($help,'Legacy missed-call settings are available only while already enabled.')!==false,'help documents existing enabled legacy gateway only');
+ck(strpos($ad,'Local add-ons do not require a subscription.')!==false&&strpos($ad,'Add-on availability depends on your plan and connected services.')===false,'local add-ons copy never implies paid lock');
 
 // Exercise actual pre-render handler with synthetic requests; no WordPress or remote calls.
 $dashboard='tzsem-DashboardWidget';

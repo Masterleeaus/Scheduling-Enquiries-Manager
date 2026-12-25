@@ -156,7 +156,9 @@ foreach ( array( 'paused_agents', 'grace', 'revoked', 'over_budget', 'failed_pay
     $GLOBALS['tz_opts'] = $cta_options;
 }
 $GLOBALS['tz_opts'][ TZSEM_AI_Services::OPTION ] = array( 'schema_version' => 1, 'company_id' => 1, 'state' => 'active', 'entitlements' => array( 'assistant' ), 'expires_at' => time() - 1 );
-check( 'actual stale render does not upsell', false === strpos( render_page(), 'Open Titan Zero to review plans and availability' ) );
+$stale_html = render_page();
+check( 'actual stale render does not upsell', false === strpos( $stale_html, 'Open Titan Zero to review plans and availability' ) );
+check( 'site-local hosted AI off explicitly does not cancel company billing', false !== strpos( $stale_html, 'Turn off hosted AI on this site' ) && false !== strpos( $stale_html, 'It does not cancel your company subscription or change billing' ) && false === strpos( $stale_html, 'Switch this site to Free' ) );
 $GLOBALS['tz_opts'] = $cta_options;
 
 check( 'intelligence links use registered menu URLs', false !== strpos( $html, 'admin.php?page=tz_sem_addons' ) && false !== strpos( $html, 'Automation settings' ) );
@@ -166,6 +168,7 @@ check( 'intelligence omits an unregistered menu link', false === strpos( $html, 
 $GLOBALS['tz_opts'] = array();
 $html = render_page();
 check( 'page shows no consent by default', false !== strpos( $html, 'None recorded' ) );
+check( 'Free owner sees paid dependency for public Answer Box fallback', false !== strpos( $html, 'requires faq.read consent and a current signed Assistant or Team capability' ) && false !== strpos( $html, 'This setting alone does not enable hosted requests on Free.' ) );
 check( 'page shows no hosted event rows by default', false !== strpos( $html, 'No hosted AI events recorded' ) );
 check( 'consent boxes are unticked by default', false === strpos( $html, "checked='checked'" ) );
 

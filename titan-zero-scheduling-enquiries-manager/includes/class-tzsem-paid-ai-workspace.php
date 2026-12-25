@@ -139,7 +139,7 @@ final class TZSEM_Paid_AI_Workspace {
         $team = 'agent.run' === $feature;
         switch ( $status ) {
             case 'available':
-                return $team ? __( 'Ready. Team grants in Titan Zero still apply to each run.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Ready to request drafts.', 'titan-zero-scheduling-enquiries-manager' );
+                return $team ? __( 'Ready. Team grants in Titan Zero still apply to each run.', 'titan-zero-scheduling-enquiries-manager' ) : __( 'Site prerequisites met; Titan Zero must authorize each request.', 'titan-zero-scheduling-enquiries-manager' );
             case 'no_permission':
                 return __( 'Site administrator access required.', 'titan-zero-scheduling-enquiries-manager' );
             case 'not_connected':

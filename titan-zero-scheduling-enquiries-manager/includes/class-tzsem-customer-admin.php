@@ -67,7 +67,7 @@ final class TZSEM_Customer_Admin {
         // This read-only selector must not coerce floats, signed numbers or arrays to another customer ID.
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter; no state change.
         $customer_selector = isset( $_GET['customer'] ) && is_string( $_GET['customer'] ) ? sanitize_text_field( wp_unslash( $_GET['customer'] ) ) : '';
-        $id = preg_match( '/^[1-9][0-9]{0,17}$/D', $customer_selector )
+        $id = preg_match( '/^[1-9][0-9]{0,18}$/D', $customer_selector )
             ? filter_var( $customer_selector, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
         $id = false === $id ? 0 : (int) $id;
         $customer = $id ? TZSEM_Local_Customers::find( $id ) : null;
@@ -93,14 +93,37 @@ final class TZSEM_Customer_Admin {
         }
         echo '</div><div class="tzsem-actions"><button class="button button-primary" type="submit">' . esc_html__( 'Save customer', 'titan-zero-scheduling-enquiries-manager' ) . '</button></div></form></div>';
         echo '<h2>' . esc_html__( 'Existing customers', 'titan-zero-scheduling-enquiries-manager' ) . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Name', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Email', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Phone', 'titan-zero-scheduling-enquiries-manager' ) . '</th><th>' . esc_html__( 'Action', 'titan-zero-scheduling-enquiries-manager' ) . '</th></tr></thead><tbody>';
-        $customer_rows = TZSEM_Local_Customers::search( '', array( 'limit' => 200 ) );
-        if ( empty( $customer_rows ) ) {
-            echo '<tr><td colspan="4">' . esc_html__( 'No customers yet. Customer records will appear here.', 'titan-zero-scheduling-enquiries-manager' ) . '</td></tr>';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view parameter, no mutation.
+        $raw_before = isset( $_GET['customer_before'] ) && is_string( $_GET['customer_before'] ) ? sanitize_text_field( wp_unslash( $_GET['customer_before'] ) ) : '';
+        $before = preg_match( '/^[1-9][0-9]{0,18}$/D', $raw_before ) ? filter_var( $raw_before, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+        $before = false === $before ? 0 : (int) $before;
+        $customer_rows = TZSEM_Local_Customers::search( '', array( 'limit' => 51, 'before_id' => $before ) );
+        $available = is_array( $customer_rows );
+        $has_more = $available && count( $customer_rows ) > 50;
+        $customer_rows = $available ? array_slice( $customer_rows, 0, 50 ) : array();
+        if ( ! $available ) {
+            echo '<tr><td colspan="4">' . esc_html__( 'Customer records could not be loaded. Reload this page.', 'titan-zero-scheduling-enquiries-manager' ) . '</td></tr>';
+        } elseif ( empty( $customer_rows ) ) {
+            echo '<tr><td colspan="4">' . ( $before > 0 ? esc_html__( 'No older customer records.', 'titan-zero-scheduling-enquiries-manager' ) : esc_html__( 'No customers yet. Customer records will appear here.', 'titan-zero-scheduling-enquiries-manager' ) ) . '</td></tr>';
         }
         foreach ( $customer_rows as $row ) {
-            echo '<tr><td>' . esc_html( $row['name'] ) . '</td><td>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'email', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html( $row['email'] ) . '</td><td>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'phone', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html( $row['phone'] ) . '</td><td><a href="' . esc_url( add_query_arg( array( 'page' => 'tz-customers', 'customer' => (int) $row['id'] ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'Edit', 'titan-zero-scheduling-enquiries-manager' ) . '</a></td></tr>';
+            $edit_args = array( 'page' => 'tz-customers', 'customer' => (int) $row['id'] );
+            if ( $before > 0 ) { $edit_args['customer_before'] = $before; }
+            echo '<tr><td>' . esc_html( $row['name'] ) . '</td><td>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'email', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html( $row['email'] ) . '</td><td>' . wp_kses( TZSEM_UI_Graphics::channel_html( 'phone', 24 ), TZSEM_UI_Graphics::allowed_html() ) . esc_html( $row['phone'] ) . '</td><td><a href="' . esc_url( add_query_arg( $edit_args, admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'Edit', 'titan-zero-scheduling-enquiries-manager' ) . '</a></td></tr>';
         }
-        echo '</tbody></table></div>';
+        echo '</tbody></table>';
+        if ( $before > 0 || $has_more ) {
+            echo '<nav class="tzsem-actions" aria-label="' . esc_attr__( 'Customer list pagination', 'titan-zero-scheduling-enquiries-manager' ) . '">';
+            if ( $before > 0 ) {
+                echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=tz-customers' ) ) . '">' . esc_html__( 'Newest customers', 'titan-zero-scheduling-enquiries-manager' ) . '</a> ';
+            }
+            if ( $has_more ) {
+                $last = end( $customer_rows );
+                echo '<a class="button" href="' . esc_url( add_query_arg( array( 'page' => 'tz-customers', 'customer_before' => (int) $last['id'] ), admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'Older customers', 'titan-zero-scheduling-enquiries-manager' ) . '</a>';
+            }
+            echo '</nav>';
+        }
+        echo '</div>';
     }
 }
 TZSEM_Customer_Admin::boot();

@@ -45,7 +45,9 @@ mysql -u"$DB_ADMIN" -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; CREATE DATABASE \`
 core_ready=false
 for attempt in 1 2 3; do
   core_stage="$(mktemp -d "$WP_ROOT/.tzsem-core.XXXXXX")" || fail "cannot stage WordPress core"
-  if $WP_CLI --allow-root --path="$core_stage" core download $WP_VERSION_ARG --quiet; then
+  if $WP_CLI --allow-root --path="$core_stage" core download $WP_VERSION_ARG --quiet &&
+     test -f "$core_stage/wp-settings.php" && test -f "$core_stage/wp-includes/version.php" &&
+     test -d "$core_stage/wp-content/plugins"; then
     cp -a "$core_stage/." "$WP_ROOT/" || fail "cannot copy staged WordPress core"
     rm -rf -- "$core_stage" || fail "cannot clean WordPress core staging"
     core_ready=true
@@ -53,11 +55,11 @@ for attempt in 1 2 3; do
   fi
   rm -rf -- "$core_stage" || fail "cannot clean failed WordPress core staging"
   if [ "$attempt" -lt 3 ]; then
-    echo "WordPress core download attempt $attempt failed; retrying" >&2
+    echo "WordPress core download or extraction attempt $attempt failed; retrying" >&2
     sleep "$attempt"
   fi
 done
-[ "$core_ready" = true ] || fail "wp core download failed after 3 attempts"
+[ "$core_ready" = true ] || fail "wp core download or extraction failed after 3 attempts"
 $WP_CLI --allow-root --path="$WP_ROOT" config create --dbname="$DB_NAME" --dbuser="$DB_USER" --dbpass="$DB_PASS" --dbhost=$DB_HOST --skip-check --quiet || fail "config create failed"
 if [ -n "${TZSEM_RT_DEBUG_LOG:-}" ]; then
   # CI debugging pass: log every PHP notice, warning and fatal to this file without printing it, so the HTTP checks

@@ -144,7 +144,7 @@ jobs:
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           if [ "$WP_VERSION" = "latest" ]; then WP_ZIP_URL=https://wordpress.org/latest.zip; else WP_ZIP_URL="https://wordpress.org/wordpress-$WP_VERSION.zip"; fi
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip "$WP_ZIP_URL"
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
@@ -353,11 +353,16 @@ jobs:
           : > "$LOG"
           for f in $files; do
             echo "== $f"
-            php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            if [ "$(basename "$f")" = customer-save-navigation-wp-tests.php ]; then
+              TZSEM_DISPOSABLE_WP_FIXTURE=1 php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            else
+              php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$f" 2>&1 | tee -a "$LOG"
+            fi
           done
           # Some of these files print FAIL lines and still exit 0 (quote-request-runtime-tests.php and
           # security-runtime-tests.php have no exit status), so the step gates on the log like the runtime step.
           if grep -q '^FAIL ' "$LOG"; then echo "Extra WordPress checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          grep -q '^Summary (customer-save-navigation-wp): 10 passed, 0 failed$' "$LOG" || { echo "customer save action did not run to a clean summary"; exit 1; }
           # Issue #400 T3 to T6: the setup choices file must have run to its summary with no failure.
           grep -q '^Summary (setup-choices-400-wp): [1-9][0-9]* passed, 0 failed' "$LOG" || { echo "setup-choices-400-wp-tests.php did not run to a clean summary"; exit 1; }
           # Issue #581: the portal forgery checks must have run to their summary with no failure.
@@ -506,7 +511,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mysqli, xml, mbstring, curl, zip, gd, intl
       - name: Get WP-CLI
-        run: curl -sS -o "$RUNNER_TEMP/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+        run: bash tests/runtime/download-wp-cli.sh "$RUNNER_TEMP/wp-cli.phar"
       - name: MySQL client credentials for the runtime scripts (CI service only)
         run: |
           printf '[client]\nuser=root\npassword=root\nhost=127.0.0.1\nport=3306\n' > "$HOME/.my.cnf"
@@ -555,7 +560,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE=622e4806e7921200cdecf96884d6fdc91ee0a263
+          BASE=4a3569dff7ea9c2a38bc657a592891f7738fdf4d
           test "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$BASE" HEAD
@@ -577,13 +582,13 @@ jobs:
           test "$actual" = "$expected"
           plugin_tree=$(git rev-parse "$BASE:titan-zero-scheduling-enquiries-manager")
           test "$plugin_tree" = "$(git rev-parse HEAD:titan-zero-scheduling-enquiries-manager)"
-          test "$plugin_tree" = 3718603e2f8b8784fde13e4d9c89f52b04eb2e4a
+          test "$plugin_tree" = 92b8669300830e5a450041fc421087eaa1132e91
           printf 'FREE_ACCEPTANCE_PRODUCTION_SOURCE=%s PLUGIN_TREE=%s TEST_SOURCE=%s\n' "$BASE" "$plugin_tree" "$GITHUB_SHA"
       - name: Prefetch test dependencies and build one candidate ZIP outside the measured namespace
         run: |
           mkdir -p /tmp/tzsem-private-assets "$RUNNER_TEMP/private-zip"
           bash tools/release/build-zip.sh "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$RUNNER_TEMP/private-zip/titan-zero-scheduling-enquiries-manager.zip"
-          curl --fail --silent --show-error --location --retry 3 --max-time 45 -o /tmp/tzsem-private-assets/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh /tmp/tzsem-private-assets/wp-cli.phar
           curl --fail --silent --show-error --location --retry 3 --max-time 45 -o "$RUNNER_TEMP/private-zip/wordpress.zip" https://wordpress.org/latest.zip
           unzip -q "$RUNNER_TEMP/private-zip/wordpress.zip" -d "$RUNNER_TEMP/private-zip"
           cp -a "$RUNNER_TEMP/private-zip/wordpress" "$RUNNER_TEMP/private-zip/pristine-wordpress"
@@ -596,7 +601,7 @@ jobs:
           SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
           test "${#SHA}" = 64
           if [ "$GITHUB_REF" = refs/heads/verify/free-installed-acceptance-20261224 ]; then
-            test "$SHA" = 374ed94ccb69456b1eac0e0b3cf4984da314f0640d43788e89f0b74388493e8f
+            test "$SHA" = 7c58372db615068d790f9b6fe30e4f46af3958a7d69124e46f49e126e1bfcb79
           fi
           printf 'FREE_ACCEPTANCE_ZIP_SHA256=%s\n' "$SHA"
           OUTER_UTS="$(readlink /proc/self/ns/uts)"
@@ -643,7 +648,7 @@ jobs:
       - name: Get WP-CLI and WordPress
         run: |
           mkdir -p "$(dirname "$WP_CLI")"
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
       - name: Create database and install WordPress
@@ -719,7 +724,7 @@ jobs:
       - name: Get WP-CLI, WordPress and Playwright
         run: |
           mkdir -p "$(dirname "$WP_CLI")" /tmp/tzsem-screen
-          curl -sS -o "$WP_CLI" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          bash tests/runtime/download-wp-cli.sh "$WP_CLI"
           curl --fail --silent --show-error --location --retry 3 --retry-max-time 75 --connect-timeout 10 --max-time 30 -o wordpress.zip https://wordpress.org/latest.zip
           unzip -q wordpress.zip && mv wordpress "$WP_DIR"
           npm install --prefix /tmp/tzsem-screen --no-save --no-audit --no-fund playwright@1.56.1
@@ -732,15 +737,23 @@ jobs:
           php "$WP_CLI" --allow-root config set WP_DEBUG true --raw
           php "$WP_CLI" --allow-root config set WP_DEBUG_LOG "'$RUNNER_TEMP/wp-debug.log'" --raw
           php "$WP_CLI" --allow-root core install --url=$WP_URL --title="Screen check" --admin_user=$SCREEN_CHECK_USER --admin_password=$SCREEN_CHECK_PASS --admin_email=admin@example.test --skip-email
+          php "$WP_CLI" --allow-root core is-installed
           ZIP="$RUNNER_TEMP/zip/titan-zero-scheduling-enquiries-manager.zip"
           mkdir -p "$(dirname "$ZIP")"
           bash "$GITHUB_WORKSPACE/tools/release/build-zip.sh" "$GITHUB_WORKSPACE/titan-zero-scheduling-enquiries-manager" "$ZIP"
           php "$WP_CLI" --allow-root plugin install "$ZIP" --activate
+          php "$WP_CLI" --allow-root plugin is-active titan-zero-scheduling-enquiries-manager
           PUBLIC=""
           for sc in tz_sem_booking_page tzsem_enquiry_form tz_sem_client_portal tzsem_callback_form tzsem_ai_answer_box; do
             ID="$(php "$WP_CLI" --allow-root post create --post_type=page --post_status=publish --post_title="$sc" --post_content="[$sc]" --porcelain)"
+            if [[ ! "$ID" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::WordPress did not return a positive post ID for $sc" >&2
+              exit 1
+            fi
             PUBLIC="$PUBLIC${PUBLIC:+,}$sc=$ID"
-            [ "$sc" = tz_sem_booking_page ] && php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            if [ "$sc" = tz_sem_booking_page ]; then
+              php "$WP_CLI" --allow-root option update tz_sem_booking_page_id "$ID"
+            fi
           done
           echo "SCREEN_CHECK_PUBLIC=$PUBLIC" >> "$GITHUB_ENV"
       - name: Load every screen at five widths and walk it by keyboard

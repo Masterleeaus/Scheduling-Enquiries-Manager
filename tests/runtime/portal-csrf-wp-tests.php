@@ -8,10 +8,37 @@
  * exits normally either way, so the CI step gates on FAIL lines and the files after this one still run. Not shipped.
  */
 
-if ( ! defined( 'ABSPATH' ) || ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'DB_NAME' ) ||
-     ! preg_match( '/^(?:tzsem_rt_[A-Za-z0-9_]+|wp_fd_ci)$/D', DB_NAME ) || ! defined( 'DB_HOST' ) ||
-     ! preg_match( '/^(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?$/D', DB_HOST ) ||
-     ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( '127.0.0.1', 'localhost' ), true ) ) {
+$local_cli = defined( 'ABSPATH' ) && defined( 'WP_CLI' ) && WP_CLI && defined( 'DB_NAME' ) && defined( 'DB_HOST' );
+$ordinary_fixture = $local_cli &&
+    preg_match( '/^(?:tzsem_rt_[A-Za-z0-9_]+|wp_fd_ci)$/D', DB_NAME ) &&
+    preg_match( '/^(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?$/D', DB_HOST ) &&
+    in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( '127.0.0.1', 'localhost' ), true );
+$full_fixture = false;
+$full_socket = '/tmp/tzsem-sentinel-mariadb/mysqld.sock';
+// Dedicated installed-ZIP clone: only the measured namespace, exact disposable DB and test-only observer.
+if ( $local_cli && '1' === getenv( 'TZSEM_FULL_FREE_ACCEPTANCE' ) &&
+     preg_match( '/^[a-f0-9]{40}$/D', (string) getenv( 'TZSEM_FULL_SOURCE_SHA' ) ) &&
+     preg_match( '/^[a-f0-9]{64}$/D', (string) getenv( 'CANDIDATE_ZIP_SHA' ) ) &&
+     defined( 'TZSEM_FULL_EGRESS_OBSERVER_ACTIVE' ) && true === TZSEM_FULL_EGRESS_OBSERVER_ACTIVE &&
+     defined( 'DB_USER' ) && preg_match( '/^tzsem_full_(fresh|upgraded)_([a-f0-9]{12})$/D', DB_NAME, $full_db ) &&
+     $full_db[1] === getenv( 'CANDIDATE_STAGE' ) && $full_db[2] === getenv( 'TZSEM_FULL_PORTAL_FIXTURE' ) &&
+     'tzfull_' . $full_db[2] === DB_USER && 'localhost:' . $full_socket === DB_HOST &&
+     file_exists( $full_socket ) && 'socket' === filetype( $full_socket ) && realpath( $full_socket ) === $full_socket &&
+     preg_match( '~^/tmp/tzsem-full\.[A-Za-z0-9]{6}/wp/$~D', ABSPATH ) &&
+     realpath( ABSPATH ) === rtrim( ABSPATH, '/' ) && ! is_link( rtrim( ABSPATH, '/' ) ) && ! is_link( dirname( rtrim( ABSPATH, '/' ) ) ) &&
+     is_file( ABSPATH . 'wp-config.php' ) && ! is_link( ABSPATH . 'wp-config.php' ) &&
+     is_file( ABSPATH . 'wp-content/mu-plugins/zzz-tzsem-full-egress-observer.php' ) && ! is_link( ABSPATH . 'wp-content/mu-plugins/zzz-tzsem-full-egress-observer.php' ) &&
+     'tzsem-fixture.test' === gethostname() &&
+     preg_match( '/^uts:\[[0-9]+\]$/D', (string) getenv( 'TZSEM_OUTER_UTS' ) ) &&
+     preg_match( '/^net:\[[0-9]+\]$/D', (string) getenv( 'TZSEM_OUTER_NET' ) ) &&
+     is_link( '/proc/self/ns/uts' ) && is_link( '/proc/self/ns/net' ) ) {
+    $uts = readlink( '/proc/self/ns/uts' ); $net = readlink( '/proc/self/ns/net' );
+    $full_url = 'http://127.0.0.1:' . ( 'fresh' === $full_db[1] ? '8094' : '8095' );
+    $full_fixture = is_string( $uts ) && is_string( $net ) && preg_match( '/^uts:\[[0-9]+\]$/D', $uts ) &&
+        preg_match( '/^net:\[[0-9]+\]$/D', $net ) && $uts !== getenv( 'TZSEM_OUTER_UTS' ) && $net !== getenv( 'TZSEM_OUTER_NET' ) &&
+        rtrim( home_url(), '/' ) === $full_url && rtrim( site_url(), '/' ) === $full_url;
+}
+if ( ! $ordinary_fixture && ! $full_fixture ) {
 	echo "FAIL harness -- disposable loopback WP-CLI required\n";
 	exit( 1 );
 }

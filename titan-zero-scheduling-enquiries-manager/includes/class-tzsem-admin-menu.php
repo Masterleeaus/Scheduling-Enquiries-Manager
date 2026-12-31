@@ -60,7 +60,7 @@ final class TZSEM_Admin_Menu {
             self::PARENT                    => array( 'tzsem-get-started' ),
             self::BOOKINGS                  => array( 'tzsem-local-waitlist' ),
             'tzsem-customer-portal-manager' => array( 'tzsem-connected-booking' ),
-            'tzsem-ai-services'             => array( 'tzsem-paid-ai-workspace', 'tzsem-agent-receipts', 'tzsem-native-faq', 'tzsem-ai-gaps', 'tzsem-ai-faq-review', 'tzsem-ai-summaries', 'tzsem-ai-languages', 'tzsem-monthly-insights' ),
+            'tzsem-ai-services'             => array( 'tzsem-paid-ai-workspace', 'tzsem-agent-receipts', 'tzsem-faq-answers', 'tzsem-native-faq', 'tzsem-ai-gaps', 'tzsem-ai-faq-review', 'tzsem-ai-summaries', 'tzsem-ai-languages', 'tzsem-monthly-insights' ),
             'tzsem-booking-report'          => array( 'tzsem-smart-task-health', 'tzsem-staff-access' ),
             self::SETTINGS                  => array( self::HELP ),
         );

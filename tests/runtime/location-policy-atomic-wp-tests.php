@@ -56,7 +56,8 @@ try {
     try { $result = $PS::bulk_set_enabled( $co, 1, array( 'r1' ), false, 102 ); }
     finally { remove_filter( 'query', $interleave ); $other->close(); }
     $events = $log();
-    $check( 2 === $attempts && ! empty( $interleaved['ok'] ) && $result['ok'] && array( false, false ) === $enabled(), 'independent connection interleaving triggers CAS retry, both changes survive' );
+    $retry_state = array( 'attempts' => $attempts, 'interleaved' => $interleaved, 'result' => $result, 'enabled' => $enabled(), 'events' => $events );
+    $check( 2 === $attempts && ! empty( $interleaved['ok'] ) && $result['ok'] && array( false, false ) === $enabled(), 'independent connection interleaving triggers CAS retry, both changes survive: ' . wp_json_encode( $retry_state ) );
     $check( 2 === count( $events ) && array( 'r1' ) === $events[0]['rule_ids'] && 1 === $events[0]['actor_id'] && array( 'r2' ) === $events[1]['rule_ids'] && 2 === $events[1]['actor_id'], 'both committed revisions have exactly their own audit entry' );
     $check( ! $PS::bulk_set_enabled( $co, 1, array( 'r1', 'unknown' ), true, 103 )['ok'] && array( false, false ) === $enabled() && 2 === count( $log() ), 'unknown selection changes neither rule nor audit' );
     // Simulate another independent connection committing the exact same revision

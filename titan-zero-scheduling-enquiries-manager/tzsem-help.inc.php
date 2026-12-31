@@ -6,6 +6,7 @@ if ( ! is_admin() ) { echo esc_html__( 'Direct access not allowed.', 'titan-zero
 
 // Support goes to the titanzero.io support page for this plugin.
 $tzsem_help_support_url = 'mailto:support@titanzero.io';
+require_once __DIR__ . '/includes/class-tzsem-founder-covenant.php';
 wp_enqueue_script( 'tzsem-adminb-help', plugins_url( 'js/inline/adminb-help.js', __FILE__ ), array(), '2.0.1', true );
 
 $tzsem_help_sections = array(
@@ -410,6 +411,7 @@ $tzsem_help_pages = array(
             <?php endforeach; ?>
             <li><a href="#tzsem-help-pages"><?php esc_html_e( 'Page reference', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
             <li><a href="#tzsem-help-addons"><?php esc_html_e( 'Add-on reference', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
+            <li><a href="#tzsem-help-about"><?php esc_html_e( 'About', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
         </ul>
     </nav>
 
@@ -486,6 +488,8 @@ $tzsem_help_pages = array(
                 </tbody>
             </table>
         </div>
+
+        <?php TZSEM_Founder_Covenant::render( $tzsem_help_support_url ); ?>
     </div>
 
     <div class="tzsem-help-footer">

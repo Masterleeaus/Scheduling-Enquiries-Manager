@@ -94,6 +94,9 @@ if ( class_exists( 'TZSEM_Admin_Menu' ) && method_exists( 'TZSEM_Admin_Menu', 'm
 		if ( $tzsem_rinv_after !== $tzsem_rinv_present ) { $tzsem_rinv_misplaced[] = $tzsem_rinv_anchor; }
 	}
 }
+// A screen with no set place is listed after Help in whatever order it registered, as FAQ answers was.
+$tzsem_rinv_unplaced = class_exists( 'TZSEM_Admin_Menu' ) ? array_values( array_diff( $tzsem_rinv_menu, TZSEM_Admin_Menu::main_menu_order() ) ) : array();
+tzsem_rinv_ok( 'every screen in the plugin menu has a set place in the menu order', array() === $tzsem_rinv_unplaced, implode( ', ', $tzsem_rinv_unplaced ) );
 tzsem_rinv_ok( 'grouped screens follow the main screen they belong with', array() === $tzsem_rinv_misplaced, implode( ', ', $tzsem_rinv_misplaced ) );
 
 echo esc_html( sprintf( 'Summary (route-inventory-wp): %d passed, %d failed', $GLOBALS['tzsem_rinv']['PASS'], $GLOBALS['tzsem_rinv']['FAIL'] ) ) . "\n";

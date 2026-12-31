@@ -37,8 +37,10 @@ try {
     // An actual independent MySQL connection commits a disjoint change between
     // the first request's live reads and its CAS. Both changes must survive.
     $other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
-    $other->set_prefix( $wpdb->prefix );
+    $other->set_prefix( $wpdb->base_prefix );
+    $other->set_blog_id( get_current_blog_id() );
     $first = $wpdb;
+    $check( $other->options === $first->options && (string) $other->get_var( 'SELECT CONNECTION_ID()' ) !== (string) $first->get_var( 'SELECT CONNECTION_ID()' ), 'independent connection targets the same site options table' );
     $interleaved = null; $busy = false; $attempts = 0;
     $interleave = static function( $sql ) use ( $PS, $co, $first, $other, $rules_key, &$busy, &$interleaved, &$attempts ) {
         if ( 0 === stripos( $sql, 'UPDATE' ) && false !== strpos( $sql, ' AS policy JOIN ' ) && false !== strpos( $sql, $rules_key ) && ! $busy ) {
@@ -63,7 +65,8 @@ try {
     // Simulate another independent connection committing the exact same revision
     // and operation before our first CAS: the verified pair is already complete.
     $other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
-    $other->set_prefix( $wpdb->prefix );
+    $other->set_prefix( $first->base_prefix );
+    $other->set_blog_id( get_current_blog_id() );
     $same = null; $busy = false; $attempts = 0;
     $same_interleave = static function( $sql ) use ( $PS, $co, $first, $other, $rules_key, &$busy, &$same, &$attempts ) {
         if ( 0 === stripos( $sql, 'UPDATE' ) && false !== strpos( $sql, ' AS policy JOIN ' ) && false !== strpos( $sql, $rules_key ) && ! $busy ) {

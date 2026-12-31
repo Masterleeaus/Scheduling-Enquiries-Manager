@@ -410,6 +410,7 @@ $tzsem_help_pages = array(
             <?php endforeach; ?>
             <li><a href="#tzsem-help-pages"><?php esc_html_e( 'Page reference', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
             <li><a href="#tzsem-help-addons"><?php esc_html_e( 'Add-on reference', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
+            <li><a href="#tzsem-help-about"><?php esc_html_e( 'About and Founder\'s Covenant', 'titan-zero-scheduling-enquiries-manager' ); ?></a></li>
         </ul>
     </nav>
 
@@ -487,6 +488,12 @@ $tzsem_help_pages = array(
             </table>
         </div>
     </div>
+
+    <?php
+    // Issue #701: About and the Founder's Covenant, outside the searchable help items so search never hides it.
+    require_once __DIR__ . '/includes/class-tzsem-founder-covenant.php';
+    TZSEM_Founder_Covenant::render( $tzsem_help_support_url );
+    ?>
 
     <div class="tzsem-help-footer">
         <a href="<?php echo esc_url( $tzsem_help_support_url ); ?>" target="_blank" rel="noopener" class="button button-secondary"><?php esc_html_e( 'Help centre', 'titan-zero-scheduling-enquiries-manager' ); ?></a>

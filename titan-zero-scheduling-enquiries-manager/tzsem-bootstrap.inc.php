@@ -87,6 +87,8 @@ include_once dirname( __FILE__ ) . '/includes/class-tzsem-scheduling-rules.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-intake-mode.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-admin-menu.php';
 TZSEM_Admin_Menu::register();
+include_once dirname( __FILE__ ) . '/includes/class-tzsem-about-page.php';
+TZSEM_About_Page::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-services-page.php';
 TZSEM_AI_Services_Page::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzsem-connected-booking-admin.php';

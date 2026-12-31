@@ -492,6 +492,9 @@ $tzsem_help_pages = array(
         <a href="<?php echo esc_url( $tzsem_help_support_url ); ?>" target="_blank" rel="noopener" class="button button-secondary"><?php esc_html_e( 'Help centre', 'titan-zero-scheduling-enquiries-manager' ); ?></a>
         <a href="<?php echo esc_url( $tzsem_help_support_url ); ?>" target="_blank" rel="noopener" class="button button-primary"><?php esc_html_e( 'Contact support', 'titan-zero-scheduling-enquiries-manager' ); ?></a>
         <span class="description"><?php esc_html_e( 'The readme.txt file in the plugin folder has installation notes and the changelog.', 'titan-zero-scheduling-enquiries-manager' ); ?></span>
+        <?php if ( class_exists( 'TZSEM_About_Page' ) ) : ?>
+            <span class="description tzsem-help-about"><a href="<?php echo esc_url( TZSEM_About_Page::url() ); ?>"><?php esc_html_e( "About: founder's covenant and product principles", 'titan-zero-scheduling-enquiries-manager' ); ?></a></span>
+        <?php endif; ?>
     </div>
 </div>
 

@@ -13,7 +13,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 ## What the inventory shows
 
 - **Access:** every admin screen asks for `tz_sem_access` or `manage_options`. `tz_sem_access` is granted to administrators and to the `titan_zero_worker` and `titan_zero_manager` roles (`TZSEM_Access`). Editors, authors, contributors and subscribers get no plugin screens.
-- **Screens not in the menu:** `tzsem-setup`, `tz-fd-smart-reply`, `tzsem-booking-portal-builder`, `tzsem-packs` and `tzsem-scheduling-preview` are opened from links on other screens. They still check the same capability. Every other screen is in the plugin's own menu, grouped after the main screen it belongs with (`TZSEM_Admin_Menu::menu_groups()`). Smart Tasks moved there from Tools; the old Tools address forwards to it.
+- **Screens not in the menu:** `tzsem-about` (opened from the Help screen), `tzsem-setup`, `tz-fd-smart-reply`, `tzsem-booking-portal-builder`, `tzsem-packs` and `tzsem-scheduling-preview` are opened from links on other screens. They still check the same capability. Every other screen is in the plugin's own menu, grouped after the main screen it belongs with (`TZSEM_Admin_Menu::menu_groups()`). Smart Tasks moved there from Tools; the old Tools address forwards to it.
 - **Visitor entry points:** six form actions take requests from visitors who aren't signed in: `tz_sem_portal_request`, `tz_sem_portal_logout`, `tzsem_customer_cancel`, `tzsem_customer_reschedule`, `tzsem_handoff_request` and `tzsem_public_enquiry`. The two `/tzsem/v1` booking routes check a page nonce. The connected booking recovery AJAX endpoint accepts only its exact original request token and uses a short-lived encrypted envelope; it cannot create a local fallback. Every other REST route has its own permission check, listed in the table.
 - **Titan Zero:** the plan, pairing and consent actions on the Intelligence screen (`tzsem_central_check_plan`, `tzsem_ai_connector_*`) contact Titan Zero only after the site is paired. On a Free site nothing in this list contacts Titan Zero; the Free egress checks for #580 cover this.
 - **Add-on routes:** the Missed-Call Text-Back add-on adds the `missed-call` REST route only while it is on, so that row is marked. Regenerating on a site with add-ons off drops it; keep it.
@@ -36,6 +36,7 @@ wp eval-file tools/release/route-inventory.php > /tmp/inventory.md
 | `tz_sem_settings` | Settings | `tzsem` | `tz_sem_access` |
 | `tz_sem_support` | Help | `tzsem` | `tz_sem_access` |
 | `tzsem` | Scheduling & Enquiries | `(top level)` | `tz_sem_access` |
+| `tzsem-about` | About | `(not in the menu)` | `tz_sem_access` |
 | `tzsem-agent-receipts` | Agent permissions | `tzsem` | `manage_options` |
 | `tzsem-ai-faq-review` | FAQ suggestions | `tzsem` | `tz_sem_access` |
 | `tzsem-ai-gaps` | FAQ gaps | `tzsem` | `tz_sem_access` |

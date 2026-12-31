@@ -31,8 +31,6 @@ require_once dirname( __FILE__ ) . '/includes/class-tzsem-tables.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-placeholder-service-cleanup.php';
 TZSEM_Placeholder_Service_Cleanup::boot();
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-ai-free-services.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-history-reconciliation.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-migration-handoff.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-lifecycle.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-telephony-adapter.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-messaging-replies.php';
@@ -40,9 +38,6 @@ require_once dirname( __FILE__ ) . '/includes/class-tzsem-telephone-delivery.php
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-sms.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-status.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-twilio-call-events.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-call-routing.php';
-require_once dirname( __FILE__ ) . '/includes/class-tzsem-escalation-state-store.php';
-add_action( 'init', array( 'TZSEM_Escalation_State_Store', 'boot' ) );
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-caller-automation.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-event-deduplication.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzsem-booking-action-outbox.php';

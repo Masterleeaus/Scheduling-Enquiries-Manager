@@ -33,7 +33,7 @@ Evidence column lists file names under `titan-zero-scheduling-enquiries-manager/
 | #6 | Workflow automations, recurring policies | Local | `class-tzsem-scheduling-rules.php` | Partial, files present (the workflow rules and orchestrator classes were loaded but never called, and were removed in #663) | #49 |
 | #8 | Release, security and migration test suite | Infra | `tests/runtime/runtime-tests.php`, `tests/runtime/http-auth-tests.sh` | Partial, files present | #9, #44 |
 | #9 | Extension contracts, single-plugin services | Infra | `class-tzsem-addon-loader.php`, `tzsem-addons.inc.php` | Partial, files present | #16, #49 |
-| #10 | Schema, migration ledger, rollback tools | Infra | `class-tzsem-tables.php`, `class-tzsem-upgrades.php`, `class-tzsem-migration-handoff.php` | Partial, files present | #49 |
+| #10 | Schema, migration ledger, rollback tools | Infra | `class-tzsem-tables.php`, `class-tzsem-migrations.php` | Partial (`class-tzsem-upgrades.php` no longer exists; the history reconciliation and migration handoff planners were loaded but never called, and were removed in #663; `class-tzsem-migrations.php` is not loaded in 3.1.0) | #49 |
 | #11 | Admin dashboard, role navigation, setup flow | Local | `class-tzsem-admin-menu.php`, `tzsem-publish-wizzard.inc.php` | Partial, files present | #15, #49 |
 | #12 | CRM, segmentation, custom fields, history | Local | `class-tzsem-local-customers.php`, `class-tzsem-customer-admin.php` | Partial. Segmentation not found | #49 |
 | #13 | Form designer, conditional fields, approvals | Local | `class-tzsem-form-access.php`, `class-tzsem-customer-field-check.php` | Partial. Approval workflow not found | #49 |

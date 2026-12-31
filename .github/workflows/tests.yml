@@ -75,6 +75,8 @@ jobs:
         run: php -d error_reporting=-1 tests/ai-connector/cost-simulation-test.php
       - name: Reproducible package and no development files (issue #3)
         run: bash tests/release/reproducible-build-check.sh
+      - name: Test-site provisioner retries a failed WordPress core download with a clean folder (command stubs, no network)
+        run: bash tests/runtime/test-provision-core-retry.sh
       - name: Other standalone suites that print PASS/FAIL (exit status gates the job)
         run: |
           set -e
@@ -399,10 +401,19 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_lane_test php -d error_reporting=-1 tests/integration/contact-db-tests.php
           TZSEM_TEST_DB_HOST=127.0.0.1 TZSEM_TEST_DB_USER=root TZSEM_TEST_DB_PASS=root TZSEM_TEST_DB_NAME=tzsem_triage_test php -d error_reporting=-1 tests/integration/enquiry-triage-db-test.php
+      - name: Opt-in disposable-site race and fault checks (#663; timed notices, enquiry dedupe, urgent alert, plan check, waitlist history)
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/disposable-site.log"
+          bash tests/runtime/run-disposable-site-checks.sh 2>&1 | tee "$LOG"
+          if grep -q '^FAIL ' "$LOG"; then echo "Disposable-site checks failed:"; grep '^FAIL ' "$LOG"; exit 1; fi
+          test "$(grep -c '^PASS disposable: ' "$LOG")" -eq 8 || { echo "Not every disposable-site check ran"; exit 1; }
       - name: Opt-in uninstall check (destructive, own process, last on this site)
         run: |
           cd "$WP_DIR"
           php "$WP_CLI" --allow-root --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/runtime/uninstall-wipe-check.php" --user=1
+      - name: Opt-in timed notice uninstall check (destructive, after the uninstall check, #663)
+        run: bash tests/runtime/run-disposable-site-checks.sh --destructive
       - name: Upgrade and downgrade from 3.0.128, then the customer journeys on the upgraded site (own disposable site, issue #462)
         env:
           # Empty for "latest": provision-wp-site.sh then downloads the current WordPress core.

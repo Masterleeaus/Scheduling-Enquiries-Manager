@@ -103,7 +103,14 @@ final class TZSEM_Paid_AI_Workspace {
         }
         $scopes = 'assistant.turn' === $feature ? array( 'faq.read', 'customer.read' ) : array( 'booking.read', 'booking.write', 'customer.read' );
         if ( array_diff( $scopes, (array) ( $s['scopes'] ?? array() ) ) ) { return array( 'status' => 'scope_missing', 'context' => null ); }
-        $plan = TZSEM_AI_Services::resolve( get_option( TZSEM_AI_Services::OPTION, null ), TZSEM_Local_Business::id() );
+        $payload = get_option( TZSEM_AI_Services::OPTION, null );
+        $plan = TZSEM_AI_Services::resolve( $payload, TZSEM_Local_Business::id() );
+        // A saved site pin alone does not prove this cached paid plan came from the current signed pairing.
+        // Keep the paid workspace hidden unless the read-only verifier accepts the exact current payload.
+        $has_paid_service = ! empty( $plan['assistant'] ) || ! empty( $plan['agent_team'] );
+        if ( $has_paid_service && ! TZSEM_Central_Entitlements::verified_paid_payload( $payload ) ) {
+            return array( 'status' => 'plan_unverified', 'context' => null );
+        }
         if ( empty( $plan[ 'assistant.turn' === $feature ? 'assistant' : 'agent_team' ] ) ) {
             // A stored signature pin identifies the site, not the freshness or state of its cached plan.
             $reason = (string) ( $plan['reason'] ?? '' );

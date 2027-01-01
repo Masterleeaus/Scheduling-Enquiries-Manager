@@ -9,7 +9,7 @@ $GLOBALS['reply'] = array();
 $GLOBALS['revoke'] = false;
 function current_user_can( $cap ) { return $GLOBALS['owner']; }
 $GLOBALS['user'] = 17;
-$GLOBALS['options'] = array( 'plan' => array( 'source' => 'central', 'plan_level' => 'agent_team' ) );
+$GLOBALS['options'] = array( 'plan' => array( 'source' => 'central', 'contract' => 'tzfd-entitlements/1', 'plan_level' => 'agent_team' ) );
 $GLOBALS['verified_paid'] = true;
 function get_current_user_id() { return $GLOBALS['user']; }
 function get_option( $key, $default = false ) {
@@ -46,7 +46,7 @@ final class Recovery_Test_DB {
 $GLOBALS['wpdb'] = new Recovery_Test_DB();
 final class TZSEM_Local_Business { public static function id() { return 1; } }
 final class TZSEM_AI_Pairing { public static function current_site_id() { return 'site-test'; } }
-final class TZSEM_Central_Entitlements { const SIGNATURE_OPTION = 'signed_pin'; public static function verified_paid_payload( $payload ) { return ! empty( $GLOBALS['verified_paid'] ) && is_array( $payload ); } }
+final class TZSEM_Central_Entitlements { const SIGNATURE_OPTION = 'signed_pin'; public static function verified_paid_payload( $payload ) { return ! empty( $GLOBALS['verified_paid'] ) && is_array( $payload ) && 'central' === ( $payload['source'] ?? null ) && 'tzfd-entitlements/1' === ( $payload['contract'] ?? null ); } }
 final class TZSEM_Central_Tenant {
     const OPERATION_HOSTED = 'hosted.request';
     public static function resolve( $site, $op ) {
@@ -175,7 +175,8 @@ foreach ( $bad as $label => $sources ) {
 // #563: honest availability after downgrade, revocation, consent withdrawal or a lost grant.
 function paid_status( $feature ) { return TZSEM_Paid_AI_Workspace::availability( $feature )['status']; }
 $GLOBALS['level'] = 'agent_team';
-$GLOBALS['verified_paid'] = false; // Simulate a legacy-looking paid cache that is not current signed proof.
+$GLOBALS['verified_paid'] = false;
+$GLOBALS['options']['plan'] = array( 'source' => 'legacy', 'contract' => 'tzfd-entitlements/0', 'plan_level' => 'agent_team', 'state' => 'active' );
 $before_unverified = count( $GLOBALS['calls'] );
 paid_check( 'plan_unverified' === paid_status( 'assistant.turn' ) && null === TZSEM_Paid_AI_Workspace::context( 'assistant.turn' ), 'an unverified paid cache has no Assistant context' );
 paid_check( 'plan_unverified' === paid_status( 'agent.run' ) && null === TZSEM_Paid_AI_Workspace::context( 'agent.run' ), 'an unverified paid cache has no Team context' );
@@ -183,6 +184,7 @@ $unverified_draft = TZSEM_Paid_AI_Workspace::submit( 'draft', $req, 'Draft a ser
 $unverified_team = TZSEM_Paid_AI_Workspace::submit( 'start', $req, 'Internal review', 'front-desk-enquiry-reception' );
 paid_check( empty( $unverified_draft['ok'] ) && empty( $unverified_team['ok'] ) && $before_unverified === count( $GLOBALS['calls'] ), 'unverified paid cache cannot send either paid request' );
 $GLOBALS['verified_paid'] = true;
+$GLOBALS['options']['plan'] = array( 'source' => 'central', 'contract' => 'tzfd-entitlements/1', 'plan_level' => 'agent_team' );
 function paid_notice( $assistant, $team ) {
     $m = new ReflectionMethod( 'TZSEM_Paid_AI_Workspace', 'render_availability' );
     $m->setAccessible( true );

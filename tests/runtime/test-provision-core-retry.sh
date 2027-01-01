@@ -21,8 +21,8 @@ if [ "$1 $2" = 'core download' ]; then
     touch "$path/partial"
     exit 42
   fi
-  mkdir -p "$path/wp-content/plugins"
-  touch "$path/wp-load.php"
+  mkdir -p "$path/wp-content/plugins" "$path/wp-includes"
+  touch "$path/wp-load.php" "$path/wp-settings.php" "$path/wp-includes/version.php"
 elif [ "$1 $2" = 'config create' ]; then
   [ -f "$path/wp-load.php" ] && [ ! -e "$path/partial" ]
 fi
@@ -51,5 +51,5 @@ bash "$provision" "$STUB_DIR/site" "$root/plugin" --multisite > "$STUB_DIR/outpu
 [ "$(wc -l < "$STUB_DIR/calls")" -eq 3 ]
 [ -z "$(ls -A "$STUB_DIR/site")" ]
 [ ! -s "$STUB_DIR/output" ]
-grep -q 'wp core download failed after 3 attempts' "$STUB_DIR/errors"
+grep -q 'wp core download or extraction failed after 3 attempts' "$STUB_DIR/errors"
 echo 'PASS: core download retries with clean state and fails closed'

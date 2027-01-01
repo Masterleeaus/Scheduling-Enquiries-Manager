@@ -143,6 +143,7 @@ function sim_run_tenant( $tenant_index ) {
     $periods = array_values( array_unique( array( $period_start, gmdate( 'Y-m' ) ) ) );
     $report  = TZSEM_AI_Connector::cost_report( array(), $periods[0] );
     $usage   = TZSEM_AI_Connector::usage( $periods[0] );
+    $max_model_fallback = isset( $usage['budget']['model_fallback'] ) ? (int) $usage['budget']['model_fallback'] : 0;
     if ( isset( $periods[1] ) ) {
         // Crossed into a new month: add that month's metered totals; keep the busier month's usage, since the
         // model-fallback budget applies per month.
@@ -151,6 +152,8 @@ function sim_run_tenant( $tenant_index ) {
             $report['totals'][ $k ] = $v + ( isset( $next['totals'][ $k ] ) ? $next['totals'][ $k ] : 0 );
         }
         $next_usage = TZSEM_AI_Connector::usage( $periods[1] );
+        $next_model_fallback = isset( $next_usage['budget']['model_fallback'] ) ? (int) $next_usage['budget']['model_fallback'] : 0;
+        $max_model_fallback = max( $max_model_fallback, $next_model_fallback );
         $ok_now  = isset( $usage['features']['faq.answer']['ok'] ) ? (int) $usage['features']['faq.answer']['ok'] : 0;
         $ok_next = isset( $next_usage['features']['faq.answer']['ok'] ) ? (int) $next_usage['features']['faq.answer']['ok'] : 0;
         if ( $ok_next > $ok_now ) { $usage = $next_usage; }
@@ -160,6 +163,7 @@ function sim_run_tenant( $tenant_index ) {
         'outcomes' => $outcomes,
         'sent'     => $GLOBALS['sim_calls'],
         'usage'    => $usage,
+        'max_model_fallback' => $max_model_fallback,
     );
 }
 
@@ -178,7 +182,7 @@ $limits = TZSEM_AI_Connector::budget_limits();
 
 foreach ( $sizes as $size ) {
     $t0 = microtime( true );
-    $agg = array( 'calls' => 0, 'ok' => 0, 'cache_hits' => 0, 'tokens_in' => 0, 'tokens_out' => 0, 'embedding_tokens' => 0, 'sent' => 0, 'allowance_exhausted' => 0, 'over_budget_tenants' => 0, 'max_model_ok' => 0 );
+    $agg = array( 'calls' => 0, 'ok' => 0, 'cache_hits' => 0, 'tokens_in' => 0, 'tokens_out' => 0, 'embedding_tokens' => 0, 'sent' => 0, 'allowance_exhausted' => 0, 'over_budget_tenants' => 0, 'max_model_ok' => 0, 'max_model_fallback' => 0 );
     $sum_ok_check = 0;
     for ( $t = 0; $t < $size; $t++ ) {
         $run = sim_run_tenant( $t );
@@ -195,7 +199,9 @@ foreach ( $sizes as $size ) {
 
         $model_ok = isset( $run['usage']['features']['faq.answer']['ok'] ) ? (int) $run['usage']['features']['faq.answer']['ok'] : 0;
         $agg['max_model_ok'] = max( $agg['max_model_ok'], $model_ok );
-        if ( $model_ok > $limits['model_fallback'] ) { $agg['over_budget_tenants']++; }
+        $model_fallback = (int) $run['max_model_fallback'];
+        $agg['max_model_fallback'] = max( $agg['max_model_fallback'], $model_fallback );
+        if ( $model_fallback > $limits['model_fallback'] ) { $agg['over_budget_tenants']++; }
 
         $sum_ok_check += $tot['ok'];
     }
@@ -212,6 +218,7 @@ foreach ( $sizes as $size ) {
         'tokens_out'         => $agg['tokens_out'],
         'embedding_tokens'   => $agg['embedding_tokens'],
         'max_answer_ok_per_site' => $agg['max_model_ok'],
+        'max_model_fallback_per_site' => $agg['max_model_fallback'],
         'ceiling_units'      => TZSEM_AI_Connector::tenant_ceiling( $size )['max_units_total'],
         'cost_per_month'     => $cost,
         'seconds'            => round( $elapsed, 2 ),
@@ -225,14 +232,14 @@ foreach ( $sizes as $size ) {
 }
 
 echo "\nSimulation (synthetic paid fixture, assumed monthly workload; not pilot measurements)\n";
-echo "| Tenants | Transport calls | OK calls | Allowance exhausted | Cache hit ratio | Tokens in | Tokens out | Embedding tokens | Ceiling units | Cost | Seconds |\n";
-echo "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
+echo "| Tenants | Transport calls | OK calls | Allowance exhausted | Cache hit ratio | Tokens in | Tokens out | Embedding tokens | Ceiling units | Max model-fallback reservations/site | Cost | Seconds |\n";
+echo "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
 foreach ( $rows as $r ) {
     $cost_txt = null === $r['cost_per_month'] ? 'not computed (no price table)' : (string) $r['cost_per_month'];
     echo '| ' . implode( ' | ', array(
         $r['tenants'], $r['transport_calls'], $r['successful_calls'], $r['allowance_exhausted'],
         $r['cache_hit_ratio'], $r['tokens_in'], $r['tokens_out'], $r['embedding_tokens'],
-        $r['ceiling_units'], $cost_txt, $r['seconds'],
+        $r['ceiling_units'], $r['max_model_fallback_per_site'], $cost_txt, $r['seconds'],
     ) ) . " |\n";
 }
 

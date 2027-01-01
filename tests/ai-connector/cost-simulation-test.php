@@ -124,6 +124,9 @@ function sim_run_tenant( $tenant_index ) {
     tzsem_fixture_verified_paid_plan( $site );
     TZSEM_Scoped_Store::update( 'tz_sem_faq_embedding_consent', true, TZSEM_Local_Business::id() );
 
+    // The connector meters by calendar month (UTC). Note the month before and after this tenant, so a run that
+    // crosses a month boundary (as CI did at 00:00 UTC on 1 January) still counts every call it metered.
+    $period_start = gmdate( 'Y-m' );
     $outcomes = array();
     foreach ( sim_workload( $tenant_index ) as $job ) {
         $GLOBALS['sim_site']  = $site;
@@ -137,11 +140,26 @@ function sim_run_tenant( $tenant_index ) {
         $key = $job['feature'] . ':' . $r['status'];
         $outcomes[ $key ] = ( isset( $outcomes[ $key ] ) ? $outcomes[ $key ] : 0 ) + 1;
     }
+    $periods = array_values( array_unique( array( $period_start, gmdate( 'Y-m' ) ) ) );
+    $report  = TZSEM_AI_Connector::cost_report( array(), $periods[0] );
+    $usage   = TZSEM_AI_Connector::usage( $periods[0] );
+    if ( isset( $periods[1] ) ) {
+        // Crossed into a new month: add that month's metered totals; keep the busier month's usage, since the
+        // model-fallback budget applies per month.
+        $next = TZSEM_AI_Connector::cost_report( array(), $periods[1] );
+        foreach ( $report['totals'] as $k => $v ) {
+            $report['totals'][ $k ] = $v + ( isset( $next['totals'][ $k ] ) ? $next['totals'][ $k ] : 0 );
+        }
+        $next_usage = TZSEM_AI_Connector::usage( $periods[1] );
+        $ok_now  = isset( $usage['features']['faq.answer']['ok'] ) ? (int) $usage['features']['faq.answer']['ok'] : 0;
+        $ok_next = isset( $next_usage['features']['faq.answer']['ok'] ) ? (int) $next_usage['features']['faq.answer']['ok'] : 0;
+        if ( $ok_next > $ok_now ) { $usage = $next_usage; }
+    }
     return array(
-        'report'   => TZSEM_AI_Connector::cost_report(),
+        'report'   => $report,
         'outcomes' => $outcomes,
         'sent'     => $GLOBALS['sim_calls'],
-        'usage'    => TZSEM_AI_Connector::usage(),
+        'usage'    => $usage,
     );
 }
 
